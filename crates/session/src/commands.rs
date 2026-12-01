@@ -1280,6 +1280,59 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             Ok(json!({"live": s.broadcast.broadcaster.is_some()}))
         },
     },
+    // ---- live streaming: status, settings, title ----
+    CommandSpec {
+        id: "broadcast.status",
+        label: "Broadcast status",
+        help: "Live stream state (idle, connecting, reconnecting, live, error), counters, the last error and the settings (without the password).",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(crate::broadcast::inspect(s)),
+    },
+    CommandSpec {
+        id: "broadcast.configure",
+        label: "Broadcast settings",
+        help: "Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect.",
+        params: &[
+            opt("host", ParamType::Text, "server host name or address"),
+            opt("port", ParamType::Int { min: 1, max: 65_535 }, "server port"),
+            opt("tls", ParamType::Bool, "connect with TLS (https)"),
+            opt("mount", ParamType::Text, "mount point, such as /live"),
+            opt("user", ParamType::Text, "source user name"),
+            opt("password", ParamType::Text, "source password"),
+            opt("name", ParamType::Text, "stream name"),
+            opt("description", ParamType::Text, "stream description"),
+            opt("genre", ParamType::Text, "genre"),
+            opt("url", ParamType::Text, "the stream's web site"),
+            opt("format", ParamType::Choice(&crate::broadcast::CODEC_IDS), "vorbis, opus or mp3"),
+            opt("bitrate", ParamType::Int { min: 32, max: 512 }, "kbit/s (moved to the nearest one the format offers)"),
+            opt("public", ParamType::Bool, "allow listing in public directories"),
+            opt("send_metadata", ParamType::Bool, "send the on-air track's title"),
+        ],
+        effect: Effect::Changes,
+        enabled: |s| {
+            if s.broadcast.broadcaster.is_some() {
+                Err("disconnect before changing the broadcast settings".into())
+            } else {
+                Ok(())
+            }
+        },
+        run: |s, a| crate::broadcast::configure(s, a),
+    },
+    CommandSpec {
+        id: "broadcast.now_playing",
+        label: "Stream title",
+        help: "Set the \"now playing\" title sent to listeners instead of the on-air deck's; leave `text` out or empty to follow the decks again.",
+        params: &[opt("text", ParamType::Text, "the title, such as \"Artist - Title\"")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            crate::broadcast::set_title_override(s, a.opt_text("text"));
+            crate::broadcast::tick(s);
+            Ok(json!({"title_override": s.broadcast.title_override, "now_playing": s.broadcast.last_song}))
+        },
+    },
     // ------------------------------------------------------------------ video decks
     CommandSpec {
         id: "video.state",

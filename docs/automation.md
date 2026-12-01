@@ -86,7 +86,8 @@ roots folder by folder, so traversal (`in/../elsewhere`) and symlink escapes (a 
 root pointing outside) are refused, as is a path that only exists outside. A refusal is an
 ordinary error (`automation path rejected: … is outside the read roots (…)`). Not covered: the
 library database given with `--library` (the operator's choice), and broadcasting, which sends
-the master to the server in the (default) broadcast settings, not to a path. A path is checked and
+the master to the server in the broadcast settings (which `broadcast.configure` can change), not
+to a path. A path is checked and
 then opened: another program racing to swap a link in between is out of scope.
 
 ## Commands
@@ -203,6 +204,9 @@ then opened: another program racing to swap a link in between is out of scope.
 | `automix.skip` | Mix into the next queued track now. | — | changes |
 | `record.toggle` | Start or stop recording the master to a WAV file (`path`, or a new file in the recordings folder). | [`path` path] | files |
 | `broadcast.toggle` | Start or stop streaming the master to the server in the broadcast settings. | [`on` boolean] | changes |
+| `broadcast.status` | Live stream state (idle, connecting, reconnecting, live, error), counters, the last error and the settings (without the password). | — | query |
+| `broadcast.configure` | Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect. | [`host` text]; [`port` integer 1–65535]; [`tls` boolean]; [`mount` text]; [`user` text]; [`password` text]; [`name` text]; [`description` text]; [`genre` text]; [`url` text]; [`format` one of vorbis, opus, mp3]; [`bitrate` integer 32–512]; [`public` boolean]; [`send_metadata` boolean] | changes |
+| `broadcast.now_playing` | Set the "now playing" title sent to listeners instead of the on-air deck's; leave `text` out or empty to follow the decks again. | [`text` text] | changes |
 | `session.state` | Every deck, the mixer, the engine and the library at once (no screenshot). | — | query |
 | `engine.stats` | Sample rate, audio device, load, xruns, recording and streaming. | — | query |
 | `session.advance` | Render `seconds` of the mix (offline sessions), into the render file when one is open. | `seconds` number 0–3600 | changes |

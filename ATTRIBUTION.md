@@ -19,6 +19,13 @@ The packaged icons in `assets/app-icon/` are renderings of that same SVG (`packa
 No audio files are committed or bundled. Test signals (click tracks, chords, timecode) are
 synthesised in the tests.
 
+## Data bundled through dependencies
+
+The live-streaming TLS connection (`crates/broadcast`) embeds the Mozilla root certificate store
+through the `webpki-roots` crate (rustls project, https://github.com/rustls/webpki-roots, the
+version pinned in `Cargo.lock`), under CDLA-Permissive-2.0; unmodified. No file of it is copied
+into this repository (see `NOTICE`).
+
 ## Fonts
 
 DjCraft ships no font files of its own. The interface uses the default fonts embedded by the egui

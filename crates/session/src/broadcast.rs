@@ -1,10 +1,15 @@
 //! Live streaming glue: starts/stops the broadcaster on the engine's broadcast tap
-//! and keeps the "now playing" metadata in sync with the deck that is on air.
+//! and keeps the "now playing" metadata in sync with the deck that is on air. The
+//! `broadcast.*` commands call into this module.
 
 use crate::Session;
-use djcraft_broadcast::{format_song, Broadcaster};
+use djcraft_broadcast::{format_song, BroadcastConfig, BroadcastState, Broadcaster, Codec};
 use djcraft_engine::NUM_DECKS;
+use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
+
+/// Format identifiers accepted by `broadcast.configure` (the order of [`Codec::ALL`]).
+pub const CODEC_IDS: [&str; 3] = ["vorbis", "opus", "mp3"];
 
 /// Below this (fader × crossfader side gain) a deck counts as inaudible.
 const AUDIBLE: f32 = 0.02;
@@ -17,6 +22,8 @@ pub struct BroadcastUi {
     pub on_air: Option<usize>,
     /// Last "now playing" text handed to the broadcaster.
     pub last_song: Option<String>,
+    /// A title set by hand (`broadcast.now_playing`); while set, the on-air deck is not followed.
+    pub title_override: Option<String>,
 }
 
 /// What the on-air selection needs to know about a deck.
@@ -96,6 +103,10 @@ pub fn start(app: &mut Session) {
     if app.broadcast.broadcaster.is_some() {
         return;
     }
+    if let Err(e) = app.config.broadcast.validate() {
+        app.set_status(format!("Cannot go live: {e}"));
+        return;
+    }
     let tap = match app.engine.take_broadcast_tap() {
         Ok(t) => t,
         Err(e) => {
@@ -109,7 +120,7 @@ pub fn start(app: &mut Session) {
             app.broadcast.last_song = None;
             app.broadcast.on_air = None;
             let cfg = &app.config.broadcast;
-            let msg = format!("Broadcast: connecting to {}:{}", cfg.host, cfg.source_port());
+            let msg = format!("Broadcast: connecting to {}", cfg.listen_url());
             app.set_status(msg);
         }
         Err((e, tap)) => {
@@ -139,6 +150,10 @@ pub fn tick(app: &mut Session) {
     if app.broadcast.broadcaster.is_none() || !app.config.broadcast.send_metadata {
         return;
     }
+    if let Some(title) = app.broadcast.title_override.clone() {
+        push_song(app, title);
+        return;
+    }
     let st = app.engine.shared().clone();
     let decks: Vec<DeckAudibility> = (0..NUM_DECKS)
         .map(|d| DeckAudibility {
@@ -153,12 +168,139 @@ pub fn tick(app: &mut Session) {
     let Some(song) = on_air.and_then(|d| deck_song(app, d)) else {
         return;
     };
+    push_song(app, song);
+}
+
+/// Hands `song` to the broadcaster when it differs from the last one.
+fn push_song(app: &mut Session, song: String) {
     if app.broadcast.last_song.as_deref() != Some(song.as_str()) {
         if let Some(b) = &app.broadcast.broadcaster {
             b.set_now_playing(&song);
         }
         app.broadcast.last_song = Some(song);
     }
+}
+
+/// Sets (or with `None` / empty text clears) a title that replaces the on-air deck's.
+pub fn set_title_override(app: &mut Session, text: Option<&str>) {
+    let text = text.map(str::trim).filter(|t| !t.is_empty());
+    app.broadcast.title_override = text.map(|t| t.chars().filter(|c| !c.is_control()).take(256).collect());
+    // Followed again from the next tick.
+    app.broadcast.last_song = None;
+}
+
+/// The settings as automation sees them; the password only as whether it is set.
+pub fn config_json(cfg: &BroadcastConfig) -> Value {
+    json!({
+        "host": cfg.host,
+        "port": cfg.port,
+        "tls": cfg.tls,
+        "mount": cfg.mount_path(),
+        "user": cfg.user,
+        "password_set": !cfg.password.is_empty(),
+        "name": cfg.name,
+        "description": cfg.description,
+        "genre": cfg.genre,
+        "url": cfg.url,
+        "format": cfg.codec.id(),
+        "bitrate_kbps": cfg.bitrate_kbps(),
+        "public": cfg.public,
+        "send_metadata": cfg.send_metadata,
+        "listen_url": cfg.listen_url(),
+        "ready": cfg.validate().is_ok(),
+        "problem": cfg.validate().err(),
+    })
+}
+
+/// Broadcast state for `session.state` and `broadcast.status`.
+pub fn inspect(app: &Session) -> Value {
+    let status = app.broadcast.broadcaster.as_ref().map(|b| b.status());
+    let state = status.as_ref().map(|s| s.state).unwrap_or(BroadcastState::Idle);
+    let mut v = json!({
+        "state": state.id(),
+        "live": state == BroadcastState::Live,
+        "now_playing": app.broadcast.last_song,
+        "title_override": app.broadcast.title_override,
+        "config": config_json(&app.config.broadcast),
+    });
+    if let (Some(s), Some(obj)) = (status, v.as_object_mut()) {
+        obj.insert("uptime_secs".into(), json!(s.uptime.map(|u| u.as_secs_f64())));
+        obj.insert("kbps".into(), json!(s.kbps));
+        obj.insert("bytes_sent".into(), json!(s.bytes_sent));
+        obj.insert("buffered_bytes".into(), json!(s.buffered_bytes));
+        obj.insert("dropped_frames".into(), json!(s.dropped_frames));
+        obj.insert("reconnects".into(), json!(s.reconnects));
+        obj.insert("method".into(), json!(s.method));
+        obj.insert("message".into(), json!(s.message));
+        obj.insert("last_error".into(), json!(s.last_error));
+        obj.insert("metadata_error".into(), json!(s.metadata_error));
+    }
+    v
+}
+
+/// `broadcast.configure`: changes the settings named in `args`, saves them, and returns them.
+/// Refused while live.
+pub fn configure(app: &mut Session, a: &crate::registry::Args) -> Result<Value, String> {
+    if app.broadcast.broadcaster.is_some() {
+        return Err("disconnect before changing the broadcast settings".into());
+    }
+    let mut cfg = app.config.broadcast.clone();
+    let text = |name: &str| a.opt_text(name).map(str::to_string);
+    if let Some(v) = text("host") {
+        cfg.host = v;
+    }
+    if let Some(v) = a.opt_int("port") {
+        cfg.port = u16::try_from(v).map_err(|_| "port must be 1–65535".to_string())?;
+    }
+    if let Some(v) = a.opt_bool("tls") {
+        cfg.tls = v;
+    }
+    if let Some(v) = text("mount") {
+        cfg.mount = v;
+    }
+    if let Some(v) = text("user") {
+        cfg.user = v;
+    }
+    if let Some(v) = text("password") {
+        cfg.password = v;
+    }
+    if let Some(v) = text("name") {
+        cfg.name = v;
+    }
+    if let Some(v) = text("description") {
+        cfg.description = v;
+    }
+    if let Some(v) = text("genre") {
+        cfg.genre = v;
+    }
+    if let Some(v) = text("url") {
+        cfg.url = v;
+    }
+    if let Some(v) = a.opt_text("format") {
+        cfg.codec = Codec::from_id(v).ok_or_else(|| format!("unknown format {v}"))?;
+        cfg.bitrate = cfg.codec.nearest_bitrate(cfg.bitrate);
+    }
+    if let Some(v) = a.opt_int("bitrate") {
+        let kbps = u32::try_from(v).map_err(|_| "bitrate out of range".to_string())?;
+        cfg.bitrate = cfg.codec.nearest_bitrate(kbps);
+    }
+    if let Some(v) = a.opt_bool("public") {
+        cfg.public = v;
+    }
+    if let Some(v) = a.opt_bool("send_metadata") {
+        cfg.send_metadata = v;
+    }
+    // Text that would break a request is refused now, not at connect time.
+    for v in
+        [&cfg.host, &cfg.mount, &cfg.user, &cfg.password, &cfg.name, &cfg.description, &cfg.genre, &cfg.url]
+    {
+        if v.chars().any(char::is_control) {
+            return Err("settings cannot contain line breaks or control characters".into());
+        }
+    }
+    app.config.broadcast = cfg;
+    app.save_config();
+    Ok(config_json(&app.config.broadcast))
 }
 
 #[cfg(test)]

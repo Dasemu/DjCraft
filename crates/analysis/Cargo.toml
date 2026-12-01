@@ -17,7 +17,7 @@ thiserror.workspace = true
 serde.workspace = true
 realfft.workspace = true
 symphonia.workspace = true
-craft-audio.workspace = true
+craft-audio = { workspace = true, features = ["decode-native"] }
 rayon.workspace = true
 
 [dev-dependencies]
