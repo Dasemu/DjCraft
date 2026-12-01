@@ -225,7 +225,7 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
 
         // Middle: transport + pads + loops.
         ui.vertical(|ui| {
-            transport(app, ui, d, accent);
+            transport(app, ui, d, accent, compact);
             ui.add_space(4.0);
             super::pads::row(app, ui, d, compact, accent);
             ui.add_space(4.0);
@@ -235,8 +235,9 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
                 ui.add_space(4.0);
                 super::pads::grid_row(app, ui, d, compact);
             }
-            // Compact (4-deck) panels have no room for both secondary rows.
-            if app.decks[d].show_fx && !(compact && show_grid) {
+            // Compact (4-deck) panels have no room for both secondary rows, and none for the
+            // FX row when the panel is short: the FX toggle then only takes effect in 2-deck view.
+            if app.decks[d].show_fx && !(compact && (show_grid || avail_h < 170.0)) {
                 ui.add_space(4.0);
                 super::fx::chain(app, ui, djcraft_engine::FxTarget::Deck(d), accent);
             }
@@ -340,11 +341,12 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     }
 }
 
-fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
+fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, compact: bool) {
     let shared = app.engine.shared().clone();
     let st = &shared.decks[d];
     let playing = st.playing.load(Ordering::Relaxed);
-    let size = Vec2::new(64.0, 34.0);
+    // Narrower transport buttons in the 4-deck view, so the row fits beside the jog and tempo slider.
+    let size = if compact { Vec2::new(50.0, 30.0) } else { Vec2::new(64.0, 34.0) };
     ui.horizontal(|ui| {
         let cue = widgets::big_button(ui, "CUE", false, theme::YELLOW, size);
         if cue.is_pointer_button_down_on() && cue.drag_started() || cue.clicked() && !cue.dragged() {
@@ -361,7 +363,13 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
             app.focused_deck = d;
         }
         let synced = st.synced.load(Ordering::Relaxed);
-        let sync = widgets::big_button(ui, "SYNC", synced, theme::GREEN, Vec2::new(56.0, 34.0));
+        let sync = widgets::big_button(
+            ui,
+            "SYNC",
+            synced,
+            theme::GREEN,
+            Vec2::new(if compact { 50.0 } else { 56.0 }, size.y),
+        );
         if sync.clicked() {
             app.engine.send(Command::Sync(d));
         }

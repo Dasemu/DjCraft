@@ -194,7 +194,8 @@ fn status_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
 fn decks_area(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let n = app.visible_decks();
     let avail = ui.available_size();
-    let mixer_w = if n == 4 { 300.0 } else { 236.0 };
+    // Four channel strips need about 88 px each (the A / thru / B selector is the widest row).
+    let mixer_w = if n == 4 { 360.0 } else { 236.0 };
     let deck_w = ((avail.x - mixer_w - 24.0) / 2.0).max(300.0);
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(egui::vec2(deck_w, avail.y), Layout::top_down(Align::Min), |ui| {
