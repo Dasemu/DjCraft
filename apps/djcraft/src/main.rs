@@ -6,6 +6,7 @@ mod app;
 mod automix;
 mod broadcast;
 mod config;
+mod dvs;
 mod keyboard;
 mod loader;
 mod midi_feedback;

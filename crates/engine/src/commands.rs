@@ -163,6 +163,13 @@ pub enum Command {
     /// Start/stop tapping the master bus into the broadcast ring (independent
     /// of recording; both may run at once).
     SetBroadcasting(bool),
+    // ---- DVS / inputs ----
+    /// Set a deck's DVS mode.
+    SetDvsMode(DeckId, crate::dvs::DvsMode),
+    /// Cycle a deck's DVS mode (Off → Relative → Through → Off).
+    CycleDvsMode(DeckId),
+    /// Timecode, input routing and pitch settings for a deck.
+    SetDvsConfig(DeckId, crate::dvs::DvsDeckConfig),
 
     // ---- misc ------------------------------------------------------------
     /// Stop everything (panic button).

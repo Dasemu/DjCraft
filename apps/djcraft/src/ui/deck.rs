@@ -59,6 +59,7 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
 
     ui.horizontal(|ui| {
         ui.label(RichText::new(deck_name(d)).strong().color(accent).size(13.0));
+        super::dvs::deck_button(ui, &app.engine, d);
         if st.master.load(Ordering::Relaxed) {
             ui.label(RichText::new("MASTER").small().color(theme::YELLOW).strong());
         }

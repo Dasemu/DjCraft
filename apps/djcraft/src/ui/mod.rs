@@ -3,6 +3,7 @@
 pub mod broadcast;
 pub mod browser;
 pub mod deck;
+pub mod dvs;
 pub mod fx;
 pub mod import;
 pub mod mixer;

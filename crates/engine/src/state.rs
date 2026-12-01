@@ -164,6 +164,8 @@ pub struct SharedState {
     pub broadcasting: AtomicBool,
     /// Master-bus samples (not frames) dropped because the broadcast ring was full.
     pub broadcast_dropped_samples: AtomicU64,
+    /// DVS / audio input state.
+    pub dvs: crate::dvs::DvsShared,
 }
 
 impl SharedState {
@@ -185,6 +187,7 @@ impl SharedState {
             dropped_commands: AtomicU64::new(0),
             broadcasting: AtomicBool::new(false),
             broadcast_dropped_samples: AtomicU64::new(0),
+            dvs: crate::dvs::DvsShared::new(decks),
         }
     }
 }

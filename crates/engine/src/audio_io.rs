@@ -30,11 +30,28 @@ pub struct AudioConfig {
     pub buffer_frames: Option<u32>,
     /// Try to open 4 channels (master + headphones) when available.
     pub headphone_channels: bool,
+    /// Input device for DVS timecode / line input (`None` = no audio input).
+    #[serde(default)]
+    pub input_device: Option<String>,
+    /// Input channels to open: 2 (inputs 1/2 → deck A) or 4 (+ inputs 3/4 → deck B).
+    #[serde(default = "default_input_channels")]
+    pub input_channels: u16,
+}
+
+fn default_input_channels() -> u16 {
+    4
 }
 
 impl Default for AudioConfig {
     fn default() -> Self {
-        Self { device: None, sample_rate: 48_000, buffer_frames: Some(256), headphone_channels: true }
+        Self {
+            device: None,
+            sample_rate: 48_000,
+            buffer_frames: Some(256),
+            headphone_channels: true,
+            input_device: None,
+            input_channels: default_input_channels(),
+        }
     }
 }
 
@@ -318,5 +335,192 @@ impl AudioStream {
             err_fn,
             None,
         )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Audio input (DVS)
+// ---------------------------------------------------------------------------
+
+/// Enumerate input (capture) devices on the default host.
+pub fn list_input_devices() -> Vec<AudioDeviceInfo> {
+    let host = cpal::default_host();
+    let default_name = host.default_input_device().and_then(|d| d.name().ok());
+    let Ok(devices) = host.input_devices() else {
+        return Vec::new();
+    };
+    devices
+        .filter_map(|d| {
+            let name = d.name().ok()?;
+            let mut max_channels = 0u16;
+            let mut rates = Vec::new();
+            if let Ok(cfgs) = d.supported_input_configs() {
+                for c in cfgs {
+                    max_channels = max_channels.max(c.channels());
+                    for r in [44_100u32, 48_000, 88_200, 96_000, 192_000] {
+                        if r >= c.min_sample_rate().0 && r <= c.max_sample_rate().0 {
+                            rates.push(r);
+                        }
+                    }
+                }
+            }
+            rates.sort_unstable();
+            rates.dedup();
+            Some(AudioDeviceInfo {
+                is_default: default_name.as_deref() == Some(name.as_str()),
+                name,
+                max_channels,
+                sample_rates: rates,
+            })
+        })
+        .collect()
+}
+
+type FeederSlot = Arc<parking_lot::Mutex<Option<crate::dvs::InputFeeder>>>;
+
+/// A running capture stream feeding the engine's DVS input ring.
+/// Dropping it stops the device and hands the ring back to the engine handle.
+pub struct InputStream {
+    _stream: cpal::Stream,
+    /// Device name.
+    pub device_name: String,
+    /// Channels opened on the device.
+    pub channels: u16,
+    /// Sample rate (always the output stream's rate).
+    pub sample_rate: u32,
+    /// Count of stream errors reported by the host.
+    pub errors: Arc<AtomicU64>,
+}
+
+impl InputStream {
+    /// Open `device` (`None` = system default input) at exactly `sample_rate`
+    /// (the output stream's rate, so no resampling is needed) with at least
+    /// `want_channels` channels if possible (2 or 4), and push its samples
+    /// through `feeder`. Failure leaves everything else untouched.
+    pub fn open(
+        device: Option<&str>,
+        sample_rate: u32,
+        want_channels: u16,
+        buffer_frames: Option<u32>,
+        feeder: crate::dvs::InputFeeder,
+    ) -> Result<InputStream, AudioError> {
+        let host = cpal::default_host();
+        let dev = match device {
+            Some(name) => host
+                .input_devices()
+                .map_err(|e| AudioError::Stream(e.to_string()))?
+                .find(|d| d.name().map(|n| n == name).unwrap_or(false)),
+            None => host.default_input_device(),
+        }
+        .ok_or(AudioError::NoDevice)?;
+        let ranges: Vec<_> =
+            dev.supported_input_configs().map_err(|e| AudioError::Stream(e.to_string()))?.collect();
+        let want = want_channels.clamp(1, crate::dvs::INPUT_CHANNELS as u16);
+        let fmt_rank = |f: SampleFormat| match f {
+            SampleFormat::F32 => 0,
+            SampleFormat::I16 => 1,
+            SampleFormat::I32 => 2,
+            _ => 3,
+        };
+        // Prefer: rate supported, then exactly the wanted channels, then more, then fewer; then format.
+        let best = ranges
+            .into_iter()
+            .filter(|r| r.min_sample_rate().0 <= sample_rate && sample_rate <= r.max_sample_rate().0)
+            .min_by_key(|r| {
+                let ch = r.channels();
+                let ch_rank = if ch == want {
+                    0
+                } else if ch > want {
+                    1 + (ch - want) as i32
+                } else {
+                    100 + (want - ch) as i32
+                };
+                (ch_rank, fmt_rank(r.sample_format()))
+            })
+            .ok_or_else(|| AudioError::Stream(format!("input device does not support {sample_rate} Hz")))?;
+        let format = best.sample_format();
+        let mut config: StreamConfig = best.with_sample_rate(SampleRate(sample_rate)).config();
+        if let Some(n) = buffer_frames {
+            config.buffer_size = BufferSize::Fixed(n);
+        }
+        let device_name = dev.name().unwrap_or_else(|_| "unknown".into());
+        let channels = config.channels;
+        let errors = Arc::new(AtomicU64::new(0));
+        // The callback claims the feeder on its first run. Until then it stays in
+        // this slot, so a failed build can be retried; when the stream (and with it
+        // the callback and the slot) is dropped, the feeder returns the ring to the
+        // engine handle.
+        let slot = Arc::new(parking_lot::Mutex::new(Some(feeder)));
+        let stream = match Self::build(&dev, &config, format, &slot, &errors) {
+            Ok(s) => s,
+            Err(_) if buffer_frames.is_some() => {
+                // Some drivers reject a fixed buffer size: retry with the default.
+                config.buffer_size = BufferSize::Default;
+                Self::build(&dev, &config, format, &slot, &errors)?
+            }
+            Err(e) => return Err(e),
+        };
+        stream.play().map_err(|e| AudioError::Stream(e.to_string()))?;
+        Ok(InputStream { _stream: stream, device_name, channels, sample_rate, errors })
+    }
+
+    fn build(
+        dev: &cpal::Device,
+        config: &StreamConfig,
+        format: SampleFormat,
+        slot: &FeederSlot,
+        errors: &Arc<AtomicU64>,
+    ) -> Result<cpal::Stream, AudioError> {
+        let (slot, errors) = (slot.clone(), errors.clone());
+        match format {
+            SampleFormat::F32 => Self::build_typed::<f32>(dev, config, slot, errors),
+            SampleFormat::I16 => Self::build_typed::<i16>(dev, config, slot, errors),
+            SampleFormat::I32 => Self::build_typed::<i32>(dev, config, slot, errors),
+            SampleFormat::U16 => Self::build_typed::<u16>(dev, config, slot, errors),
+            SampleFormat::F64 => Self::build_typed::<f64>(dev, config, slot, errors),
+            other => Err(AudioError::Stream(format!("unsupported input sample format {other:?}"))),
+        }
+    }
+
+    fn build_typed<T>(
+        dev: &cpal::Device,
+        config: &StreamConfig,
+        slot: FeederSlot,
+        errors: Arc<AtomicU64>,
+    ) -> Result<cpal::Stream, AudioError>
+    where
+        T: cpal::SizedSample,
+        f32: cpal::FromSample<T>,
+    {
+        let channels = config.channels as usize;
+        let mut scratch: Vec<f32> = vec![0.0; 4096 * channels.max(1)];
+        let mut feeder: Option<crate::dvs::InputFeeder> = None;
+        let err_fn = move |e: cpal::StreamError| {
+            log::error!("audio input error: {e}");
+            errors.fetch_add(1, Ordering::Relaxed);
+        };
+        dev.build_input_stream(
+            config,
+            move |data: &[T], _| {
+                if feeder.is_none() {
+                    // First callback: claim the feeder (uncontended; happens once).
+                    feeder = slot.try_lock().and_then(|mut s| s.take());
+                }
+                let Some(f) = feeder.as_mut() else {
+                    return;
+                };
+                let step = (scratch.len() / channels.max(1)) * channels.max(1);
+                for block in data.chunks(step.max(1)) {
+                    let buf = &mut scratch[..block.len()];
+                    for (d, s) in buf.iter_mut().zip(block) {
+                        *d = <f32 as cpal::FromSample<T>>::from_sample_(*s);
+                    }
+                    f.push_interleaved(buf, channels);
+                }
+            },
+            err_fn,
+            None,
+        )
+        .map_err(|e| AudioError::Stream(e.to_string()))
     }
 }

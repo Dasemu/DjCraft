@@ -108,6 +108,8 @@ pub enum Action {
     Automix,
     /// Start the next automix transition now.
     AutomixSkip,
+    /// Cycle the deck's DVS mode (internal → relative timecode → input through).
+    DvsMode { deck: usize },
     /// Mapping has no action (placeholder).
     None,
 }
@@ -201,6 +203,7 @@ impl Action {
             "shift" => Action::Shift,
             "automix" => Action::Automix,
             "automix_skip" => Action::AutomixSkip,
+            "dvs_mode" | "dvs" => Action::DvsMode { deck: d },
             "none" => Action::None,
             _ => return None,
         })

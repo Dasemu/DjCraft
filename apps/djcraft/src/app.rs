@@ -214,6 +214,7 @@ pub struct DjCraftApp {
     pub frame_count: u64,
     pub broadcast: crate::broadcast::BroadcastUi,
     pub queue: crate::queue_ctl::QueueState,
+    pub dvs: crate::dvs::DvsApp,
 }
 
 impl DjCraftApp {
@@ -300,6 +301,7 @@ impl DjCraftApp {
             frame_count: 0,
             broadcast: Default::default(),
             queue: crate::queue_ctl::QueueState::new(config.automix),
+            dvs: crate::dvs::DvsApp::default(),
             paths,
             config,
             engine,
@@ -418,6 +420,7 @@ impl DjCraftApp {
             self.send(Command::SamplerVolume(i, pad.volume));
             self.send(Command::SamplerLoop(i, pad.looped));
         }
+        crate::dvs::on_engine_started(self);
     }
 
     fn push_fx(&self, target: FxTarget, slot: usize, fx: &FxUi) {
@@ -1213,6 +1216,11 @@ impl DjCraftApp {
                     self.automix_skip();
                 }
             }
+            Action::DvsMode { deck } => {
+                if on && deck < NUM_DECKS {
+                    self.send(Command::CycleDvsMode(deck));
+                }
+            }
             Shift | Action::None => {}
         }
         let _ = range;
@@ -1393,6 +1401,7 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         Shift => ("shift".into(), None, None, None),
         Action::Automix => ("automix".into(), None, None, None),
         Action::AutomixSkip => ("automix_skip".into(), None, None, None),
+        Action::DvsMode { deck } => ("dvs_mode".into(), d(deck), None, None),
         Action::None => ("none".into(), None, None, None),
     }
 }
