@@ -18,6 +18,10 @@ djcraft-engine = { path = "crates/engine" }
 djcraft-library = { path = "crates/library" }
 djcraft-midi = { path = "crates/midi" }
 djcraft-broadcast = { path = "crates/broadcast" }
+# ---- hosted plugins (CLAP) ----
+djcraft-clap-host = { path = "crates/clap-host" }
+clap-sys = "0.5"
+libloading = "0.8"
 
 anyhow = "1"
 thiserror = "2"
