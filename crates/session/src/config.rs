@@ -36,6 +36,8 @@ pub struct AppConfig {
     pub auto_gain: bool,
     /// UI scale factor.
     pub ui_scale: f32,
+    /// Colour theme: a built-in id (`dark`, `club`, `light`, `colour-blind`) or `user:<file>`.
+    pub theme: String,
     /// Master limiter.
     pub limiter: bool,
     /// Live streaming (Icecast / Shoutcast). The password is stored here in plain text.
@@ -44,6 +46,8 @@ pub struct AppConfig {
     pub automix: crate::automix::AutomixConfig,
     /// DVS (timecode control) per-deck settings.
     pub dvs: crate::dvs::DvsSettings,
+    /// Hosted CLAP effect plugins: folders and slot assignments.
+    pub plugins: crate::plugins::PluginSettings,
     /// Video decks: mixer and output window settings.
     pub video: crate::video::VideoSettings,
 }
@@ -64,10 +68,12 @@ impl Default for AppConfig {
             recordings_dir: None,
             auto_gain: true,
             ui_scale: 1.0,
+            theme: "dark".into(),
             limiter: true,
             broadcast: djcraft_broadcast::BroadcastConfig::default(),
             automix: crate::automix::AutomixConfig::default(),
             dvs: crate::dvs::DvsSettings::default(),
+            plugins: crate::plugins::PluginSettings::default(),
             video: crate::video::VideoSettings::default(),
         }
     }
@@ -92,6 +98,10 @@ impl Paths {
 
     pub fn library_db(&self) -> PathBuf {
         self.data_dir.join("library.sqlite")
+    }
+
+    pub fn themes_dir(&self) -> PathBuf {
+        self.config_dir.join("themes")
     }
 
     pub fn mappings_dir(&self) -> PathBuf {

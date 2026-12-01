@@ -841,6 +841,9 @@ impl Deck {
             sample_rate: self.sample_rate as f32,
             bpm: self.effective_bpm() as f32,
             beat_phase: self.beat_phase() as f32,
+            // Hosted plugins (CLAP): song position and transport state.
+            beat_position: self.beat_position(),
+            playing: self.playing,
         };
         for fx in self.fx.iter_mut() {
             fx.process(out, &ctx);
@@ -960,6 +963,9 @@ impl Deck {
             sample_rate: self.sample_rate as f32,
             bpm: self.effective_bpm() as f32,
             beat_phase: self.beat_phase() as f32,
+            // Hosted plugins (CLAP): song position and transport state.
+            beat_position: self.beat_position(),
+            playing: self.playing,
         };
         for fx in self.fx.iter_mut() {
             fx.process(out, &ctx);
@@ -1001,6 +1007,16 @@ impl Deck {
         st.grid_anchor.set(self.grid.map(|g| g.first_beat_frame).unwrap_or(f64::NAN));
         st.ended.store(self.ended, std::sync::atomic::Ordering::Relaxed);
         self.publish_perf(st);
+    }
+}
+
+// ---- hosted plugins (CLAP) ----
+
+impl Deck {
+    /// Beats since the grid anchor at the playhead (0 without a grid): the song position hosted
+    /// plugins see.
+    pub fn beat_position(&self) -> f64 {
+        self.grid.map(|g| g.beat_at(self.position, self.sample_rate)).unwrap_or(0.0)
     }
 }
 

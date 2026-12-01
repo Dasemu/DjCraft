@@ -12,9 +12,9 @@ use std::sync::atomic::Ordering;
 
 fn mode_color(mode: DvsMode) -> Color32 {
     match mode {
-        DvsMode::Off => theme::DIM,
-        DvsMode::Relative => theme::ACCENT,
-        DvsMode::Through => theme::YELLOW,
+        DvsMode::Off => theme::tokens().dim,
+        DvsMode::Relative => theme::tokens().dvs_relative,
+        DvsMode::Through => theme::tokens().dvs_through,
     }
 }
 
@@ -27,9 +27,9 @@ pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) {
     let mode = st.mode();
     let signal = st.signal.load(Ordering::Relaxed);
     let label = RichText::new(mode.short_label()).small().strong().color(if mode == DvsMode::Off {
-        theme::DIM
+        theme::tokens().dim
     } else {
-        Color32::BLACK
+        theme::readable_on(mode_color(mode))
     });
     let mut btn = egui::Button::new(label).min_size(Vec2::new(34.0, 16.0));
     if mode != DvsMode::Off {
@@ -53,8 +53,13 @@ pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) {
     }
     if mode != DvsMode::Off {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
-        let c = if signal { theme::GREEN } else { theme::RED };
-        ui.painter().circle_filled(rect.center(), 3.5, c);
+        let c = if signal { theme::tokens().dvs_signal } else { theme::tokens().dvs_lost };
+        if signal {
+            ui.painter().circle_filled(rect.center(), 3.5, c);
+        } else {
+            // Hollow when the signal is lost, so the state does not rest on colour alone.
+            ui.painter().circle_stroke(rect.center(), 3.0, Stroke::new(1.5_f32, c));
+        }
     }
 }
 
@@ -74,7 +79,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             "Control decks with timecode records or CDs. Inputs 1/2 feed deck A, 3/4 deck B (configurable).",
         )
         .small()
-        .color(theme::DIM),
+        .color(theme::tokens().dim),
     );
     if !app.dvs.devices_scanned {
         dvs::refresh_devices(app);
@@ -128,14 +133,18 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                         s.channels,
                         if active { "receiving" } else { "waiting for samples" }
                     ))
-                    .color(if active { theme::GREEN } else { theme::YELLOW }),
+                    .color(if active {
+                        theme::tokens().good
+                    } else {
+                        theme::tokens().warn
+                    }),
                 );
             }
             (None, Some(e)) => {
-                ui.label(RichText::new(format!("Not available: {e}")).color(theme::RED));
+                ui.label(RichText::new(format!("Not available: {e}")).color(theme::tokens().bad));
             }
             (None, None) => {
-                ui.label(RichText::new("No input selected").color(theme::DIM));
+                ui.label(RichText::new("No input selected").color(theme::tokens().dim));
             }
         }
         ui.end_row();
@@ -267,14 +276,14 @@ fn scope(app: &DjCraftApp, ui: &mut egui::Ui, d: usize) {
         let size = 150.0;
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, CornerRadius::same(4), Color32::from_rgb(0x0c, 0x0d, 0x10));
+        p.rect_filled(rect, CornerRadius::same(theme::tokens().radius_md), theme::tokens().well);
         let c = rect.center();
         let r = size * 0.3;
-        let grid = Stroke::new(1.0_f32, theme::BORDER);
+        let grid = Stroke::new(1.0_f32, theme::tokens().border);
         p.circle_stroke(c, r, grid);
         p.line_segment([egui::pos2(rect.left(), c.y), egui::pos2(rect.right(), c.y)], grid);
         p.line_segment([egui::pos2(c.x, rect.top()), egui::pos2(c.x, rect.bottom())], grid);
-        let dot = if signal { deck_color(d) } else { theme::DIM };
+        let dot = if signal { deck_color(d) } else { theme::tokens().dim };
         for (x, y) in st.scope.iter() {
             // Right channel up, left channel to the right: forward play turns counter-clockwise.
             let pt = egui::pos2(c.x + x.get() * r, c.y - y.get() * r);
@@ -286,11 +295,16 @@ fn scope(app: &DjCraftApp, ui: &mut egui::Ui, d: usize) {
             RichText::new(if signal { format!("{speed:+.3}×") } else { "no signal".into() })
                 .monospace()
                 .strong()
-                .color(if signal { theme::GREEN } else { theme::RED }),
+                .color(if signal { theme::tokens().dvs_signal } else { theme::tokens().dvs_lost }),
         );
-        ui.label(RichText::new(format!("level {level:5.1} dBFS")).small().monospace().color(theme::DIM));
         ui.label(
-            RichText::new(format!("quality {:3.0} %", quality * 100.0)).small().monospace().color(theme::DIM),
+            RichText::new(format!("level {level:5.1} dBFS")).small().monospace().color(theme::tokens().dim),
+        );
+        ui.label(
+            RichText::new(format!("quality {:3.0} %", quality * 100.0))
+                .small()
+                .monospace()
+                .color(theme::tokens().dim),
         );
     });
 }

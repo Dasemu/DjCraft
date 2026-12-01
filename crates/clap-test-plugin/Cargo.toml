@@ -1,0 +1,30 @@
+# A tiny CLAP effect used only by djcraft-clap-host's tests. It is built as a native plugin
+# library and loaded like any third-party plugin. Never shipped: the packaging scripts build only
+# the `djcraft` and `djcraft-cli` binaries.
+[package]
+name = "djcraft-clap-test-plugin"
+description = "Test-only CLAP gain effect for DjCraft's plugin host tests (not shipped)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+clap-sys.workspace = true
+
+# A plugin is FFI through and through, so like the host it does not inherit the workspace
+# `unsafe_code = "forbid"`: `unsafe` is denied crate-wide and allowed only in its `ffi` module.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"

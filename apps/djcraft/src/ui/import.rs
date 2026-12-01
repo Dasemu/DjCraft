@@ -38,7 +38,7 @@ impl ImportUi {
 /// "Import…" menu button for the Folders tab.
 pub fn menu(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let mut chosen: Option<(ImportKind, PathBuf)> = None;
-    ui.add_enabled_ui(!app.browser.import.running, |ui| {
+    ui.add_enabled_ui(!app.browser_ui.import.running, |ui| {
         ui.menu_button("⬇ Import…", |ui| {
             for kind in
                 [ImportKind::RekordboxXml, ImportKind::ItunesXml, ImportKind::SeratoFolder, ImportKind::M3u]
@@ -69,28 +69,28 @@ pub fn menu(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 
 /// Start an import on a background thread.
 pub fn start(app: &mut DjCraftApp, kind: ImportKind, path: PathBuf) {
-    if app.browser.import.running {
+    if app.browser_ui.import.running {
         app.set_status("An import is already running");
         return;
     }
-    app.browser.import.running = true;
+    app.browser_ui.import.running = true;
     app.set_status(format!("Importing {}…", kind.label()));
     let lib = app.library.clone();
-    let tx = app.browser.import.tx.clone();
+    let tx = app.browser_ui.import.tx.clone();
     let spawned = std::thread::Builder::new().name("djcraft-import".into()).spawn(move || {
         let outcome = import::run_import(&lib, kind, &path).map_err(|e| e.to_string());
         let _ = tx.send(outcome);
     });
     if let Err(e) = spawned {
-        app.browser.import.running = false;
+        app.browser_ui.import.running = false;
         app.set_status(format!("Import failed to start: {e}"));
     }
 }
 
 /// Collect finished imports (call every frame).
 pub fn poll(app: &mut DjCraftApp) {
-    while let Ok(outcome) = app.browser.import.rx.try_recv() {
-        app.browser.import.running = false;
+    while let Ok(outcome) = app.browser_ui.import.rx.try_recv() {
+        app.browser_ui.import.running = false;
         match outcome {
             Ok(report) => {
                 app.set_status(report.summary());

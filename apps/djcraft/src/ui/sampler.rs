@@ -1,14 +1,15 @@
 //! Sampler pads UI.
 
+use super::theme::hot_cue_colors;
 use super::{theme, widgets};
-use crate::app::{DjCraftApp, HOT_CUE_COLORS};
+use crate::app::DjCraftApp;
 use djcraft_engine::{Command, NUM_SAMPLER_PADS};
 use egui::{RichText, Vec2};
 use std::sync::atomic::Ordering;
 
 pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("SAMPLER").strong().color(theme::ACCENT));
+        ui.label(RichText::new("SAMPLER").strong().color(theme::tokens().accent));
         let mut v = app.mixer.sampler_vol;
         if widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, "Vol", 26.0).changed() {
             app.mixer.sampler_vol = v;
@@ -17,7 +18,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         ui.label(
             RichText::new("Click a pad to play · right-click to load/stop · drag a library track onto a pad")
                 .small()
-                .color(theme::DIM),
+                .color(theme::tokens().dim),
         );
     });
     let cols = 4;
@@ -39,7 +40,8 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             } else {
                 format!("Pad {}", i + 1)
             };
-            let color = HOT_CUE_COLORS[i % HOT_CUE_COLORS.len()];
+            let colors = hot_cue_colors();
+            let color = colors[i % colors.len()];
             let r = widgets::pad(ui, &name, color, playing, Vec2::new(w, 36.0));
             if r.clicked() {
                 if loaded {

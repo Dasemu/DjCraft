@@ -27,7 +27,7 @@ const ICON: &str = "⚡";
 /// Is a smart playlist currently feeding the track table?
 fn active_id(app: &DjCraftApp) -> Option<i64> {
     if app.browser.tab == SidebarTab::Playlists && app.browser.query.playlist.is_none() {
-        app.browser.smart.selected
+        app.browser_ui.smart.selected
     } else {
         None
     }
@@ -37,13 +37,13 @@ fn active_id(app: &DjCraftApp) -> Option<i64> {
 /// (the search box still filters them). Called from `refresh_browser`.
 pub fn refresh(app: &mut DjCraftApp) {
     if app.browser.query.playlist.is_some() {
-        app.browser.smart.selected = None;
+        app.browser_ui.smart.selected = None;
     }
-    let lib = app.library.lock();
-    app.browser.smart.lists = lib.smart_playlists().unwrap_or_default();
+    let lib = app.session.library.lock();
+    app.browser_ui.smart.lists = lib.smart_playlists().unwrap_or_default();
     let Some(id) = active_id(app) else { return };
-    let Some(sp) = app.browser.smart.lists.iter().find(|s| s.id == id) else {
-        app.browser.smart.selected = None;
+    let Some(sp) = app.browser_ui.smart.lists.iter().find(|s| s.id == id) else {
+        app.browser_ui.smart.selected = None;
         return;
     };
     let mut rows = lib.evaluate(sp).unwrap_or_default();
@@ -55,27 +55,27 @@ pub fn refresh(app: &mut DjCraftApp) {
             words.iter().all(|w| hay.contains(w))
         });
     }
-    app.browser.rows = rows;
+    app.session.browser.rows = rows;
 }
 
 /// Sidebar section listing the smart playlists (below the normal playlists).
 pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.separator();
-    let lists = app.browser.smart.lists.clone();
+    let lists = app.browser_ui.smart.lists.clone();
     let active = active_id(app);
     if lists.is_empty() {
-        ui.label(RichText::new("No smart playlists").small().color(theme::DIM));
+        ui.label(RichText::new("No smart playlists").small().color(theme::tokens().dim));
     }
     for sp in lists {
         let r = ui.selectable_label(active == Some(sp.id), format!("{ICON} {}", sp.name));
         if r.clicked() {
-            app.browser.smart.selected = Some(sp.id);
+            app.browser_ui.smart.selected = Some(sp.id);
             app.browser.query.playlist = None;
             app.browser.dirty = true;
         }
         r.context_menu(|ui| {
             if ui.button("Edit rules…").clicked() {
-                app.browser.smart.editor = Some(Editor { sp: sp.clone(), evaluated: None, count: 0 });
+                app.browser_ui.smart.editor = Some(Editor { sp: sp.clone(), evaluated: None, count: 0 });
                 ui.close_menu();
             }
             if ui.button("Export to M3U8…").clicked() {
@@ -85,8 +85,8 @@ pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             }
             if ui.button("Delete").clicked() {
                 let _ = app.library.lock().delete_smart_playlist(sp.id);
-                if app.browser.smart.selected == Some(sp.id) {
-                    app.browser.smart.selected = None;
+                if app.browser_ui.smart.selected == Some(sp.id) {
+                    app.browser_ui.smart.selected = None;
                 }
                 app.browser.dirty = true;
                 ui.close_menu();
@@ -94,14 +94,14 @@ pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         });
     }
     if ui.button(format!("{ICON} New smart playlist…")).clicked() {
-        app.browser.smart.editor =
+        app.browser_ui.smart.editor =
             Some(Editor { sp: SmartPlaylist::new("New smart playlist"), evaluated: None, count: 0 });
     }
 }
 
 /// The rule editor window (call every frame).
 pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
-    let Some(mut ed) = app.browser.smart.editor.take() else { return };
+    let Some(mut ed) = app.browser_ui.smart.editor.take() else { return };
     if ed.evaluated.as_ref() != Some(&ed.sp) {
         ed.count = app.library.lock().evaluate(&ed.sp).map(|r| r.len()).unwrap_or(0);
         ed.evaluated = Some(ed.sp.clone());
@@ -159,7 +159,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             });
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{} tracks match", ed.count)).color(theme::DIM));
+                ui.label(RichText::new(format!("{} tracks match", ed.count)).color(theme::tokens().dim));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let can_save = !ed.sp.name.trim().is_empty();
                     if ui.add_enabled(can_save, egui::Button::new("Save")).clicked() {
@@ -173,7 +173,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.label(
                 RichText::new("Incomplete rules are ignored. Days: Added/Last played use days ago; \"never\" works for Last played.")
                     .small()
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
         },
     );
@@ -186,7 +186,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         };
         match res {
             Ok(new_id) => {
-                app.browser.smart.selected = new_id.or(Some(ed.sp.id));
+                app.browser_ui.smart.selected = new_id.or(Some(ed.sp.id));
                 app.browser.query.playlist = None;
                 app.browser.tab = SidebarTab::Playlists;
                 app.browser.dirty = true;
@@ -196,10 +196,10 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         }
     }
     if open && !cancel && !save {
-        app.browser.smart.editor = Some(ed);
+        app.browser_ui.smart.editor = Some(ed);
     } else if save {
         // Save failed: keep the editor open.
-        app.browser.smart.editor = Some(ed);
+        app.browser_ui.smart.editor = Some(ed);
     }
 }
 

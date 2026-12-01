@@ -1,12 +1,14 @@
 //! Video decks UI: the picture preview in each deck, the video mixer window and the output
-//! window (a second native window, full screen on the monitor it was moved to).
+//! window (a second native window, full screen on the monitor it was moved to). The mixer's
+//! controls run the session's `video.*` commands, as a controller or automation client would.
 
 use super::theme;
 use crate::app::{deck_letter, DjCraftApp};
-use crate::video::{current_plan, mix_position};
 use djcraft_library::TrackRow;
+use djcraft_session::video::{current_plan, mix_position, transition_name};
 use djcraft_video::mix::Transition;
-use egui::{Color32, RichText};
+use egui::RichText;
+use serde_json::json;
 use std::collections::HashSet;
 
 /// Height of the picture preview in a deck.
@@ -23,9 +25,12 @@ pub fn browser_title(video_ids: &HashSet<i64>, row: &TrackRow) -> String {
 
 /// The top bar's button for the video mixer.
 pub fn top_bar_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
-    let label = if app.video.show_output { "🎬 Video: output on" } else { "🎬 Video" };
+    let label = if app.session.video.output_open { "🎬 Video: output on" } else { "🎬 Video" };
     let r = ui
-        .add(egui::Button::new(RichText::new(label).color(theme::TEXT)).selected(app.video.show_mixer))
+        .add(
+            egui::Button::new(RichText::new(label).color(theme::tokens().text))
+                .selected(app.video.show_mixer),
+        )
         .on_hover_text("Video mixer and output window");
     if r.clicked() {
         app.video.show_mixer = !app.video.show_mixer;
@@ -34,52 +39,55 @@ pub fn top_bar_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 
 /// A deck's picture and video status, shown only when the deck holds a movie.
 pub fn deck_preview(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
-    let Some(Some(v)) = app.video.decks.get(d) else { return };
+    let Some(Some(v)) = app.session.video.decks.get(d) else { return };
+    let tex = app.video.textures.get(d).and_then(Option::as_ref);
     ui.horizontal(|ui| {
         // The picture fits a box up to 2.4 times as wide as it is high.
         let max_w = PREVIEW_H * 2.4;
-        let aspect = v.aspect.max(0.01);
+        let aspect = tex.map_or(16.0 / 9.0, |t| t.aspect).max(0.01);
         let (w, h) = if aspect > 2.4 {
             (max_w, max_w / aspect)
         } else {
             ((PREVIEW_H * aspect).max(PREVIEW_H * 0.5), PREVIEW_H)
         };
-        match &v.texture {
+        match tex {
             Some(t) => {
                 let name = format!("Deck {} picture", deck_letter(d));
-                let r = ui.add(egui::Image::new((t.id(), egui::vec2(w, h))));
+                let r = ui.add(egui::Image::new((t.texture.id(), egui::vec2(w, h))));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, &name));
                 r.on_hover_text(name.clone());
             }
             None => {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
-                ui.painter().rect_filled(rect, 3.0, Color32::BLACK);
+                ui.painter().rect_filled(rect, 3.0, theme::tokens().video_bg);
             }
         }
         ui.vertical(|ui| {
             let st = &v.status;
             if st.opening {
-                ui.label(RichText::new("Opening video…").small().color(theme::DIM));
+                ui.label(RichText::new("Opening video…").small().color(theme::tokens().dim));
             } else if let Some(info) = &st.info {
                 if let Some(why) = &info.unsupported {
-                    ui.label(RichText::new(format!("⚠ {why}")).small().color(theme::YELLOW));
-                    ui.label(RichText::new("The audio plays normally.").small().color(theme::DIM));
+                    ui.label(RichText::new(format!("⚠ {why}")).small().color(theme::tokens().warn));
+                    ui.label(RichText::new("The audio plays normally.").small().color(theme::tokens().dim));
                 } else {
-                    ui.label(RichText::new(format!("🎬 {}", info.summary())).small().color(theme::TEXT));
+                    ui.label(
+                        RichText::new(format!("🎬 {}", info.summary())).small().color(theme::tokens().text),
+                    );
                     let line = match &st.error {
-                        Some(e) => RichText::new(format!("⚠ {e}")).small().color(theme::YELLOW),
+                        Some(e) => RichText::new(format!("⚠ {e}")).small().color(theme::tokens().warn),
                         None => RichText::new(format!(
                             "{} new pictures/s · decode {:.0} ms",
-                            v.uploads.per_second(),
+                            tex.map_or(0, |t| t.uploads.per_second()),
                             st.last_decode_ms
                         ))
                         .small()
-                        .color(theme::DIM),
+                        .color(theme::tokens().dim),
                     };
                     ui.label(line);
                 }
             } else if let Some(e) = &st.error {
-                ui.label(RichText::new(format!("⚠ No video: {e}")).small().color(theme::YELLOW));
+                ui.label(RichText::new(format!("⚠ No video: {e}")).small().color(theme::tokens().warn));
             }
         });
     });
@@ -90,16 +98,19 @@ pub fn windows(app: &mut DjCraftApp, ctx: &egui::Context) {
     if app.video.show_mixer {
         mixer_window(app, ctx);
     }
-    if app.video.show_output {
+    if app.session.video.output_open {
         output_window(app, ctx);
     }
 }
 
 fn mixer_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let mut open = true;
-    let mut save = false;
+    // Controls run the session's commands after the window is drawn.
+    let mut run: Vec<(&'static str, serde_json::Value)> = Vec::new();
+    let video = &app.session.video;
+    let cfg = app.config.video.clone();
     egui::Window::new("Video mixer").open(&mut open).resizable(false).default_width(320.0).show(ctx, |ui| {
-        let out = app.video.show_output;
+        let out = video.output_open;
         if ui
             .add(
                 egui::Button::new(if out { "Close output window" } else { "Open output window" })
@@ -108,81 +119,73 @@ fn mixer_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             .on_hover_text("A second window to move to a projector or TV and show full screen")
             .clicked()
         {
-            app.video.show_output = !out;
-            app.video.fullscreen = !out && app.config.video.fullscreen;
+            run.push(("video.output.show", json!({"show": !out})));
         }
-        if app.video.show_output {
-            let fs = app.video.fullscreen;
+        if out {
+            let fs = video.output_fullscreen;
             if ui.button(if fs { "Leave full screen" } else { "Full screen output" }).clicked() {
-                app.video.fullscreen = !fs;
-                app.config.video.fullscreen = !fs;
-                save = true;
+                run.push(("video.output.fullscreen", json!({"on": !fs})));
             }
             ui.label(
                 RichText::new("Move the output window to the projector's screen first; it reopens there.")
                     .small()
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
         }
         ui.separator();
         ui.horizontal(|ui| {
             ui.label("Transition");
-            egui::ComboBox::from_id_salt("video_transition")
-                .selected_text(app.config.video.transition.name())
-                .show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("video_transition").selected_text(cfg.transition.name()).show_ui(
+                ui,
+                |ui| {
                     for t in Transition::ALL {
-                        if ui.selectable_value(&mut app.config.video.transition, t, t.name()).changed() {
-                            save = true;
+                        if ui.selectable_label(cfg.transition == t, t.name()).clicked() && cfg.transition != t
+                        {
+                            run.push(("video.transition.set", json!({"transition": transition_name(t)})));
                         }
                     }
-                });
+                },
+            );
         });
-        if ui.checkbox(&mut app.config.video.link, "Follow the audio crossfader").changed() {
-            save = true;
+        let mut link = cfg.link;
+        if ui.checkbox(&mut link, "Follow the audio crossfader").changed() {
+            run.push(("video.link", json!({"on": link})));
         }
         ui.horizontal(|ui| {
             ui.label("Video fader");
-            if app.config.video.link {
-                let mut pos = mix_position(app);
+            if cfg.link {
+                let mut pos = mix_position(&app.session);
                 ui.add_enabled(false, egui::Slider::new(&mut pos, 0.0..=1.0).show_value(false))
                     .on_disabled_hover_text("Linked to the audio crossfader");
             } else {
-                ui.add(egui::Slider::new(&mut app.video.fader, 0.0..=1.0).show_value(false));
+                let mut f = video.fader;
+                if ui.add(egui::Slider::new(&mut f, 0.0..=1.0).show_value(false)).changed() {
+                    run.push(("video.fader.set", json!({"value": f})));
+                }
             }
         });
-        if ui.checkbox(&mut app.config.video.caption, "Show artist and title on the output").changed() {
-            save = true;
+        let mut caption = cfg.caption;
+        if ui.checkbox(&mut caption, "Show artist and title on the output").changed() {
+            run.push(("video.caption", json!({"on": caption})));
         }
         ui.horizontal(|ui| {
             ui.label("Picture delay");
-            if ui
-                .add(
-                    egui::DragValue::new(&mut app.config.video.av_offset_ms)
-                        .range(-500.0..=500.0)
-                        .suffix(" ms"),
-                )
-                .changed()
-            {
-                save = true;
+            let mut ms = cfg.av_offset_ms;
+            if ui.add(egui::DragValue::new(&mut ms).range(-500.0..=500.0).suffix(" ms")).changed() {
+                run.push(("video.delay.set", json!({"ms": ms})));
             }
         });
         ui.horizontal(|ui| {
             ui.label("Decode size");
             for h in [720u32, 1080] {
-                if ui.selectable_label(app.config.video.max_height == h, format!("{h}p")).clicked()
-                    && app.config.video.max_height != h
+                if ui.selectable_label(cfg.max_height == h, format!("{h}p")).clicked() && cfg.max_height != h
                 {
-                    app.config.video.max_height = h;
-                    save = true;
-                    // Reopen the movies at the new size.
-                    for v in app.video.decks.iter_mut() {
-                        *v = None;
-                    }
+                    run.push(("video.decode_size.set", json!({"height": h.to_string()})));
                 }
             }
         });
         ui.separator();
-        let plan = current_plan(app);
+        let plan = current_plan(&app.session);
         let sides: Vec<String> =
             plan.layers().map(|l| format!("{} {:.0}%", deck_letter(l.deck), l.weight() * 100.0)).collect();
         ui.label(
@@ -193,36 +196,35 @@ fn mixer_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             })
             .small(),
         );
-        if app.video.show_output {
+        if out {
             ui.label(
                 RichText::new(format!("Output: {} frames/s", app.video.output_fps.per_second()))
                     .small()
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
         }
         ui.label(
             RichText::new("Decoded: H.264, VP8, VP9, AV1, Motion JPEG in MP4, MOV, MKV, WebM.")
                 .small()
-                .color(theme::DIM),
+                .color(theme::tokens().dim),
         );
     });
     if !open {
         app.video.show_mixer = false;
     }
-    if save {
-        app.config.save(&app.paths);
+    for (id, params) in run {
+        app.run(id, params);
     }
 }
 
 /// Draw the video mix into `rect`.
 fn draw_mix(app: &DjCraftApp, painter: &egui::Painter, rect: egui::Rect) {
-    painter.rect_filled(rect, 0.0, Color32::BLACK);
-    let plan = current_plan(app);
+    painter.rect_filled(rect, 0.0, theme::tokens().video_bg);
+    let plan = current_plan(&app.session);
     for layer in plan.layers() {
-        let Some(Some(v)) = app.video.decks.get(layer.deck) else { continue };
-        let Some(tex) = &v.texture else { continue };
+        let Some(Some(tex)) = app.video.textures.get(layer.deck) else { continue };
         // Letterbox the picture inside the output.
-        let aspect = v.aspect.max(0.01);
+        let aspect = tex.aspect.max(0.01);
         let (w, h) = if rect.width() / rect.height().max(1.0) > aspect {
             (rect.height() * aspect, rect.height())
         } else {
@@ -233,9 +235,9 @@ fn draw_mix(app: &DjCraftApp, painter: &egui::Painter, rect: egui::Rect) {
             (rect.left() + layer.x0 * rect.width())..=(rect.left() + layer.x1 * rect.width()),
             rect.y_range(),
         );
-        let tint = Color32::WHITE.gamma_multiply(layer.opacity.clamp(0.0, 1.0));
+        let tint = theme::picture_tint(layer.opacity);
         painter.with_clip_rect(visible).image(
-            tex.id(),
+            tex.texture.id(),
             fit,
             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
             tint,
@@ -255,13 +257,13 @@ fn draw_mix(app: &DjCraftApp, painter: &egui::Painter, rect: egui::Rect) {
                     egui::pos2(rect.left(), rect.bottom() - size * 2.6),
                     egui::pos2(rect.right(), rect.bottom() - size * 0.8),
                 );
-                painter.rect_filled(bar, 0.0, Color32::from_black_alpha(170));
+                painter.rect_filled(bar, 0.0, theme::with_alpha(theme::tokens().video_bg, 170));
                 painter.text(
                     egui::pos2(bar.left() + size, bar.center().y),
                     egui::Align2::LEFT_CENTER,
                     text,
                     egui::FontId::proportional(size),
-                    Color32::WHITE,
+                    theme::tokens().video_caption,
                 );
             }
         }
@@ -292,18 +294,21 @@ fn output_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 draw_mix(app, ui.painter(), rect);
             });
             if !open {
-                app.video.show_output = false;
+                app.run("video.output.show", json!({"show": false}));
             }
             return;
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ctx, |ui| {
-            let rect = ui.max_rect();
-            let r = ui.interact(rect, ui.id().with("video-output"), egui::Sense::click());
-            draw_mix(app, ui.painter(), rect);
-            if r.double_clicked() {
-                app.video.fullscreen = !app.video.fullscreen;
-            }
-        });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::tokens().video_bg)).show(
+            ctx,
+            |ui| {
+                let rect = ui.max_rect();
+                let r = ui.interact(rect, ui.id().with("video-output"), egui::Sense::click());
+                draw_mix(app, ui.painter(), rect);
+                if r.double_clicked() {
+                    app.session.video.output_fullscreen = !app.session.video.output_fullscreen;
+                }
+            },
+        );
         let (close, f11, esc, outer) = ctx.input(|i| {
             (
                 i.viewport().close_requested(),
@@ -312,15 +317,16 @@ fn output_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 i.viewport().outer_rect,
             )
         });
+        let video = &mut app.session.video;
         if f11 {
-            app.video.fullscreen = !app.video.fullscreen;
+            video.output_fullscreen = !video.output_fullscreen;
         }
         if esc {
-            app.video.fullscreen = false;
+            video.output_fullscreen = false;
         }
         let is_fs = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
-        if is_fs != app.video.fullscreen {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(app.video.fullscreen));
+        if is_fs != video.output_fullscreen {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(video.output_fullscreen));
         }
         if let (Some(o), false) = (outer, is_fs) {
             // Remember where the window is (its monitor) for next time.
@@ -328,9 +334,8 @@ fn output_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             app.config.video.output_size = Some([o.width(), o.height()]);
         }
         if close {
-            app.video.show_output = false;
-            app.video.fullscreen = false;
-            app.config.save(&app.paths);
+            app.run("video.output.show", json!({"show": false}));
+            app.save_config();
         }
         ctx.request_repaint();
     });

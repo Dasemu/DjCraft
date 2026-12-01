@@ -58,7 +58,17 @@ does not black out the screen).
 | `video_output` | button | Open / close the output window |
 | `video_link` | button | Follow the audio crossfader on / off |
 
-These are also in **MIDI → learn**. Settings (transition, link, caption, delay, decode size,
+They run the commands `video.fader.set`, `video.transition.next`, `video.output.show` and
+`video.link`. These are also in **MIDI → learn**.
+
+### Without the window
+
+Everything except drawing works headless through the `video.*` commands
+([automation.md](automation.md)): `video.state` reports each deck's movie (codec, size, whether it
+decodes and why not), what is on screen and the mixer settings, also as `video` in
+`session.state`; the transition, link, video fader, caption, picture delay and decode size have
+their own commands. Opening the output window (`video.output.show`, `video.output.fullscreen`)
+needs the desktop app; a headless session refuses it. Settings (transition, link, caption, delay, decode size,
 output position and full screen) are stored in `config.toml` under `[video]`.
 
 ## How it works
@@ -79,7 +89,8 @@ output position and full screen) are stored in `config.toml` under `[video]`.
   newest picture pointer under a lock held only for that copy, and the audio thread is not involved.
 - `mix` decides the routing and the transition layers (opacity and visible span per deck).
 
-The app uploads a deck's picture to its own egui texture only when a new picture arrives (one
+`crates/session/src/video.rs` owns one `VideoPlayer` per deck holding a movie, feeds it on every
+session tick, and keeps the mixer state and settings. The app uploads a deck's picture to its own egui texture only when a new picture arrives (one
 texture per deck, replaced in place) and draws the mix with the glow backend: a fade is a tinted
 second texture, a wipe a clipped one.
 

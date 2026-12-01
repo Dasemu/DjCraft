@@ -1,7 +1,7 @@
 //! Waveform rendering: scrolling detail view and full-track overview.
 
 use super::theme;
-use crate::app::HOT_CUE_COLORS;
+use super::theme::hot_cue_colors;
 use djcraft_analysis::WaveformSummary;
 use egui::{Color32, CornerRadius, Pos2, Rect, Stroke, Ui};
 
@@ -22,7 +22,8 @@ pub struct WaveMarkers {
 
 impl WaveMarkers {
     fn cue_color(&self, i: usize) -> Color32 {
-        self.hot_cue_colors.get(i).copied().unwrap_or(HOT_CUE_COLORS[i % HOT_CUE_COLORS.len()])
+        let defaults = hot_cue_colors();
+        self.hot_cue_colors.get(i).copied().unwrap_or(defaults[i % defaults.len()])
     }
 }
 
@@ -39,7 +40,7 @@ pub fn scrolling(
     markers: &WaveMarkers,
 ) {
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, CornerRadius::same(4), Color32::from_rgb(0x0b, 0x0c, 0x10));
+    painter.rect_filled(rect, CornerRadius::same(theme::tokens().radius_md), theme::tokens().wave_bg);
     let Some(wave) = wave else {
         return;
     };
@@ -62,11 +63,7 @@ pub fn scrolling(
                 Pos2::new(x1.min(rect.right()), rect.bottom()),
             );
             if r.width() > 0.0 {
-                painter.rect_filled(
-                    r,
-                    CornerRadius::ZERO,
-                    Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 36),
-                );
+                painter.rect_filled(r, CornerRadius::ZERO, theme::with_alpha(theme::tokens().wave_loop, 36));
             }
         }
     }
@@ -92,7 +89,11 @@ pub fn scrolling(
         let mi_h = mi as f32 / 255.0 * half_h;
         let hi_h = hi as f32 / 255.0 * half_h;
         // Draw tallest first so smaller bands overlay.
-        let mut bands = [(lo_h, theme::WAVE_LOW), (mi_h, theme::WAVE_MID), (hi_h, theme::WAVE_HIGH)];
+        let mut bands = [
+            (lo_h, theme::tokens().wave_low),
+            (mi_h, theme::tokens().wave_mid),
+            (hi_h, theme::tokens().wave_high),
+        ];
         bands.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         for (h, c) in bands {
             if h < 0.5 {
@@ -122,9 +123,9 @@ pub fn scrolling(
                     }
                     let downbeat = k.rem_euclid(4) == 0;
                     let (c, h) = if downbeat {
-                        (Color32::from_rgba_unmultiplied(255, 255, 255, 140), rect.height())
+                        (theme::with_alpha(theme::tokens().wave_beat, 140), rect.height())
                     } else {
-                        (Color32::from_rgba_unmultiplied(255, 255, 255, 50), rect.height() * 0.5)
+                        (theme::with_alpha(theme::tokens().wave_beat, 50), rect.height() * 0.5)
                     };
                     painter.line_segment(
                         [Pos2::new(x, mid_y - h / 2.0), Pos2::new(x, mid_y + h / 2.0)],
@@ -146,14 +147,14 @@ pub fn scrolling(
             Pos2::new(x0.max(rect.left()), rect.bottom() - 5.0),
             Pos2::new(x1.min(rect.right()), rect.bottom()),
         );
-        painter.rect_filled(band, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 90));
+        painter.rect_filled(band, CornerRadius::ZERO, theme::with_alpha(theme::tokens().wave_loop, 90));
         if !label.is_empty() && x0 >= rect.left() {
             painter.text(
                 Pos2::new(x0 + 3.0, rect.bottom() - 7.0),
                 egui::Align2::LEFT_BOTTOM,
                 label,
-                egui::FontId::proportional(9.0),
-                Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 200),
+                egui::FontId::proportional(theme::tokens().font_tiny),
+                theme::with_alpha(theme::tokens().wave_loop, 200),
             );
         }
     }
@@ -168,7 +169,7 @@ pub fn scrolling(
             );
             painter.rect_filled(
                 Rect::from_min_size(Pos2::new(x, rect.top()), egui::vec2(14.0, 12.0)),
-                CornerRadius::same(2),
+                CornerRadius::same(theme::tokens().radius_xs),
                 color,
             );
             if let Some(l) = label {
@@ -176,24 +177,31 @@ pub fn scrolling(
                     Pos2::new(x + 7.0, rect.top() + 6.0),
                     egui::Align2::CENTER_CENTER,
                     l,
-                    egui::FontId::proportional(9.0),
-                    Color32::BLACK,
+                    egui::FontId::proportional(theme::tokens().font_tiny),
+                    theme::readable_on(color),
                 );
             }
             if !name.is_empty() {
-                let galley =
-                    painter.layout_no_wrap(name.to_string(), egui::FontId::proportional(10.0), color);
+                let galley = painter.layout_no_wrap(
+                    name.to_string(),
+                    egui::FontId::proportional(theme::tokens().font_small),
+                    color,
+                );
                 let bg = Rect::from_min_size(
                     Pos2::new(x + 15.0, rect.top()),
                     galley.size() + egui::vec2(4.0, 0.0),
                 );
-                painter.rect_filled(bg, CornerRadius::same(2), Color32::from_rgba_unmultiplied(0, 0, 0, 160));
+                painter.rect_filled(
+                    bg,
+                    CornerRadius::same(theme::tokens().radius_xs),
+                    theme::with_alpha(theme::tokens().wave_scrim, 160),
+                );
                 painter.galley(Pos2::new(x + 17.0, rect.top()), galley, color);
             }
         }
     };
     if let Some(c) = markers.cue {
-        marker(c, Color32::from_rgb(0xff, 0xd6, 0x00), Some("C".into()), "");
+        marker(c, theme::tokens().wave_cue, Some("C".into()), "");
     }
     for (i, hc) in markers.hot_cues.iter().enumerate() {
         if let Some(t) = hc {
@@ -206,7 +214,7 @@ pub fn scrolling(
         if x >= rect.left() && x <= rect.right() {
             painter.line_segment(
                 [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 110)),
+                Stroke::new(1.0_f32, theme::with_alpha(theme::tokens().wave_slip, 110)),
             );
         }
     }
@@ -224,7 +232,7 @@ pub fn scrolling(
         painter.rect_filled(
             Rect::from_min_max(Pos2::new(end_x.max(rect.left()), rect.top()), rect.max),
             CornerRadius::ZERO,
-            Color32::from_rgba_unmultiplied(0, 0, 0, 120),
+            theme::with_alpha(theme::tokens().wave_scrim, 120),
         );
     }
 }
@@ -244,7 +252,7 @@ pub fn overview(
 ) -> Option<f64> {
     let response = ui.interact(rect, ui.id().with(("overview", id_salt)), egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, CornerRadius::same(3), Color32::from_rgb(0x0b, 0x0c, 0x10));
+    painter.rect_filled(rect, CornerRadius::same(theme::tokens().radius_sm), theme::tokens().wave_bg);
     if let Some(wave) = wave {
         if !wave.is_empty() {
             let n = wave.len();
@@ -264,9 +272,9 @@ pub fn overview(
                 let played = (c as f64 / cols as f64) < position_frac;
                 let dim = |col: Color32| if played { col } else { col.gamma_multiply(0.45) };
                 let mut bands = [
-                    (lo as f32 / 255.0 * half_h, theme::WAVE_LOW),
-                    (mi as f32 / 255.0 * half_h, theme::WAVE_MID),
-                    (hi as f32 / 255.0 * half_h, theme::WAVE_HIGH),
+                    (lo as f32 / 255.0 * half_h, theme::tokens().wave_low),
+                    (mi as f32 / 255.0 * half_h, theme::tokens().wave_mid),
+                    (hi as f32 / 255.0 * half_h, theme::tokens().wave_high),
                 ];
                 bands.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
                 for (h, col) in bands {
@@ -289,7 +297,7 @@ pub fn overview(
                     );
                 };
                 if let Some(c) = markers.cue {
-                    mark(c, Color32::from_rgb(0xff, 0xd6, 0x00));
+                    mark(c, theme::tokens().wave_cue);
                 }
                 for (s, e, _) in &markers.saved_loops {
                     let x0 = rect.left() + (s / duration) as f32 * rect.width();
@@ -300,7 +308,7 @@ pub fn overview(
                             Pos2::new(x1.max(x0 + 1.0), rect.bottom()),
                         ),
                         CornerRadius::ZERO,
-                        Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 28),
+                        theme::with_alpha(theme::tokens().wave_loop, 28),
                     );
                 }
                 for (i, hc) in markers.hot_cues.iter().enumerate() {
@@ -314,7 +322,7 @@ pub fn overview(
                     painter.rect_filled(
                         Rect::from_min_max(Pos2::new(x0, rect.top()), Pos2::new(x1, rect.bottom())),
                         CornerRadius::ZERO,
-                        Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 60),
+                        theme::with_alpha(theme::tokens().wave_loop, 60),
                     );
                 }
             }
