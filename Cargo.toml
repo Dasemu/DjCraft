@@ -67,6 +67,11 @@ craft-video = { git = "https://github.com/storytold/craft-libs", rev = "aefb3984
 craft-control-protocol = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
 craft-mcp = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
 craft-mcp-server = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+# Audio decoding: begin
+# craft-audio's native decoders (Opus, AC-3/E-AC-3, ...) for the files Symphonia cannot decode
+# (djcraft-analysis `decode`). `decode-native` leaves out craft-audio's own Symphonia fallback.
+craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false, features = ["decode-native"] }
+# Audio decoding: end
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

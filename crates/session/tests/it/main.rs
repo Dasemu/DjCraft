@@ -6,6 +6,7 @@ mod control;
 mod hid;
 mod hostile;
 mod midi;
+mod opus;
 mod plugins;
 mod video;
 

@@ -15,17 +15,21 @@ No FFmpeg, GStreamer or system codec library is used.
 
 | Container | Extensions | Picture codecs decoded | Sound |
 |---|---|---|---|
-| MP4 / QuickTime | `.mp4`, `.m4v`, `.mov` | H.264, VP9, AV1, Motion JPEG | AAC, ALAC, FLAC, MP3, PCM (Symphonia) |
-| Matroska / WebM | `.mkv`, `.webm` | H.264, VP8, VP9, AV1, Motion JPEG | Vorbis, FLAC, AAC, MP3 (Symphonia) |
+| MP4 / QuickTime | `.mp4`, `.m4v`, `.mov` | H.264, VP9, AV1, Motion JPEG | AAC, ALAC, FLAC, MP3, PCM (Symphonia); Opus, AC-3, E-AC-3 (craft-audio) |
+| Matroska / WebM | `.mkv`, `.webm` | H.264, VP8, VP9, AV1, Motion JPEG | Vorbis, FLAC, AAC, MP3 (Symphonia); Opus, AC-3, E-AC-3 (craft-audio) |
+
+The sound is decoded by `djcraft-analysis` (see [ARCHITECTURE.md](ARCHITECTURE.md#decoding)):
+Symphonia first, then craft-audio's native decoders for what Symphonia cannot read, so VP9 + Opus
+web videos load with their sound.
 
 Tested end to end with generated files: H.264 Baseline (MOV), H.264 High with B-frames and CABAC
-(MP4), Motion JPEG (Matroska). VP8, VP9 and AV1 go through the same path and craft-video's own
-conformance-tested decoders, but no file of those codecs was played in DjCraft yet. Pictures with
+(MP4), Motion JPEG (Matroska, also with Opus sound); Opus sound alone in WebM, MP4 and Ogg. VP8,
+VP9 and AV1 go through the same path and craft-video's own conformance-tested decoders, but no
+file of those codecs was played in DjCraft yet. Pictures with
 more than 8 bits are shown at 8 bits; interlaced pictures are shown as coded (fields not woven).
 
 Not decoded: H.265/HEVC, MPEG-2, MPEG-4 Part 2 (DivX/Xvid), ProRes, Theora, pictures larger than
-4096 × 2304, and Opus sound in WebM (Symphonia has no Opus decoder; see [Missing](#missing)). A file whose picture codec is not
-decoded **still loads**: its sound plays and the deck shows *video codec not supported: …*.
+4096 × 2304. A file whose picture codec is not decoded **still loads**: its sound plays and the deck shows *video codec not supported: …*.
 
 ## Using it
 
@@ -119,15 +123,13 @@ a core for decoding. Reproduce with
 
 ## Missing
 
-- **Opus sound in WebM** (the usual pairing for VP9 web videos): the deck's sound is decoded by
-  Symphonia, which has no Opus decoder, so such files fail to load. craft-libs' `craft-audio` has a
-  pure-Rust Opus decoder (`opus-decode`) and a Matroska demuxer; using it as a fallback in
-  `djcraft-analysis` decoding would unlock these files.
 - **H.265/HEVC** (common from phones): craft-video has a decoder (`hevc-decode`), but no suite app
   ships H.265 decoding yet; enabling it is one feature flag once the owners decide on it.
 - Choosing the output monitor from a list: eframe 0.31 has no monitor list, so the output window
   reopens where it was last placed instead.
 - Luma-key style transitions, karaoke and lyrics are not implemented.
-- Edit lists and audio priming: the picture's time is the container's presentation time and the
-  sound starts at the first decoded sample; files with a long audio pre-roll can be a few tens of
-  milliseconds off (the picture delay setting corrects it).
+- Edit lists and audio priming: the picture's time is the container's presentation time. Sound
+  decoded by craft-audio (Opus, AC-3) has its priming removed (Opus pre-skip, Matroska
+  `CodecDelay`, the MP4 edit list); sound decoded by Symphonia (AAC, MP3, ...) starts at the first
+  decoded sample, so files with a long audio pre-roll can be a few tens of milliseconds off (the
+  picture delay setting corrects it).
