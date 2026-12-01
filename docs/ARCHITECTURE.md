@@ -70,7 +70,7 @@ A feed-forward limiter (instant attack, 80 ms release, −0.3 dBFS ceiling) prot
 * **Key** – 16k-point STFT, 100 Hz–5 kHz pitch-class accumulation with mild log compression, Pearson
   correlation against Krumhansl–Kessler major/minor profiles; output in standard and Camelot notation.
 * **Waveform** – 100 bins/s, low (<250 Hz) / mid / high (>4 kHz) RMS + peak, stored as a compact blob.
-* **Auto gain** – 95th percentile of 400 ms RMS windows, targeted to −12 dBFS, clamped ±12 dB.
+* **Auto gain** – EBU R128 / BS.1770-4 integrated loudness (K-weighting derived per sample rate, 400 ms blocks, −70 LUFS absolute and −10 LU relative gates), plus loudness range (Tech 3342) and 4x oversampled true peak. Gain = −14 LUFS − loudness, clamped ±12 dB and limited so true peak after gain stays ≤ −1 dBTP.
 
 ## Library
 

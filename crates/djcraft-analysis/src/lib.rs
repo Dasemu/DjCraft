@@ -47,6 +47,15 @@ pub struct TrackAnalysis {
     pub key: Option<Key>,
     /// Suggested gain in dB so that tracks play at a consistent loudness.
     pub gain_db: f32,
+    /// Integrated loudness in LUFS (EBU R128), if measurable.
+    #[serde(default)]
+    pub loudness_lufs: Option<f32>,
+    /// Loudness range in LU (EBU Tech 3342), if measurable.
+    #[serde(default)]
+    pub loudness_range_lu: Option<f32>,
+    /// True peak in dBTP, if the track is not digital silence.
+    #[serde(default)]
+    pub true_peak_dbtp: Option<f32>,
     /// Colour waveform overview.
     pub waveform: WaveformSummary,
 }
@@ -71,12 +80,12 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
     let sr = audio.sample_rate;
 
     // Run the independent analyses in parallel.
-    let ((bpm_res, key_res), (wave, gain)) = rayon::join(
+    let ((bpm_res, key_res), (wave, loud)) = rayon::join(
         || rayon::join(|| bpm::detect(&mono, sr), || key::detect(&mono, sr)),
         || {
             rayon::join(
                 || waveform::summarize(&audio.samples, sr, waveform::DEFAULT_BINS_PER_SECOND),
-                || loudness::auto_gain_db(&mono, sr),
+                || loudness::analyze(&audio.samples, sr),
             )
         },
     );
@@ -88,7 +97,10 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
         bpm_confidence: bpm_res.confidence,
         first_beat_secs: bpm_res.first_beat_secs,
         key: key_res,
-        gain_db: gain,
+        gain_db: loudness::auto_gain_from_report(&loud).unwrap_or(0.0),
+        loudness_lufs: loud.integrated_lufs,
+        loudness_range_lu: loud.range_lu,
+        true_peak_dbtp: loud.true_peak_dbtp,
         waveform: wave,
     })
 }
