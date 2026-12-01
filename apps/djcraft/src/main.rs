@@ -7,6 +7,7 @@ mod broadcast;
 mod config;
 mod keyboard;
 mod loader;
+mod midi_feedback;
 mod ui;
 
 /// Command-line options.

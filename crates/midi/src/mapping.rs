@@ -85,6 +85,212 @@ pub struct Mapping {
     /// Controls.
     #[serde(default)]
     pub controls: Vec<ControlMap>,
+    /// Controller feedback (LEDs, meters). Empty for input-only mappings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<OutputMap>,
+    /// Raw messages sent when the output connects (e.g. to enter a controller mode).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub init: Vec<RawOut>,
+    /// Raw messages sent on disconnect/exit, after every mapped output was switched off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shutdown: Vec<RawOut>,
+}
+
+/// Application state an output can mirror.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputState {
+    /// Deck is playing.
+    Playing,
+    /// Lit when parked at the cue point, blinking while previewing.
+    Cue,
+    /// Deck is synced.
+    Sync,
+    /// Deck is the sync master.
+    Master,
+    /// Key lock enabled.
+    Keylock,
+    /// Slip enabled.
+    Slip,
+    /// Quantise enabled.
+    Quantize,
+    /// Headphone cue enabled.
+    Pfl,
+    /// A loop is active.
+    LoopActive,
+    /// Hot cue `index` is set.
+    HotCue,
+    /// FX slot `index` is enabled.
+    FxEnabled,
+    /// A track is loaded.
+    Loaded,
+    /// Blinks during the last 30 s of a playing track.
+    EndWarning,
+    /// Flashes on every beat.
+    Beat,
+    /// Deck channel level.
+    Vu,
+    /// Master level.
+    VuMaster,
+    /// Recording.
+    Recording,
+    /// Sampler pad `index` is playing.
+    SamplerPad,
+    /// Shift is held.
+    Shift,
+}
+
+impl OutputState {
+    /// All states, in documentation order.
+    pub const ALL: [OutputState; 19] = [
+        OutputState::Playing,
+        OutputState::Cue,
+        OutputState::Sync,
+        OutputState::Master,
+        OutputState::Keylock,
+        OutputState::Slip,
+        OutputState::Quantize,
+        OutputState::Pfl,
+        OutputState::LoopActive,
+        OutputState::HotCue,
+        OutputState::FxEnabled,
+        OutputState::Loaded,
+        OutputState::EndWarning,
+        OutputState::Beat,
+        OutputState::Vu,
+        OutputState::VuMaster,
+        OutputState::Recording,
+        OutputState::SamplerPad,
+        OutputState::Shift,
+    ];
+
+    /// Human-readable label.
+    pub fn label(self) -> &'static str {
+        match self {
+            OutputState::Playing => "Playing",
+            OutputState::Cue => "Cue",
+            OutputState::Sync => "Sync",
+            OutputState::Master => "Master",
+            OutputState::Keylock => "Key lock",
+            OutputState::Slip => "Slip",
+            OutputState::Quantize => "Quantize",
+            OutputState::Pfl => "Headphone cue",
+            OutputState::LoopActive => "Loop active",
+            OutputState::HotCue => "Hot cue (index)",
+            OutputState::FxEnabled => "FX enabled (slot)",
+            OutputState::Loaded => "Track loaded",
+            OutputState::EndWarning => "End warning",
+            OutputState::Beat => "Beat",
+            OutputState::Vu => "Channel VU",
+            OutputState::VuMaster => "Master VU",
+            OutputState::Recording => "Recording",
+            OutputState::SamplerPad => "Sampler pad (index)",
+            OutputState::Shift => "Shift",
+        }
+    }
+
+    /// Whether the state belongs to a deck.
+    pub fn needs_deck(self) -> bool {
+        !matches!(
+            self,
+            OutputState::VuMaster | OutputState::Recording | OutputState::SamplerPad | OutputState::Shift
+        )
+    }
+
+    /// Whether the state needs an `index` (1-based).
+    pub fn needs_index(self) -> bool {
+        matches!(self, OutputState::HotCue | OutputState::FxEnabled | OutputState::SamplerPad)
+    }
+
+    /// Whether the state is a continuous level (uses `min`/`max`).
+    pub fn is_level(self) -> bool {
+        matches!(self, OutputState::Vu | OutputState::VuMaster)
+    }
+}
+
+fn default_on() -> u8 {
+    127
+}
+
+/// Binds an application state to a MIDI message sent to the controller.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutputMap {
+    /// Mirrored state.
+    pub state: OutputState,
+    /// Message type (`note` or `cc`).
+    #[serde(rename = "type")]
+    pub kind: ControlKind,
+    /// MIDI channel 0–15.
+    pub channel: u8,
+    /// Note or CC number.
+    pub number: u8,
+    /// Value (velocity) when the state is true.
+    #[serde(default = "default_on")]
+    pub on: u8,
+    /// Value when the state is false.
+    #[serde(default)]
+    pub off: u8,
+    /// Deck (1-based; defaults to 1 for deck states).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deck: Option<usize>,
+    /// Index (hot cue, FX slot, sampler pad; 1-based).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+    /// For `vu`/`vu_master`: output value at silence (default 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<u8>,
+    /// For `vu`/`vu_master`: output value at full scale (default 127).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u8>,
+}
+
+impl OutputMap {
+    /// A simple on/off output with default values.
+    pub fn new(
+        state: OutputState,
+        kind: ControlKind,
+        channel: u8,
+        number: u8,
+        deck: Option<usize>,
+        index: Option<usize>,
+    ) -> Self {
+        Self { state, kind, channel, number, on: 127, off: 0, deck, index, min: None, max: None }
+    }
+
+    /// Status byte for this output (`None` for unsupported kinds).
+    pub fn status(&self) -> Option<u8> {
+        match self.kind {
+            ControlKind::Note => Some(0x90 | (self.channel & 0x0F)),
+            ControlKind::Cc => Some(0xB0 | (self.channel & 0x0F)),
+            ControlKind::PitchBend => None,
+        }
+    }
+}
+
+/// A raw message in `[[init]]` / `[[shutdown]]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RawOut {
+    /// Message type (`note` or `cc`).
+    #[serde(rename = "type")]
+    pub kind: ControlKind,
+    /// MIDI channel 0–15.
+    pub channel: u8,
+    /// Note or CC number.
+    pub number: u8,
+    /// Value.
+    pub value: u8,
+}
+
+impl RawOut {
+    /// Encode as a 3-byte message (`None` for unsupported kinds).
+    pub fn bytes(&self) -> Option<[u8; 3]> {
+        let status = match self.kind {
+            ControlKind::Note => 0x90,
+            ControlKind::Cc => 0xB0,
+            ControlKind::PitchBend => return None,
+        };
+        Some([status | (self.channel & 0x0F), self.number & 0x7F, self.value & 0x7F])
+    }
 }
 
 impl Mapping {
@@ -107,6 +313,12 @@ impl Mapping {
     pub fn save(&self, path: &std::path::Path) -> anyhow::Result<()> {
         std::fs::write(path, self.to_toml())?;
         Ok(())
+    }
+
+    /// Replace or add an output (same state, deck and index replaces).
+    pub fn bind_output(&mut self, out: OutputMap) {
+        self.outputs.retain(|o| !(o.state == out.state && o.deck == out.deck && o.index == out.index));
+        self.outputs.push(out);
     }
 
     /// Replace or add the mapping for a physical control.
@@ -398,7 +610,31 @@ pub fn default_mapping() -> Mapping {
             sensitivity: None,
         });
     }
-    Mapping { name: "Generic 2-deck controller".into(), device: String::new(), controls }
+    let mut outputs = Vec::new();
+    for deck in 1..=2usize {
+        let ch = (deck - 1) as u8;
+        let mut note = |state: OutputState, number: u8, index: Option<usize>| {
+            outputs.push(OutputMap::new(state, ControlKind::Note, ch, number, Some(deck), index));
+        };
+        note(OutputState::Playing, 0x0B, None);
+        note(OutputState::Cue, 0x0C, None);
+        note(OutputState::Sync, 0x58, None);
+        note(OutputState::Keylock, 0x1A, None);
+        note(OutputState::Slip, 0x40, None);
+        note(OutputState::Pfl, 0x54, None);
+        note(OutputState::LoopActive, 0x4D, None);
+        for i in 1..=8usize {
+            note(OutputState::HotCue, 0x60 + (i as u8 - 1), Some(i));
+        }
+    }
+    Mapping {
+        name: "Generic 2-deck controller".into(),
+        device: String::new(),
+        controls,
+        outputs,
+        init: Vec::new(),
+        shutdown: Vec::new(),
+    }
 }
 
 #[cfg(test)]
@@ -438,6 +674,40 @@ mod tests {
         let ev = d.dispatch(&RawMidi::new(0xB6, 0x00, 1));
         assert_eq!(ev[0].action, Action::BrowseScroll);
         assert!(ev[0].value > 0.0);
+    }
+
+    #[test]
+    fn outputs_roundtrip_and_old_files_parse() {
+        let m = default_mapping();
+        assert!(!m.outputs.is_empty());
+        let mut m2 = m.clone();
+        m2.init.push(RawOut { kind: ControlKind::Cc, channel: 0, number: 1, value: 2 });
+        m2.shutdown.push(RawOut { kind: ControlKind::Note, channel: 1, number: 3, value: 4 });
+        let mut vu = OutputMap::new(OutputState::Vu, ControlKind::Cc, 0, 0x40, Some(2), None);
+        vu.max = Some(8);
+        m2.bind_output(vu);
+        assert_eq!(Mapping::from_toml(&m2.to_toml()).unwrap(), m2);
+        // Files written before outputs existed still load.
+        let old =
+            Mapping::from_toml("name = \"x\"\n[[controls]]\ntype=\"note\"\nchannel=0\naction=\"play\"\n")
+                .unwrap();
+        assert!(old.outputs.is_empty() && old.init.is_empty());
+        // Defaults for on/off.
+        let o = Mapping::from_toml(
+            "name=\"x\"\n[[outputs]]\nstate=\"loop_active\"\ntype=\"note\"\nchannel=2\nnumber=5\ndeck=1\n",
+        )
+        .unwrap();
+        assert_eq!((o.outputs[0].on, o.outputs[0].off), (127, 0));
+        assert_eq!(o.outputs[0].state, OutputState::LoopActive);
+    }
+
+    #[test]
+    fn bind_output_replaces_same_state() {
+        let mut m = default_mapping();
+        let n = m.outputs.len();
+        m.bind_output(OutputMap::new(OutputState::Playing, ControlKind::Note, 5, 9, Some(1), None));
+        assert_eq!(m.outputs.len(), n);
+        assert!(m.outputs.iter().any(|o| o.channel == 5 && o.number == 9));
     }
 
     #[test]

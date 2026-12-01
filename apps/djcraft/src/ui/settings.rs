@@ -302,6 +302,8 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 }
             });
             ui.separator();
+            crate::midi_feedback::output_ui(app, ui);
+            ui.separator();
             ui.heading("MIDI learn");
             ui.label(
                 RichText::new("Pick an action, then move/press the control on your device.")
@@ -365,6 +367,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         let active = app.midi.learn == Some(*action);
                         if ui.selectable_label(active, *label).clicked() {
                             app.midi.learn = if active { None } else { Some(*action) };
+                            app.midi.feedback.learn = None;
                         }
                     }
                     for i in 0..8 {
@@ -372,6 +375,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         let active = app.midi.learn == Some(a);
                         if ui.selectable_label(active, format!("Hot cue {}", i + 1)).clicked() {
                             app.midi.learn = if active { None } else { Some(a) };
+                            app.midi.feedback.learn = None;
                         }
                     }
                     for i in 0..8 {
@@ -379,6 +383,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         let active = app.midi.learn == Some(a);
                         if ui.selectable_label(active, format!("Pad {}", i + 1)).clicked() {
                             app.midi.learn = if active { None } else { Some(a) };
+                            app.midi.feedback.learn = None;
                         }
                     }
                 });
