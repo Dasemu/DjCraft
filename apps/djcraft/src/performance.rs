@@ -4,7 +4,8 @@
 //! The engine only knows frame positions; labels, colours and saved loop slots live
 //! here and are persisted through [`StoredCues`].
 
-use crate::app::{DjCraftApp, HOT_CUE_COLORS};
+use crate::app::DjCraftApp;
+use crate::ui::theme::hot_cue_colors;
 use djcraft_engine::deck::{KEY_CUE_SEMITONES, LOOP_ROLL_BEATS};
 use djcraft_engine::track::NUM_HOT_CUES;
 use djcraft_engine::Command;
@@ -198,7 +199,7 @@ impl PerfUi {
 
     /// Display colour of hot cue `i`.
     pub fn cue_color(&self, i: usize) -> egui::Color32 {
-        let default = HOT_CUE_COLORS.get(i).copied().unwrap_or(egui::Color32::WHITE);
+        let default = hot_cue_colors().get(i).copied().unwrap_or(crate::ui::theme::tokens().text_strong);
         self.cue_meta.get(i).and_then(|m| m.color).map(u32_to_color).unwrap_or(default)
     }
 
@@ -210,7 +211,7 @@ impl PerfUi {
 
 /// 0xRRGGBB → colour.
 pub fn u32_to_color(c: u32) -> egui::Color32 {
-    egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+    egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8) // user colour
 }
 
 /// Colour → 0xRRGGBB.
@@ -523,7 +524,7 @@ mod tests {
         q.restore(&cues);
         assert_eq!(q.cue_label(0), "Drop");
         assert_eq!(q.cue_color(0), egui::Color32::from_rgb(0, 0xff, 0));
-        assert_eq!(q.cue_color(1), HOT_CUE_COLORS[1]);
+        assert_eq!(q.cue_color(1), hot_cue_colors()[1]);
         assert_eq!(q.saved_loops[1], p.saved_loops[1]);
         // Hostile data: oversize vectors and inverted loops are ignored.
         let bad = StoredCues {
@@ -539,7 +540,7 @@ mod tests {
 
     #[test]
     fn colour_conversion_roundtrips() {
-        for c in HOT_CUE_COLORS {
+        for c in hot_cue_colors() {
             assert_eq!(u32_to_color(color_to_u32(c)), c);
         }
         assert_eq!(beats_label(0.0625), "1/16");

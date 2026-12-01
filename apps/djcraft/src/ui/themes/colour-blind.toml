@@ -1,0 +1,47 @@
+# Colour-blind-safe theme: deck accents, status, pad and meter colours come from the Okabe-Ito
+# palette (blue, orange, yellow, reddish purple, vermillion, bluish green) so no state depends
+# on telling red from green.
+schema = "djcraft-theme"
+schema_version = 1
+name = "Colour-blind safe"
+base = "dark"
+
+[accent]
+solid = "#56b4e9"
+
+[status]
+good = "#56b4e9"
+warn = "#f0e442"
+bad = "#ff8a4c"
+
+[deck]
+a = "#56b4e9"
+b = "#e69f00"
+c = "#f0e442"
+d = "#cc79a7"
+
+[pad]
+1 = "#e69f00"
+2 = "#56b4e9"
+3 = "#009e73"
+4 = "#f0e442"
+5 = "#3d8fdc"
+6 = "#ff8a4c"
+7 = "#cc79a7"
+8 = "#b3b8c4"
+
+[wave]
+low = "#3d8fdc"
+mid = "#e69f00"
+high = "#f2f4f8"
+loop = "#56b4e9"
+
+[mixer]
+filter = "#cc79a7"
+
+[line]
+border = "#6b7387"
+control_edge = "#7d8599"
+
+[stroke]
+control = 1.0

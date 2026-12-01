@@ -996,6 +996,7 @@ dependencies = [
  "parking_lot",
  "rfd",
  "serde",
+ "tempfile",
  "toml",
 ]
 

@@ -13,7 +13,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, height: f32) {
     let focused = app.focused_deck == d;
     let frame = theme::panel_frame().stroke(Stroke::new(
         if focused { 2.0_f32 } else { 1.0_f32 },
-        if focused { accent } else { theme::BORDER },
+        if focused { accent } else { theme::tokens().border },
     ));
     let compact = height < 420.0;
     let width = ui.available_width();
@@ -58,10 +58,10 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let deck = &app.decks[d];
 
     ui.horizontal(|ui| {
-        ui.label(RichText::new(deck_name(d)).strong().color(accent).size(13.0));
+        ui.label(RichText::new(deck_name(d)).strong().color(accent).size(theme::tokens().font_label));
         super::dvs::deck_button(ui, &app.engine, d);
         if st.master.load(Ordering::Relaxed) {
-            ui.label(RichText::new("MASTER").small().color(theme::YELLOW).strong());
+            ui.label(RichText::new("MASTER").small().color(theme::tokens().warn).strong());
         }
         ui.add_space(6.0);
         let title = if deck.loading {
@@ -73,9 +73,9 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
         } else {
             "No track loaded — drag a track here or press Enter".to_string()
         };
-        ui.label(RichText::new(title).strong().size(14.0).color(theme::TEXT));
+        ui.label(RichText::new(title).strong().size(theme::tokens().font_title).color(theme::tokens().text));
         if !deck.artist.is_empty() && loaded {
-            ui.label(RichText::new(&deck.artist).color(theme::DIM));
+            ui.label(RichText::new(&deck.artist).color(theme::tokens().dim));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if loaded {
@@ -94,15 +94,19 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
                     }
                     _ => key,
                 };
-                ui.label(RichText::new(key_label).monospace().color(theme::ACCENT));
+                ui.label(RichText::new(key_label).monospace().color(theme::tokens().accent));
                 ui.label(
                     RichText::new(if bpm > 0.0 { format!("{bpm:6.2} BPM") } else { "   –   BPM".into() })
                         .monospace()
                         .strong()
-                        .size(16.0),
+                        .size(theme::tokens().font_readout),
                 );
-                ui.label(RichText::new(format!("-{}", fmt_time(remaining))).monospace().color(theme::DIM));
-                ui.label(RichText::new(fmt_time(pos)).monospace().strong().size(16.0));
+                ui.label(
+                    RichText::new(format!("-{}", fmt_time(remaining))).monospace().color(theme::tokens().dim),
+                );
+                ui.label(
+                    RichText::new(fmt_time(pos)).monospace().strong().size(theme::tokens().font_readout),
+                );
             }
         });
     });
@@ -257,14 +261,14 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     let center = rect.center();
     let radius = size / 2.0 - 2.0;
     let painter = ui.painter();
-    painter.circle_filled(center, radius, Color32::from_rgb(0x20, 0x22, 0x29));
+    painter.circle_filled(center, radius, theme::tokens().jog_rim);
     painter.circle_stroke(
         center,
         radius,
-        Stroke::new(2.0_f32, if response.hovered() { accent } else { theme::BORDER }),
+        Stroke::new(2.0_f32, if response.hovered() { accent } else { theme::tokens().border }),
     );
-    painter.circle_filled(center, radius * 0.62, Color32::from_rgb(0x15, 0x16, 0x1b));
-    painter.circle_stroke(center, radius * 0.62, Stroke::new(1.0_f32, theme::BORDER));
+    painter.circle_filled(center, radius * 0.62, theme::tokens().jog_platter);
+    painter.circle_stroke(center, radius * 0.62, Stroke::new(1.0_f32, theme::tokens().border));
     // Platter position marker: one revolution every 1.8 s (33⅓ rpm), like vinyl.
     let pos_secs = st.position.get() / sr;
     let angle = (pos_secs / 1.8 * std::f32::consts::TAU as f64) as f32 - std::f32::consts::FRAC_PI_2;
@@ -281,7 +285,7 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             let a0 = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * i as f32 / n as f32;
             let lit = (bar * n as f32) as usize == i;
             let p = center + Vec2::new(a0.cos(), a0.sin()) * (radius * 0.5);
-            painter.circle_filled(p, 3.5, if lit { accent } else { theme::BORDER });
+            painter.circle_filled(p, 3.5, if lit { accent } else { theme::tokens().border });
         }
     }
     let label = if st.scratching.load(Ordering::Relaxed) {
@@ -291,7 +295,13 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     } else {
         ""
     };
-    painter.text(center, egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(10.0), theme::DIM);
+    painter.text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        label,
+        egui::FontId::proportional(theme::tokens().font_small),
+        theme::tokens().dim,
+    );
 
     // Interaction: inner area scratches, outer rim nudges.
     let deck = &mut app.decks[d];
@@ -348,7 +358,7 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     // Narrower transport buttons in the 4-deck view, so the row fits beside the jog and tempo slider.
     let size = if compact { Vec2::new(50.0, 30.0) } else { Vec2::new(64.0, 34.0) };
     ui.horizontal(|ui| {
-        let cue = widgets::big_button(ui, "CUE", false, theme::YELLOW, size);
+        let cue = widgets::big_button(ui, "CUE", false, theme::tokens().warn, size);
         if cue.is_pointer_button_down_on() && cue.drag_started() || cue.clicked() && !cue.dragged() {
             // handled below
         }
@@ -367,7 +377,7 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             ui,
             "SYNC",
             synced,
-            theme::GREEN,
+            theme::tokens().good,
             Vec2::new(if compact { 50.0 } else { 56.0 }, size.y),
         );
         if sync.clicked() {
@@ -378,35 +388,37 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
         }
         sync.on_hover_text("Click: sync to master · Right-click: make master");
         let deck = &app.decks[d];
-        if widgets::toggle(ui, "KEY", deck.keylock, theme::ACCENT)
+        if widgets::toggle(ui, "KEY", deck.keylock, theme::tokens().accent)
             .on_hover_text("Key lock (master tempo)")
             .clicked()
         {
             app.toggle_keylock(d);
         }
-        if widgets::toggle(ui, "SLIP", app.decks[d].slip, theme::ACCENT).on_hover_text("Slip mode").clicked()
+        if widgets::toggle(ui, "SLIP", app.decks[d].slip, theme::tokens().accent)
+            .on_hover_text("Slip mode")
+            .clicked()
         {
             app.toggle_slip(d);
         }
-        if widgets::toggle(ui, "Q", app.decks[d].quantize, theme::ACCENT)
+        if widgets::toggle(ui, "Q", app.decks[d].quantize, theme::tokens().accent)
             .on_hover_text("Quantise cues & loops to the beat grid")
             .clicked()
         {
             app.toggle_quantize(d);
         }
-        if widgets::toggle(ui, "FX", app.decks[d].show_fx, theme::ACCENT)
+        if widgets::toggle(ui, "FX", app.decks[d].show_fx, theme::tokens().accent)
             .on_hover_text("Show effects")
             .clicked()
         {
             app.decks[d].show_fx = !app.decks[d].show_fx;
         }
-        if widgets::toggle(ui, "GRID", app.decks[d].perf.show_grid, theme::ACCENT)
+        if widgets::toggle(ui, "GRID", app.decks[d].perf.show_grid, theme::tokens().accent)
             .on_hover_text("Beat grid editor: tap tempo, ×2 / ÷2, anchor, nudge, fine BPM")
             .clicked()
         {
             app.decks[d].perf.show_grid = !app.decks[d].perf.show_grid;
         }
-        let r = widgets::toggle(ui, "◀◀", false, theme::ACCENT).on_hover_text("Reverse (hold)");
+        let r = widgets::toggle(ui, "◀◀", false, theme::tokens().accent).on_hover_text("Reverse (hold)");
         if r.drag_started() || r.is_pointer_button_down_on() {
             app.engine.send(Command::SetReverse(d, true));
         } else if r.drag_stopped() || (!r.is_pointer_button_down_on() && st.reverse.load(Ordering::Relaxed)) {
@@ -419,13 +431,15 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let st = &app.engine.shared().decks[d];
     let active = st.loop_active.load(Ordering::Relaxed);
     ui.horizontal(|ui| {
-        if widgets::toggle(ui, "IN", false, theme::GREEN).clicked() {
+        if widgets::toggle(ui, "IN", false, theme::tokens().good).clicked() {
             app.engine.send(Command::LoopIn(d));
         }
-        if widgets::toggle(ui, "OUT", false, theme::GREEN).clicked() {
+        if widgets::toggle(ui, "OUT", false, theme::tokens().good).clicked() {
             app.engine.send(Command::LoopOut(d));
         }
-        if widgets::toggle(ui, "RELOOP", active, theme::GREEN).on_hover_text("Exit / re-enter loop").clicked()
+        if widgets::toggle(ui, "RELOOP", active, theme::tokens().good)
+            .on_hover_text("Exit / re-enter loop")
+            .clicked()
         {
             app.engine.send(Command::Reloop(d));
         }
@@ -440,8 +454,13 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
         }
         let beats = AUTO_LOOP_SIZES[app.decks[d].loop_size_idx];
         let label = if beats < 1.0 { format!("1/{}", (1.0 / beats) as u32) } else { format!("{beats}") };
-        let r =
-            widgets::big_button(ui, &format!("LOOP {label}"), active, theme::GREEN, Vec2::new(78.0, 22.0));
+        let r = widgets::big_button(
+            ui,
+            &format!("LOOP {label}"),
+            active,
+            theme::tokens().good,
+            Vec2::new(78.0, 22.0),
+        );
         if r.clicked() {
             app.auto_loop_selected(d);
         }
@@ -471,7 +490,7 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         let range = app.config.tempo_range;
         let pct = app.decks[d].tempo_slider * range;
         ui.label(RichText::new(format!("{pct:+.2}%")).monospace().small().color(if pct.abs() < 0.005 {
-            theme::DIM
+            theme::tokens().dim
         } else {
             accent
         }));
@@ -479,10 +498,10 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, h), Sense::click_and_drag());
         let painter = ui.painter();
         let track = Rect::from_center_size(rect.center(), Vec2::new(6.0, rect.height() - 10.0));
-        painter.rect_filled(track, CornerRadius::same(3), Color32::from_rgb(0x0c, 0x0d, 0x10));
+        painter.rect_filled(track, CornerRadius::same(theme::tokens().radius_sm), theme::tokens().well);
         painter.line_segment(
             [Pos2::new(rect.left() + 8.0, rect.center().y), Pos2::new(rect.right() - 8.0, rect.center().y)],
-            Stroke::new(1.0_f32, theme::DIM),
+            Stroke::new(1.0_f32, theme::tokens().dim),
         );
         // Slider value: top = slower (−), like hardware pitch faders.
         let t = (app.decks[d].tempo_slider as f32 + 1.0) / 2.0; // 0..1, 0 = -range
@@ -490,13 +509,13 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         let handle = Rect::from_center_size(Pos2::new(rect.center().x, y), Vec2::new(30.0, 12.0));
         painter.rect_filled(
             handle,
-            CornerRadius::same(3),
-            if response.hovered() { accent } else { theme::PANEL_LIGHT },
+            CornerRadius::same(theme::tokens().radius_sm),
+            if response.hovered() { accent } else { theme::tokens().panel_light },
         );
         painter.rect_stroke(
             handle,
-            CornerRadius::same(3),
-            Stroke::new(1.0_f32, theme::BORDER),
+            CornerRadius::same(theme::tokens().radius_sm),
+            Stroke::new(1.0_f32, theme::tokens().border),
             egui::StrokeKind::Inside,
         );
         if response.dragged() || response.clicked() {

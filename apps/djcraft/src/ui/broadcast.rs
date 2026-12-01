@@ -3,7 +3,7 @@
 use super::theme;
 use crate::app::DjCraftApp;
 use djcraft_broadcast::{BroadcastState, ServerType, BITRATES, CODECS};
-use egui::{Color32, RichText};
+use egui::RichText;
 
 fn fmt_uptime(secs: u64) -> String {
     format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
@@ -22,10 +22,16 @@ pub fn live_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let snap = app.broadcast.broadcaster.as_ref().map(|b| b.status());
     let state = snap.as_ref().map(|s| s.state).unwrap_or(BroadcastState::Idle);
     let (fill, text_color) = match state {
-        BroadcastState::Idle => (theme::PANEL_LIGHT, Color32::WHITE),
-        BroadcastState::Connecting | BroadcastState::Reconnecting => (theme::YELLOW, Color32::BLACK),
-        BroadcastState::Live => (theme::GREEN, Color32::BLACK),
-        BroadcastState::Error => (theme::RED, Color32::WHITE),
+        BroadcastState::Idle => (theme::tokens().broadcast_idle, theme::tokens().text_strong),
+        BroadcastState::Connecting | BroadcastState::Reconnecting => {
+            (theme::tokens().broadcast_connecting, theme::readable_on(theme::tokens().broadcast_connecting))
+        }
+        BroadcastState::Live => {
+            (theme::tokens().broadcast_live, theme::readable_on(theme::tokens().broadcast_live))
+        }
+        BroadcastState::Error => {
+            (theme::tokens().broadcast_error, theme::readable_on(theme::tokens().broadcast_error))
+        }
     };
     let label = match (&snap, state) {
         (Some(s), BroadcastState::Live) => {
@@ -171,7 +177,7 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
                                     ui.selectable_value(&mut cfg.bitrate, b, format!("{b} kbps")).changed();
                             }
                         });
-                    ui.label(RichText::new("stereo").small().color(theme::DIM));
+                    ui.label(RichText::new("stereo").small().color(theme::tokens().dim));
                 });
                 ui.end_row();
 
@@ -184,17 +190,17 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
                 ui.end_row();
             });
             if let Some(w) = cfg.warning() {
-                ui.label(RichText::new(w).small().color(theme::YELLOW));
+                ui.label(RichText::new(w).small().color(theme::tokens().warn));
             }
             if let Err(e) = cfg.validate() {
-                ui.label(RichText::new(format!("Not ready: {e}")).small().color(theme::DIM));
+                ui.label(RichText::new(format!("Not ready: {e}")).small().color(theme::tokens().dim));
             }
         });
         if live {
             ui.label(
                 RichText::new("Disconnect (LIVE button) to change the broadcast settings.")
                     .small()
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
         }
     });

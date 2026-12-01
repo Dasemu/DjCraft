@@ -14,9 +14,9 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                 FxTarget::Master => app.master_fx[slot],
             };
             egui::Frame::new()
-                .fill(theme::PANEL_LIGHT)
-                .corner_radius(egui::CornerRadius::same(4))
-                .inner_margin(4.0)
+                .fill(theme::tokens().panel_light)
+                .corner_radius(egui::CornerRadius::same(theme::tokens().radius_md))
+                .inner_margin(f32::from(theme::tokens().margin_tight))
                 .show(ui, |ui| {
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {

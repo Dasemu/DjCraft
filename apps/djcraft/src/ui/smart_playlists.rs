@@ -64,7 +64,7 @@ pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let lists = app.browser.smart.lists.clone();
     let active = active_id(app);
     if lists.is_empty() {
-        ui.label(RichText::new("No smart playlists").small().color(theme::DIM));
+        ui.label(RichText::new("No smart playlists").small().color(theme::tokens().dim));
     }
     for sp in lists {
         let r = ui.selectable_label(active == Some(sp.id), format!("{ICON} {}", sp.name));
@@ -159,7 +159,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             });
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{} tracks match", ed.count)).color(theme::DIM));
+                ui.label(RichText::new(format!("{} tracks match", ed.count)).color(theme::tokens().dim));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let can_save = !ed.sp.name.trim().is_empty();
                     if ui.add_enabled(can_save, egui::Button::new("Save")).clicked() {
@@ -173,7 +173,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.label(
                 RichText::new("Incomplete rules are ignored. Days: Added/Last played use days ago; \"never\" works for Last played.")
                     .small()
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
         },
     );

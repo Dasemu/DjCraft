@@ -15,25 +15,8 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Accent colours per deck (A, B, C, D).
-pub const DECK_COLORS: [egui::Color32; 4] = [
-    egui::Color32::from_rgb(0x2f, 0xb7, 0xf5),
-    egui::Color32::from_rgb(0xff, 0x7a, 0x2f),
-    egui::Color32::from_rgb(0x5f, 0xd9, 0x7a),
-    egui::Color32::from_rgb(0xd9, 0x5f, 0xe0),
-];
-
-/// Hot cue pad colours.
-pub const HOT_CUE_COLORS: [egui::Color32; 8] = [
-    egui::Color32::from_rgb(0xe5, 0x39, 0x35),
-    egui::Color32::from_rgb(0xff, 0x8f, 0x00),
-    egui::Color32::from_rgb(0xfd, 0xd8, 0x35),
-    egui::Color32::from_rgb(0x43, 0xa0, 0x47),
-    egui::Color32::from_rgb(0x00, 0xac, 0xc1),
-    egui::Color32::from_rgb(0x1e, 0x88, 0xe5),
-    egui::Color32::from_rgb(0x8e, 0x24, 0xaa),
-    egui::Color32::from_rgb(0xec, 0x40, 0x7a),
-];
+// Deck accent colours and hot cue pad colours are theme tokens: `ui::theme::deck_colors()` and
+// `ui::theme::hot_cue_colors()`.
 
 pub const AUTO_LOOP_SIZES: [f64; 9] = [0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0];
 
@@ -218,13 +201,17 @@ pub struct DjCraftApp {
     pub broadcast: crate::broadcast::BroadcastUi,
     pub queue: crate::queue_ctl::QueueState,
     pub dvs: crate::dvs::DvsApp,
+    // Themes.
+    pub themes: crate::themes::ThemeManager,
 }
 
 impl DjCraftApp {
     pub fn new(cc: &eframe::CreationContext<'_>, cli: crate::CliArgs) -> Self {
         let paths = Paths::detect();
         let config = AppConfig::load(&paths);
-        crate::ui::theme::apply(&cc.egui_ctx, config.ui_scale);
+        // Themes: tokens, user theme files and hot reload (see themes.rs).
+        let mut themes = crate::themes::ThemeManager::new(paths.themes_dir(), &config.theme);
+        themes.activate(&cc.egui_ctx, config.ui_scale);
 
         let library = match Library::open(&paths.library_db()) {
             Ok(l) => l,
@@ -305,6 +292,7 @@ impl DjCraftApp {
             broadcast: Default::default(),
             queue: crate::queue_ctl::QueueState::new(config.automix),
             dvs: crate::dvs::DvsApp::default(),
+            themes,
             paths,
             config,
             engine,
@@ -1319,6 +1307,11 @@ impl eframe::App for DjCraftApp {
         if self.last_cue_save.elapsed() > Duration::from_secs(20) {
             self.save_all_cues();
             self.last_cue_save = Instant::now();
+        }
+
+        // Themes: hot reload of user theme files.
+        if let Some(msg) = self.themes.poll(ctx, self.config.ui_scale) {
+            self.set_status(msg);
         }
 
         crate::keyboard::handle(self, ctx);

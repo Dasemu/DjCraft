@@ -34,3 +34,6 @@ egui.workspace = true
 rfd.workspace = true
 directories.workspace = true
 chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
