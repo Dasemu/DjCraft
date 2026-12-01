@@ -829,7 +829,7 @@ impl Deck {
         if rate == 0.0 && target_rate != 0.0 && !self.scratching {
             rate = target_rate; // snappy start
         }
-        for frame in out.chunks_exact_mut(2) {
+        for frame in out.as_chunks_mut::<2>().0.iter_mut() {
             rate = target_rate + (rate - target_rate) * coeff;
             if rate.abs() < 1e-6 {
                 frame[0] = 0.0;
@@ -932,7 +932,9 @@ mod tests {
     }
 
     fn zero_crossings(buf: &[f32]) -> usize {
-        buf.chunks_exact(2)
+        buf.as_chunks::<2>()
+            .0
+            .iter()
             .map(|f| f[0])
             .collect::<Vec<_>>()
             .windows(2)

@@ -160,6 +160,10 @@ pub struct SharedState {
     pub buffer_frames: AtomicU32,
     /// Number of commands dropped because the queue was full.
     pub dropped_commands: AtomicU64,
+    /// Broadcast tap active.
+    pub broadcasting: AtomicBool,
+    /// Master-bus samples (not frames) dropped because the broadcast ring was full.
+    pub broadcast_dropped_samples: AtomicU64,
 }
 
 impl SharedState {
@@ -179,6 +183,8 @@ impl SharedState {
             sample_rate: AtomicU32::new(sample_rate),
             buffer_frames: AtomicU32::new(0),
             dropped_commands: AtomicU64::new(0),
+            broadcasting: AtomicBool::new(false),
+            broadcast_dropped_samples: AtomicU64::new(0),
         }
     }
 }

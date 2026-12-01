@@ -170,7 +170,7 @@ impl Biquad {
     /// Process an interleaved stereo buffer in place.
     #[inline]
     pub fn process(&mut self, buf: &mut [f32]) {
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             frame[0] = self.tick(0, frame[0]);
             frame[1] = self.tick(1, frame[1]);
         }

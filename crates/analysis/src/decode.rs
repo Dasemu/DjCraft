@@ -33,7 +33,7 @@ impl DecodedAudio {
 
     /// Downmix to mono.
     pub fn to_mono(&self) -> Vec<f32> {
-        self.samples.chunks_exact(2).map(|f| 0.5 * (f[0] + f[1])).collect()
+        self.samples.as_chunks::<2>().0.iter().map(|f| 0.5 * (f[0] + f[1])).collect()
     }
 
     /// Return a copy resampled to `target_rate` (no-op if already matching).

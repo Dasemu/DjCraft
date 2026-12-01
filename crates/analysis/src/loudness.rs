@@ -94,7 +94,7 @@ fn sub_block_energies(stereo: &[f32], sample_rate: u32) -> Vec<f64> {
     let mut out = Vec::with_capacity(stereo.len() / 2 / step + 1);
     for chunk in stereo.chunks_exact(2 * step) {
         let mut acc = 0.0f64;
-        for f in chunk.chunks_exact(2) {
+        for f in chunk.as_chunks::<2>().0.iter() {
             let l = fr_l(&mut fl, f[0]);
             let r = fr_l(&mut fr, f[1]);
             acc += l * l + r * r;

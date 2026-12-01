@@ -27,7 +27,7 @@ pub fn resample_stereo(input: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32> 
     // De-interleave.
     let mut left = Vec::with_capacity(frames);
     let mut right = Vec::with_capacity(frames);
-    for f in input.chunks_exact(2) {
+    for f in input.as_chunks::<2>().0.iter() {
         left.push(f[0]);
         right.push(f[1]);
     }

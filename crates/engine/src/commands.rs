@@ -159,6 +159,11 @@ pub enum Command {
     /// Start/stop tapping the master bus into the recorder ring.
     SetRecording(bool),
 
+    // ---- broadcasting ----------------------------------------------------
+    /// Start/stop tapping the master bus into the broadcast ring (independent
+    /// of recording; both may run at once).
+    SetBroadcasting(bool),
+
     // ---- misc ------------------------------------------------------------
     /// Stop everything (panic button).
     StopAll,

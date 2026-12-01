@@ -112,7 +112,7 @@ impl DeckUi {
             bend_dir: 0,
             show_fx: true,
             zoom_secs: cfg.waveform_zoom_secs,
-            xfader_assign: if idx % 2 == 0 { -1 } else { 1 },
+            xfader_assign: if idx.is_multiple_of(2) { -1 } else { 1 },
         }
     }
 
@@ -208,6 +208,7 @@ pub struct DjCraftApp {
     pub audio_devices: Vec<djcraft_engine::AudioDeviceInfo>,
     pub last_cue_save: Instant,
     pub frame_count: u64,
+    pub broadcast: crate::broadcast::BroadcastUi,
 }
 
 impl DjCraftApp {
@@ -289,6 +290,7 @@ impl DjCraftApp {
             audio_devices: djcraft_engine::audio_io::list_output_devices(),
             last_cue_save: Instant::now(),
             frame_count: 0,
+            broadcast: Default::default(),
             paths,
             config,
             engine,
@@ -345,12 +347,17 @@ impl DjCraftApp {
     /// Re-open the audio device with the current config and reload decks.
     pub fn restart_audio(&mut self) {
         self.save_all_cues();
+        // The broadcast tap belongs to the old engine: stop, and resume on the new one.
+        let was_live = crate::broadcast::stop(self);
         self.stream = None;
         let (stream, engine, err) = Self::open_audio(&self.config);
         self.stream = stream;
         self.engine = engine;
         self.audio_error = err;
         self.push_initial_state();
+        if was_live {
+            crate::broadcast::start(self);
+        }
         for d in 0..NUM_DECKS {
             if let Some(path) = self.decks[d].path.clone() {
                 self.load_path_to_deck(d, &path);
@@ -1146,6 +1153,11 @@ impl DjCraftApp {
                     self.toggle_recording();
                 }
             }
+            Action::Broadcast => {
+                if on {
+                    crate::broadcast::toggle(self);
+                }
+            }
             Shift | Action::None => {}
         }
         let _ = range;
@@ -1206,6 +1218,7 @@ impl eframe::App for DjCraftApp {
         self.engine.collect_garbage();
         self.mark_played_if_needed();
         self.release_expired_jog_bend();
+        crate::broadcast::tick(self);
         if self.browser.dirty {
             self.refresh_browser();
         }
@@ -1226,6 +1239,7 @@ impl eframe::App for DjCraftApp {
         if self.engine.is_recording() {
             let _ = self.engine.stop_recording();
         }
+        crate::broadcast::stop(self);
         self.config.save(&self.paths);
     }
 }
@@ -1317,6 +1331,7 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         BrowseUp => ("browse_up".into(), None, None, None),
         BrowseDown => ("browse_down".into(), None, None, None),
         Record => ("record".into(), None, None, None),
+        Action::Broadcast => ("broadcast".into(), None, None, None),
         Shift => ("shift".into(), None, None, None),
         Action::None => ("none".into(), None, None, None),
     }

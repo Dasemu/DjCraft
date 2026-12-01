@@ -1,5 +1,6 @@
 //! UI composition.
 
+pub mod broadcast;
 pub mod browser;
 pub mod deck;
 pub mod fx;
@@ -101,6 +102,7 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 {
                     app.toggle_recording();
                 }
+                broadcast::live_button(app, ui);
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button("⚙ Settings").clicked() {

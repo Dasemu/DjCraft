@@ -45,7 +45,7 @@ pub trait SampleSource {
     /// the last frame read.
     fn read_interp(&self, start: f64, step: f64, out: &mut [f32]) -> f64 {
         let mut pos = start;
-        for frame in out.chunks_exact_mut(2) {
+        for frame in out.as_chunks_mut::<2>().0.iter_mut() {
             let (l, r) = self.frame_interp(pos);
             frame[0] = l;
             frame[1] = r;

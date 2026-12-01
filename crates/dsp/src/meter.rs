@@ -16,7 +16,7 @@ impl PeakMeter {
     pub fn process(&mut self, buf: &mut [f32], decay: f32) {
         let mut peak = [0.0_f32; 2];
         let mut sum_sq = [0.0_f32; 2];
-        for frame in buf.chunks_exact(2) {
+        for frame in buf.as_chunks::<2>().0.iter() {
             for ch in 0..2 {
                 let a = frame[ch].abs();
                 if a > peak[ch] {

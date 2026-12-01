@@ -94,7 +94,7 @@ impl DjFilter {
         if self.bypass {
             return;
         }
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             for ch in 0..2 {
                 let s = self.stage1.tick(ch, frame[ch]);
                 frame[ch] = self.stage2.tick(ch, s);

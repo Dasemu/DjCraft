@@ -160,7 +160,7 @@ impl Effect for Echo {
     fn process(&mut self, buf: &mut [f32], ctx: &FxContext) {
         let target = (ctx.beat_frames() * self.division()).clamp(1.0, (self.delay.capacity() - 2) as f32);
         self.delay_frames.set_target(target);
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             let d = self.delay_frames.tick();
             let (dl, dr) = self.delay.read(d);
             let fl = self.tone.tick(0, dl) * self.feedback;
@@ -222,7 +222,7 @@ impl Effect for Flanger {
         let max_d = self.sample_rate * (0.0005 + 0.009 * self.depth);
         let inc = self.rate_hz / self.sample_rate;
         let fb = 0.35 + 0.4 * self.depth;
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             let lfo = 0.5 - 0.5 * (2.0 * PI * self.phase).cos();
             self.phase += inc;
             if self.phase >= 1.0 {
@@ -298,7 +298,7 @@ impl Effect for Phaser {
                 st.set_coeffs(BiquadCoeffs::compute(FilterType::AllPass, self.sample_rate, f, 0.6));
             }
             let fb = 0.5 * self.depth;
-            for frame in block.chunks_exact_mut(2) {
+            for frame in block.as_chunks_mut::<2>().0.iter_mut() {
                 for ch in 0..2 {
                     let mut s = frame[ch] + self.feedback[ch] * fb;
                     for st in self.stages.iter_mut() {
@@ -421,7 +421,7 @@ impl Effect for Reverb {
         }
     }
     fn process(&mut self, buf: &mut [f32], _ctx: &FxContext) {
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             let input = (frame[0] + frame[1]) * 0.015;
             for ch in 0..2 {
                 let mut acc = 0.0;
@@ -484,7 +484,7 @@ impl Effect for BitCrusher {
     }
     fn process(&mut self, buf: &mut [f32], _ctx: &FxContext) {
         let levels = 2.0_f32.powf(self.bits);
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             self.counter += 1.0;
             if self.counter >= self.downsample {
                 self.counter -= self.downsample;
@@ -548,7 +548,7 @@ impl Effect for Gate {
         let period = (ctx.beat_frames() * GATE_DIVISIONS[idx]).max(32.0) as f64;
         // Lock phase to the beat grid.
         let mut phase = (ctx.beat_phase as f64 * ctx.beat_frames() as f64) % period;
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             let open = (phase / period) < self.duty as f64;
             self.gain.set_target(if open { 1.0 } else { 0.0 });
             let g = self.gain.tick();
@@ -627,7 +627,7 @@ impl Effect for SweepFilter {
         self.update();
     }
     fn process(&mut self, buf: &mut [f32], _ctx: &FxContext) {
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             for ch in 0..2 {
                 let s = self.stage1.tick(ch, frame[ch]);
                 frame[ch] = self.stage2.tick(ch, s);
@@ -679,7 +679,7 @@ impl Effect for Distortion {
     }
     fn process(&mut self, buf: &mut [f32], _ctx: &FxContext) {
         let norm = 1.0 / (self.drive.min(4.0)).tanh();
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             for ch in 0..2 {
                 let s = (frame[ch] * self.drive).tanh() * norm * 0.8;
                 frame[ch] = self.tone.tick(ch, s);
@@ -894,7 +894,9 @@ mod tests {
         slot.process(&mut buf, &ctx());
         // Find the first echo peak (ignore the first few frames where the smoother settles).
         let (idx, _) = buf
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .enumerate()
             .skip(1000)
             .max_by(|a, b| a.1[0].abs().partial_cmp(&b.1[0].abs()).unwrap())

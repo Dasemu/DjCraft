@@ -44,7 +44,7 @@ impl Limiter {
     /// Process an interleaved stereo buffer in place.
     pub fn process(&mut self, buf: &mut [f32]) {
         let mut max_reduction = 1.0_f32;
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             let peak = frame[0].abs().max(frame[1].abs());
             let target = if peak > self.ceiling { self.ceiling / peak } else { 1.0 };
             if target < self.gain {

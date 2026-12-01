@@ -106,7 +106,7 @@ impl Sampler {
             let len = s.frames() as f64;
             let g = p.volume * mv;
             // Sample rate matches the engine (resampled at load).
-            for frame in out.chunks_exact_mut(2) {
+            for frame in out.as_chunks_mut::<2>().0.iter_mut() {
                 if p.position >= len {
                     if p.looped {
                         p.position -= len;

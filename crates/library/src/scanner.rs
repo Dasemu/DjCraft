@@ -110,7 +110,7 @@ fn run(
                 continue;
             }
             count += 1;
-            if count % 25 == 0 {
+            if count.is_multiple_of(25) {
                 let _ = events.send(ScanEvent::Indexed { count });
             }
         }
