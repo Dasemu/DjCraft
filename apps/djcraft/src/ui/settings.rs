@@ -219,6 +219,12 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     egui::Window::new("MIDI controller").open(&mut open).default_width(560.0).collapsible(false).show(
         ctx,
         |ui| {
+            // HID controllers: tab bar; the HID tab replaces the MIDI content.
+            crate::ui::hid::tab_bar(app, ui);
+            if app.hid.tab {
+                crate::ui::hid::hid_tab(app, ui);
+                return;
+            }
             ui.horizontal(|ui| {
                 ui.label("Device");
                 let current = app.config.midi_device.clone().unwrap_or_else(|| "None".into());

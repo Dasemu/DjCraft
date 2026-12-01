@@ -203,6 +203,8 @@ pub struct DjCraftApp {
     pub pads: Vec<PadUi>,
     pub browser: BrowserUi,
     pub midi: MidiState,
+    // ---- HID controllers ----
+    pub hid: crate::hid::HidState,
     pub focused_deck: usize,
     pub show_settings: bool,
     pub show_midi: bool,
@@ -292,6 +294,7 @@ impl DjCraftApp {
             },
             focused_deck: 0,
             show_settings: false,
+            hid: crate::hid::HidState::new(),
             show_midi: false,
             show_about: false,
             show_shortcuts: false,
@@ -315,6 +318,7 @@ impl DjCraftApp {
         };
         app.load_midi_mapping();
         app.connect_midi();
+        app.init_hid(); // HID controllers
         app.push_initial_state();
         if let Some(e) = app.audio_error.clone() {
             app.set_status(format!("No audio device ({e}). Running silently; check Settings → Audio"));
@@ -1306,6 +1310,8 @@ impl eframe::App for DjCraftApp {
         }
         self.poll_midi();
         self.update_midi_feedback();
+        self.poll_hid(); // HID controllers
+        self.update_hid_feedback();
         self.poll_scanner();
         self.engine.collect_garbage();
         self.mark_played_if_needed();
@@ -1330,6 +1336,7 @@ impl eframe::App for DjCraftApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.shutdown_midi_feedback();
+        self.shutdown_hid();
         self.save_all_cues();
         if self.engine.is_recording() {
             let _ = self.engine.stop_recording();
@@ -1368,7 +1375,7 @@ pub fn eq_to_knob(db: f32) -> f32 {
     }
 }
 
-fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<f64>) {
+pub(crate) fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<f64>) {
     use Action::{
         AutoLoop, BeatJump, BendDown, BendUp, BrowseDown, BrowseScroll, BrowseUp, Crossfader, Cue, CuePlay,
         DeleteHotCue, EqHigh, EqLow, EqMid, Filter, FxEnable, FxMix, FxNext, FxParam, Gain, HeadphoneMix,

@@ -21,6 +21,7 @@ use std::process::{Command, ExitCode};
 const LAYERS: &[(&str, u8)] = &[
     ("djcraft-dsp", 0),
     ("djcraft-midi", 0),
+    ("djcraft-hid", 1), // HID controllers
     ("djcraft-analysis", 1),
     ("djcraft-broadcast", 2),
     ("djcraft-engine", 2),

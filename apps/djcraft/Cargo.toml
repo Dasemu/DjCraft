@@ -22,6 +22,7 @@ djcraft-analysis.workspace = true
 djcraft-engine.workspace = true
 djcraft-library.workspace = true
 djcraft-midi.workspace = true
+djcraft-hid.workspace = true
 djcraft-broadcast.workspace = true
 log.workspace = true
 env_logger.workspace = true

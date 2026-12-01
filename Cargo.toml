@@ -18,6 +18,7 @@ djcraft-engine = { path = "crates/engine" }
 djcraft-library = { path = "crates/library" }
 djcraft-midi = { path = "crates/midi" }
 djcraft-broadcast = { path = "crates/broadcast" }
+djcraft-hid = { path = "crates/hid" }
 
 anyhow = "1"
 thiserror = "2"
@@ -36,6 +37,9 @@ symphonia = { version = "0.5", features = ["all"] }
 cpal = "0.15"
 hound = "3.5"
 midir = "0.10"
+# HID access (feature set chosen so no C code or system library is needed on Linux and Windows;
+# macOS compiles the small bundled hidapi C file, used under its BSD-3-Clause option).
+hidapi = { version = "2.6", default-features = false, features = ["linux-native-basic-udev", "windows-native"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 lofty = "0.21"
 walkdir = "2"

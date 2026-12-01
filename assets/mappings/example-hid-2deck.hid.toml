@@ -1,0 +1,267 @@
+# EXAMPLE HID mapping for a FICTIONAL two-deck controller.
+#
+# The vendor id 0xF00D and the report layout below are invented for documentation and tests;
+# no real device sends these reports. Copy this file as a starting point and fix the numbers
+# with "HID learn" (docs/HID.md). Offsets count from the first byte of the report as received,
+# so byte 0 of these numbered reports is the report id.
+
+name = "Example two-deck HID controller (fictional)"
+
+[device]
+vendor_id = 0xF00D
+product_id = 0x0001
+name = "Example"
+
+# ---- input report 1 (16 bytes) ----------------------------------------------------------
+# byte 1: deck A buttons   bit0 play, bit1 cue, bit2 sync, bit3 jog touch, bit7 shift
+# byte 2: deck B buttons   same layout
+# byte 3: deck A pads 1-4 (bits 0-3), deck B pads 1-4 (bits 4-7)
+# byte 4: crossfader      byte 5/6: channel faders A/B (8 bit)
+# bytes 7-8 / 9-10: pitch faders A/B, 14 bit little endian
+# byte 11 / 12: jog wheels A/B, 8 bit counters, 256 steps per turn
+# byte 13: browse encoder, 8 bit counter
+
+[[input]]
+action = "shift"
+report = 1
+byte = 1
+bit = 7
+
+[[input]]
+action = "shift"
+report = 1
+byte = 2
+bit = 7
+
+[[input]]
+action = "play"
+deck = 1
+report = 1
+byte = 1
+bit = 0
+
+[[input]]
+action = "cue"
+deck = 1
+report = 1
+byte = 1
+bit = 1
+
+[[input]]
+action = "sync"
+deck = 1
+report = 1
+byte = 1
+bit = 2
+
+[[input]]
+action = "jog_touch"
+deck = 1
+report = 1
+byte = 1
+bit = 3
+
+[[input]]
+action = "play"
+deck = 2
+report = 1
+byte = 2
+bit = 0
+
+[[input]]
+action = "cue"
+deck = 2
+report = 1
+byte = 2
+bit = 1
+
+[[input]]
+action = "sync"
+deck = 2
+report = 1
+byte = 2
+bit = 2
+
+[[input]]
+action = "jog_touch"
+deck = 2
+report = 1
+byte = 2
+bit = 3
+
+# Pads: hot cues, and with shift held they delete the cue.
+[[input]]
+action = "hot_cue"
+deck = 1
+index = 1
+report = 1
+byte = 3
+bit = 0
+shift = false
+
+[[input]]
+action = "delete_hot_cue"
+deck = 1
+index = 1
+report = 1
+byte = 3
+bit = 0
+shift = true
+
+[[input]]
+action = "hot_cue"
+deck = 1
+index = 2
+report = 1
+byte = 3
+bit = 1
+
+[[input]]
+action = "hot_cue"
+deck = 2
+index = 1
+report = 1
+byte = 3
+bit = 4
+
+[[input]]
+action = "crossfader"
+kind = "absolute"
+report = 1
+byte = 4
+dead_zone = 0.02
+
+[[input]]
+action = "volume"
+deck = 1
+kind = "absolute"
+report = 1
+byte = 5
+
+[[input]]
+action = "volume"
+deck = 2
+kind = "absolute"
+report = 1
+byte = 6
+
+[[input]]
+action = "tempo"
+deck = 1
+kind = "absolute"
+report = 1
+byte = 7
+bits = 14
+invert = true
+dead_zone = 0.004
+
+[[input]]
+action = "tempo"
+deck = 2
+kind = "absolute"
+report = 1
+byte = 9
+bits = 14
+invert = true
+dead_zone = 0.004
+
+[[input]]
+action = "jog"
+deck = 1
+kind = "jog"
+report = 1
+byte = 11
+ticks_per_rev = 256
+
+[[input]]
+action = "jog"
+deck = 2
+kind = "jog"
+report = 1
+byte = 12
+ticks_per_rev = 256
+
+[[input]]
+action = "browse"
+kind = "relative"
+report = 1
+byte = 13
+
+# ---- output report 2 (8 bytes): LEDs and level meters ------------------------------------
+# byte 1: bit0 play A, bit1 cue A, bit2 sync A, bit3 play B, bit4 cue B, bit5 sync B
+# byte 2: deck A meter (0-15)    byte 3: deck B meter (0-15)
+
+[[output_report]]
+id = 2
+length = 8
+min_interval_ms = 10
+
+[[output]]
+state = "playing"
+deck = 1
+report = 2
+byte = 1
+bit = 0
+
+[[output]]
+state = "cue"
+deck = 1
+report = 2
+byte = 1
+bit = 1
+
+[[output]]
+state = "sync"
+deck = 1
+report = 2
+byte = 1
+bit = 2
+
+[[output]]
+state = "playing"
+deck = 2
+report = 2
+byte = 1
+bit = 3
+
+[[output]]
+state = "cue"
+deck = 2
+report = 2
+byte = 1
+bit = 4
+
+[[output]]
+state = "sync"
+deck = 2
+report = 2
+byte = 1
+bit = 5
+
+[[output]]
+state = "vu"
+deck = 1
+report = 2
+byte = 2
+bits = 8
+max = 15
+
+[[output]]
+state = "vu"
+deck = 2
+report = 2
+byte = 3
+bits = 8
+max = 15
+
+# Raw reports: a feature report that switches the (fictional) device to host control, and a
+# release report on shutdown. Sent as written; for numbered reports the first byte is the id.
+[[init]]
+report = 9
+feature = true
+data = [9, 1]
+
+[[shutdown]]
+report = 9
+feature = true
+data = [9, 0]

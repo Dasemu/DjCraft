@@ -120,7 +120,7 @@ impl DjCraftApp {
         }
     }
 
-    fn feedback_snapshot(&self) -> FeedbackSnapshot {
+    pub(crate) fn feedback_snapshot(&self) -> FeedbackSnapshot {
         let shared = self.engine.shared();
         let sr = self.sample_rate() as f64;
         let decks = shared

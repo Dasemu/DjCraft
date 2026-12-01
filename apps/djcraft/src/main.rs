@@ -7,6 +7,7 @@ mod automix;
 mod broadcast;
 mod config;
 mod dvs;
+mod hid;
 mod keyboard;
 mod loader;
 mod midi_feedback;

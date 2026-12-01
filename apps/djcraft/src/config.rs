@@ -18,6 +18,10 @@ pub struct AppConfig {
     pub midi_output_device: Option<String>,
     /// Path to the active MIDI mapping file.
     pub midi_mapping: Option<PathBuf>,
+    /// HID controller support (mappings in the mappings folder, `*.hid.toml`).
+    pub hid_enabled: bool,
+    /// Path to the active HID mapping file.
+    pub hid_mapping: Option<PathBuf>,
     /// Number of visible decks (2 or 4).
     pub decks: usize,
     /// Tempo range in percent.
@@ -53,6 +57,8 @@ impl Default for AppConfig {
             midi_device: None,
             midi_output_device: None,
             midi_mapping: None,
+            hid_enabled: true,
+            hid_mapping: None,
             decks: 2,
             tempo_range: 8.0,
             crossfader_curve: "equal_power".into(),
