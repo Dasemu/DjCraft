@@ -1,0 +1,240 @@
+//! UI composition.
+
+pub mod browser;
+pub mod deck;
+pub mod fx;
+pub mod mixer;
+pub mod sampler;
+pub mod settings;
+pub mod theme;
+pub mod waveform;
+pub mod widgets;
+
+use crate::app::{deck_letter, DjCraftApp, DECK_COLORS};
+use egui::{Align, Color32, Layout, RichText};
+use std::sync::atomic::Ordering;
+
+pub fn draw(app: &mut DjCraftApp, ctx: &egui::Context) {
+    top_bar(app, ctx);
+    status_bar(app, ctx);
+    browser::panel(app, ctx);
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG).inner_margin(6.0)).show(
+        ctx,
+        |ui| {
+            decks_area(app, ui);
+        },
+    );
+    settings::windows(app, ctx);
+}
+
+fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
+    egui::TopBottomPanel::top("top")
+        .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(10, 4)))
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("DjCraft").size(22.0).strong().color(theme::ACCENT));
+                ui.add_space(12.0);
+
+                // Deck count toggle.
+                let two = app.visible_decks() == 2;
+                if ui.selectable_label(two, "2 decks").clicked() {
+                    app.config.decks = 2;
+                    app.config.save(&app.paths);
+                }
+                if ui.selectable_label(!two, "4 decks").clicked() {
+                    app.config.decks = 4;
+                    app.config.save(&app.paths);
+                }
+                ui.add_space(12.0);
+
+                // Master section.
+                let st = app.engine.shared().clone();
+                let (pl, pr) = (st.master_peak_l.get(), st.master_peak_r.get());
+                ui.label(RichText::new("MASTER").small().color(theme::DIM));
+                widgets::vu_horizontal(ui, pl, pr, 160.0);
+                if st.master_clip.load(Ordering::Relaxed)
+                    && ui
+                        .add(
+                            egui::Button::new(RichText::new("CLIP").color(Color32::WHITE).small())
+                                .fill(theme::RED),
+                        )
+                        .on_hover_text("Click to reset")
+                        .clicked()
+                {
+                    st.master_clip.store(false, Ordering::Relaxed);
+                }
+                let gr = st.limiter_gr_db.get();
+                if gr > 0.1 {
+                    ui.label(RichText::new(format!("LIM −{gr:.1} dB")).small().color(theme::YELLOW));
+                }
+                ui.add_space(6.0);
+                let mut mv = app.mixer.master;
+                if widgets::knob(ui, &mut mv, 0.0, 1.0, 0.8, "Vol", 28.0).changed() {
+                    app.mixer.master = mv;
+                    app.send(djcraft_engine::Command::SetMasterVolume(mv));
+                }
+                let mut hv = app.mixer.headphone_vol;
+                if widgets::knob(ui, &mut hv, 0.0, 1.0, 0.8, "Phones", 28.0).changed() {
+                    app.mixer.headphone_vol = hv;
+                    app.send(djcraft_engine::Command::SetHeadphoneVolume(hv));
+                }
+                let mut hm = app.mixer.headphone_mix;
+                if widgets::knob(ui, &mut hm, 0.0, 1.0, 0.0, "Cue/Mix", 28.0).changed() {
+                    app.mixer.headphone_mix = hm;
+                    app.send(djcraft_engine::Command::SetHeadphoneMix(hm));
+                }
+
+                ui.add_space(10.0);
+                // Record.
+                let recording = app.engine.is_recording();
+                let rec_label = if recording {
+                    let secs = app.engine.recording_frames() as f64 / app.sample_rate() as f64;
+                    format!("● REC {}", fmt_time(secs))
+                } else {
+                    "● REC".to_string()
+                };
+                let fill = if recording { theme::RED } else { theme::PANEL_LIGHT };
+                if ui
+                    .add(egui::Button::new(RichText::new(rec_label).color(Color32::WHITE)).fill(fill))
+                    .on_hover_text("Record master to WAV (F5)")
+                    .clicked()
+                {
+                    app.toggle_recording();
+                }
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("⚙ Settings").clicked() {
+                        app.show_settings = !app.show_settings;
+                    }
+                    let midi_on = app.midi.conn.is_some();
+                    let active = app.midi.activity.elapsed().as_millis() < 150;
+                    let midi_color = if active {
+                        theme::GREEN
+                    } else if midi_on {
+                        theme::TEXT
+                    } else {
+                        theme::DIM
+                    };
+                    if ui
+                        .add(egui::Button::new(RichText::new("MIDI").color(midi_color)))
+                        .on_hover_text(if midi_on {
+                            "MIDI connected (click for mapping)"
+                        } else {
+                            "No MIDI device (click to set up)"
+                        })
+                        .clicked()
+                    {
+                        app.show_midi = !app.show_midi;
+                    }
+                    if ui.button("?").on_hover_text("Keyboard shortcuts (F1)").clicked() {
+                        app.show_shortcuts = !app.show_shortcuts;
+                    }
+                    // Engine stats.
+                    let load = st.cpu_load.get();
+                    let xruns = st.xruns.load(Ordering::Relaxed);
+                    let color = if load > 0.8 {
+                        theme::RED
+                    } else if load > 0.5 {
+                        theme::YELLOW
+                    } else {
+                        theme::DIM
+                    };
+                    let info = match &app.stream {
+                        Some(s) if s.is_null => "NO AUDIO DEVICE".to_string(),
+                        Some(s) => format!(
+                            "{} Hz · {} smp · DSP {:>3.0}%{}",
+                            s.sample_rate,
+                            st.buffer_frames.load(Ordering::Relaxed),
+                            load * 100.0,
+                            if xruns > 0 { format!(" · {xruns} xruns") } else { String::new() }
+                        ),
+                        None => "NO AUDIO".to_string(),
+                    };
+                    let no_audio = app.stream.as_ref().map(|s| s.is_null).unwrap_or(true);
+                    ui.label(RichText::new(info).small().monospace().color(if no_audio {
+                        theme::RED
+                    } else {
+                        color
+                    }));
+                });
+            });
+        });
+}
+
+fn status_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
+    egui::TopBottomPanel::bottom("status")
+        .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(10, 2)))
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                let show = app.status_time.elapsed().as_secs() < 8;
+                let text = if show { app.status.as_str() } else { "" };
+                ui.label(RichText::new(text).small().color(theme::DIM));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if !app.browser.scan_status.is_empty() {
+                        ui.spinner();
+                        ui.label(RichText::new(&app.browser.scan_status).small().color(theme::DIM));
+                    }
+                    ui.label(
+                        RichText::new(format!("{} tracks", app.browser.track_count))
+                            .small()
+                            .color(theme::DIM),
+                    );
+                });
+            });
+        });
+}
+
+fn decks_area(app: &mut DjCraftApp, ui: &mut egui::Ui) {
+    let n = app.visible_decks();
+    let avail = ui.available_size();
+    let mixer_w = if n == 4 { 300.0 } else { 236.0 };
+    let deck_w = ((avail.x - mixer_w - 24.0) / 2.0).max(300.0);
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(egui::vec2(deck_w, avail.y), Layout::top_down(Align::Min), |ui| {
+            if n == 2 {
+                deck::panel(app, ui, 0, avail.y);
+            } else {
+                let h = (avail.y - 6.0) / 2.0;
+                deck::panel(app, ui, 0, h);
+                ui.add_space(6.0);
+                deck::panel(app, ui, 2, h);
+            }
+        });
+        ui.allocate_ui_with_layout(egui::vec2(mixer_w, avail.y), Layout::top_down(Align::Min), |ui| {
+            mixer::panel(app, ui, avail.y);
+        });
+        ui.allocate_ui_with_layout(egui::vec2(deck_w, avail.y), Layout::top_down(Align::Min), |ui| {
+            if n == 2 {
+                deck::panel(app, ui, 1, avail.y);
+            } else {
+                let h = (avail.y - 6.0) / 2.0;
+                deck::panel(app, ui, 1, h);
+                ui.add_space(6.0);
+                deck::panel(app, ui, 3, h);
+            }
+        });
+    });
+}
+
+pub fn fmt_time(secs: f64) -> String {
+    let secs = secs.max(0.0);
+    let m = (secs / 60.0).floor() as u64;
+    let s = (secs % 60.0).floor() as u64;
+    let ms = ((secs - secs.floor()) * 10.0).floor() as u64;
+    format!("{m:02}:{s:02}.{ms}")
+}
+
+pub fn fmt_time_short(secs: f64) -> String {
+    let secs = secs.max(0.0);
+    let m = (secs / 60.0).floor() as u64;
+    let s = (secs % 60.0).floor() as u64;
+    format!("{m}:{s:02}")
+}
+
+pub fn deck_color(d: usize) -> Color32 {
+    DECK_COLORS[d % DECK_COLORS.len()]
+}
+
+pub fn deck_name(d: usize) -> String {
+    format!("DECK {}", deck_letter(d))
+}

@@ -1,0 +1,23 @@
+[package]
+name = "djcraft-engine"
+description = "Lock-free real-time audio engine for DjCraft: decks, mixer, sampler, effects, recording, audio I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+djcraft-dsp.workspace = true
+djcraft-analysis.workspace = true
+thiserror.workspace = true
+log.workspace = true
+serde.workspace = true
+parking_lot.workspace = true
+rtrb.workspace = true
+cpal.workspace = true
+hound.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,86 @@
+//! Sampler pads UI.
+
+use super::{theme, widgets};
+use crate::app::{DjCraftApp, HOT_CUE_COLORS};
+use djcraft_engine::{Command, NUM_SAMPLER_PADS};
+use egui::{RichText, Vec2};
+use std::sync::atomic::Ordering;
+
+pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("SAMPLER").strong().color(theme::ACCENT));
+        let mut v = app.mixer.sampler_vol;
+        if widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, "Vol", 26.0).changed() {
+            app.mixer.sampler_vol = v;
+            app.send(Command::SamplerMasterVolume(v));
+        }
+        ui.label(
+            RichText::new("Click a pad to play · right-click to load/stop · drag a library track onto a pad")
+                .small()
+                .color(theme::DIM),
+        );
+    });
+    let cols = 4;
+    let w = ((ui.available_width() - 6.0 * (cols as f32 - 1.0)) / cols as f32).clamp(60.0, 140.0);
+    egui::Grid::new("sampler_grid").spacing([6.0, 6.0]).show(ui, |ui| {
+        for i in 0..NUM_SAMPLER_PADS {
+            let st = &app.engine.shared().pads[i];
+            let playing = st.playing.load(Ordering::Relaxed);
+            let loaded = st.loaded.load(Ordering::Relaxed);
+            let name = if app.pads[i].loading {
+                "…".to_string()
+            } else if loaded {
+                let n = &app.pads[i].name;
+                if n.chars().count() > 14 {
+                    format!("{}…", n.chars().take(13).collect::<String>())
+                } else {
+                    n.clone()
+                }
+            } else {
+                format!("Pad {}", i + 1)
+            };
+            let color = HOT_CUE_COLORS[i % HOT_CUE_COLORS.len()];
+            let r = widgets::pad(ui, &name, color, playing, Vec2::new(w, 36.0));
+            if r.clicked() {
+                if loaded {
+                    app.send(Command::SamplerTrigger(i));
+                } else if let Some(p) = rfd::FileDialog::new()
+                    .add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a", "aif", "aiff"])
+                    .pick_file()
+                {
+                    app.load_sample(i, &p);
+                }
+            }
+            r.context_menu(|ui| {
+                if ui.button("Load sample…").clicked() {
+                    if let Some(p) = rfd::FileDialog::new().pick_file() {
+                        app.load_sample(i, &p);
+                    }
+                    ui.close_menu();
+                }
+                if ui.button("Stop").clicked() {
+                    app.send(Command::SamplerStop(i));
+                    ui.close_menu();
+                }
+                let mut looped = app.pads[i].looped;
+                if ui.checkbox(&mut looped, "Loop").changed() {
+                    app.pads[i].looped = looped;
+                    app.send(Command::SamplerLoop(i, looped));
+                }
+                let mut vol = app.pads[i].volume;
+                if ui.add(egui::Slider::new(&mut vol, 0.0..=1.0).text("Volume")).changed() {
+                    app.pads[i].volume = vol;
+                    app.send(Command::SamplerVolume(i, vol));
+                }
+            });
+            if let Some(id) = r.dnd_release_payload::<i64>() {
+                if let Some(row) = app.browser.rows.iter().find(|t| t.id == *id).cloned() {
+                    app.load_sample(i, std::path::Path::new(&row.path));
+                }
+            }
+            if (i + 1) % cols == 0 {
+                ui.end_row();
+            }
+        }
+    });
+}

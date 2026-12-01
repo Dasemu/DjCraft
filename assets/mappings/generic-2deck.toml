@@ -1,0 +1,959 @@
+name = "Generic 2-deck controller"
+device = ""
+
+[[controls]]
+type = "note"
+channel = 0
+number = 11
+action = "play"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 12
+action = "cue"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 88
+action = "sync"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 26
+action = "keylock"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 64
+action = "slip"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 54
+action = "jog_touch"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 20
+action = "loop_in"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 21
+action = "loop_out"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 77
+action = "reloop"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 52
+action = "loop_halve"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 53
+action = "loop_double"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 84
+action = "pfl"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 63
+action = "shift"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 96
+action = "hot_cue"
+deck = 1
+index = 1
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 0
+number = 96
+action = "delete_hot_cue"
+deck = 1
+index = 1
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 0
+number = 97
+action = "hot_cue"
+deck = 1
+index = 2
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 0
+number = 97
+action = "delete_hot_cue"
+deck = 1
+index = 2
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 0
+number = 98
+action = "hot_cue"
+deck = 1
+index = 3
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 0
+number = 98
+action = "delete_hot_cue"
+deck = 1
+index = 3
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 0
+number = 99
+action = "hot_cue"
+deck = 1
+index = 4
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 0
+number = 99
+action = "delete_hot_cue"
+deck = 1
+index = 4
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 0
+number = 100
+action = "hot_cue"
+deck = 1
+index = 5
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 0
+number = 100
+action = "delete_hot_cue"
+deck = 1
+index = 5
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 0
+number = 101
+action = "hot_cue"
+deck = 1
+index = 6
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 0
+number = 101
+action = "delete_hot_cue"
+deck = 1
+index = 6
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 0
+number = 102
+action = "hot_cue"
+deck = 1
+index = 7
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 0
+number = 102
+action = "delete_hot_cue"
+deck = 1
+index = 7
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 0
+number = 103
+action = "hot_cue"
+deck = 1
+index = 8
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 0
+number = 103
+action = "delete_hot_cue"
+deck = 1
+index = 8
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 0
+number = 112
+action = "auto_loop"
+deck = 1
+value = 1.0
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 113
+action = "auto_loop"
+deck = 1
+value = 2.0
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 114
+action = "auto_loop"
+deck = 1
+value = 4.0
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 0
+number = 115
+action = "auto_loop"
+deck = 1
+value = 8.0
+mode = "button"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 0
+action = "tempo"
+deck = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 19
+action = "volume"
+deck = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 22
+action = "gain"
+deck = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 7
+action = "eq_high"
+deck = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 11
+action = "eq_mid"
+deck = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 15
+action = "eq_low"
+deck = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 26
+action = "filter"
+deck = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 34
+action = "jog"
+deck = 1
+mode = "jog"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 49
+action = "fx_param"
+deck = 1
+index = 1
+value = 1.0
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 53
+action = "fx_mix"
+deck = 1
+index = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 50
+action = "fx_param"
+deck = 1
+index = 2
+value = 1.0
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 54
+action = "fx_mix"
+deck = 1
+index = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 51
+action = "fx_param"
+deck = 1
+index = 3
+value = 1.0
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 0
+number = 55
+action = "fx_mix"
+deck = 1
+index = 3
+mode = "absolute"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 11
+action = "play"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 12
+action = "cue"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 88
+action = "sync"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 26
+action = "keylock"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 64
+action = "slip"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 54
+action = "jog_touch"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 20
+action = "loop_in"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 21
+action = "loop_out"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 77
+action = "reloop"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 52
+action = "loop_halve"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 53
+action = "loop_double"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 84
+action = "pfl"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 63
+action = "shift"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 96
+action = "hot_cue"
+deck = 2
+index = 1
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 1
+number = 96
+action = "delete_hot_cue"
+deck = 2
+index = 1
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 1
+number = 97
+action = "hot_cue"
+deck = 2
+index = 2
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 1
+number = 97
+action = "delete_hot_cue"
+deck = 2
+index = 2
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 1
+number = 98
+action = "hot_cue"
+deck = 2
+index = 3
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 1
+number = 98
+action = "delete_hot_cue"
+deck = 2
+index = 3
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 1
+number = 99
+action = "hot_cue"
+deck = 2
+index = 4
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 1
+number = 99
+action = "delete_hot_cue"
+deck = 2
+index = 4
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 1
+number = 100
+action = "hot_cue"
+deck = 2
+index = 5
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 1
+number = 100
+action = "delete_hot_cue"
+deck = 2
+index = 5
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 1
+number = 101
+action = "hot_cue"
+deck = 2
+index = 6
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 1
+number = 101
+action = "delete_hot_cue"
+deck = 2
+index = 6
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 1
+number = 102
+action = "hot_cue"
+deck = 2
+index = 7
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 1
+number = 102
+action = "delete_hot_cue"
+deck = 2
+index = 7
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 1
+number = 103
+action = "hot_cue"
+deck = 2
+index = 8
+mode = "button"
+shift = false
+
+[[controls]]
+type = "note"
+channel = 1
+number = 103
+action = "delete_hot_cue"
+deck = 2
+index = 8
+mode = "button"
+shift = true
+
+[[controls]]
+type = "note"
+channel = 1
+number = 112
+action = "auto_loop"
+deck = 2
+value = 1.0
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 113
+action = "auto_loop"
+deck = 2
+value = 2.0
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 114
+action = "auto_loop"
+deck = 2
+value = 4.0
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 1
+number = 115
+action = "auto_loop"
+deck = 2
+value = 8.0
+mode = "button"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 0
+action = "tempo"
+deck = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 19
+action = "volume"
+deck = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 22
+action = "gain"
+deck = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 7
+action = "eq_high"
+deck = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 11
+action = "eq_mid"
+deck = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 15
+action = "eq_low"
+deck = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 26
+action = "filter"
+deck = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 34
+action = "jog"
+deck = 2
+mode = "jog"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 49
+action = "fx_param"
+deck = 2
+index = 1
+value = 1.0
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 53
+action = "fx_mix"
+deck = 2
+index = 1
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 50
+action = "fx_param"
+deck = 2
+index = 2
+value = 1.0
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 54
+action = "fx_mix"
+deck = 2
+index = 2
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 51
+action = "fx_param"
+deck = 2
+index = 3
+value = 1.0
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 1
+number = 55
+action = "fx_mix"
+deck = 2
+index = 3
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 6
+number = 31
+action = "crossfader"
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 6
+number = 23
+action = "master_volume"
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 6
+number = 13
+action = "headphone_volume"
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 6
+number = 12
+action = "headphone_mix"
+mode = "absolute"
+
+[[controls]]
+type = "cc"
+channel = 6
+number = 0
+action = "browse"
+mode = "relative"
+
+[[controls]]
+type = "note"
+channel = 6
+number = 70
+action = "load"
+deck = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 6
+number = 71
+action = "load"
+deck = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 7
+number = 48
+action = "sampler_pad"
+index = 1
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 7
+number = 49
+action = "sampler_pad"
+index = 2
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 7
+number = 50
+action = "sampler_pad"
+index = 3
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 7
+number = 51
+action = "sampler_pad"
+index = 4
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 7
+number = 52
+action = "sampler_pad"
+index = 5
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 7
+number = 53
+action = "sampler_pad"
+index = 6
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 7
+number = 54
+action = "sampler_pad"
+index = 7
+mode = "button"
+
+[[controls]]
+type = "note"
+channel = 7
+number = 55
+action = "sampler_pad"
+index = 8
+mode = "button"

@@ -1,0 +1,63 @@
+//! DjCraft — open-source DJ software.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod config;
+mod keyboard;
+mod loader;
+mod ui;
+
+/// Command-line options.
+#[derive(Debug, Default, Clone)]
+pub struct CliArgs {
+    /// Audio files to load into decks A, B, C, D in order.
+    pub files: Vec<std::path::PathBuf>,
+    /// Folders to add to the library and scan at startup.
+    pub add_folders: Vec<std::path::PathBuf>,
+}
+
+fn parse_args() -> CliArgs {
+    let mut out = CliArgs::default();
+    let mut args = std::env::args_os().skip(1);
+    while let Some(a) = args.next() {
+        let s = a.to_string_lossy();
+        match s.as_ref() {
+            "-h" | "--help" => {
+                println!(
+                    "DjCraft {}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  -h, --help          show this help\n  -V, --version       show version",
+                    env!("CARGO_PKG_VERSION")
+                );
+                std::process::exit(0);
+            }
+            "-V" | "--version" => {
+                println!("djcraft {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
+            "--add-folder" => {
+                if let Some(d) = args.next() {
+                    out.add_folders.push(d.into());
+                }
+            }
+            _ => out.files.push(a.into()),
+        }
+    }
+    out
+}
+
+fn main() -> eframe::Result<()> {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,wgpu=warn,naga=warn"))
+        .init();
+    let cli = parse_args();
+
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("DjCraft")
+            .with_inner_size([1600.0, 920.0])
+            .with_min_inner_size([1100.0, 680.0])
+            .with_app_id("org.djcraft.DjCraft"),
+        vsync: true,
+        ..Default::default()
+    };
+    eframe::run_native("DjCraft", options, Box::new(move |cc| Ok(Box::new(app::DjCraftApp::new(cc, cli)))))
+}
