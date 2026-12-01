@@ -81,6 +81,8 @@ pub struct DeckUi {
     pub show_fx: bool,
     pub zoom_secs: f32,
     pub xfader_assign: i8,
+    /// Pad modes, cue labels/colours, saved loops, grid editor.
+    pub perf: crate::performance::PerfUi,
 }
 
 impl DeckUi {
@@ -113,6 +115,7 @@ impl DeckUi {
             show_fx: true,
             zoom_secs: cfg.waveform_zoom_secs,
             xfader_assign: if idx.is_multiple_of(2) { -1 } else { 1 },
+            perf: Default::default(),
         }
     }
 
@@ -457,8 +460,12 @@ impl DjCraftApp {
         if deck >= NUM_DECKS {
             return;
         }
+        // Re-read the row so an edited beat grid (BPM / first beat) is used.
+        let fresh = self.library.lock().track(row.id).ok().flatten();
+        let row = fresh.as_ref().unwrap_or(row);
         let waveform = if row.analyzed { self.library.lock().waveform(row.id).ok().flatten() } else { None };
         self.save_deck_cues(deck);
+        self.decks[deck].perf.clear_track();
         let d = &mut self.decks[deck];
         d.loading = true;
         d.error = None;
@@ -484,6 +491,7 @@ impl DjCraftApp {
             Some(r) => self.load_row_to_deck(deck, &r),
             None => {
                 self.save_deck_cues(deck);
+                self.decks[deck].perf.clear_track();
                 let d = &mut self.decks[deck];
                 d.loading = true;
                 d.error = None;
@@ -559,6 +567,7 @@ impl DjCraftApp {
                                         self.engine.send(Command::SetHotCue(d, i, secs * sr));
                                     }
                                 }
+                                self.decks[d].perf.restore(&cues);
                             }
                         }
                         self.set_status(format!("Loaded to deck {}", deck_letter(d)));
@@ -590,11 +599,13 @@ impl DjCraftApp {
             return;
         };
         let st = &self.engine.shared().decks[deck];
-        if !st.loaded.load(Ordering::Relaxed) {
+        // While loading, the engine still holds the previous track.
+        if !st.loaded.load(Ordering::Relaxed) || self.decks[deck].loading {
             return;
         }
+        self.save_deck_grid(deck);
         let sr = self.engine.sample_rate() as f64;
-        let cues = djcraft_library::model::StoredCues {
+        let mut cues = djcraft_library::model::StoredCues {
             cue_secs: Some(st.cue.get() / sr),
             hot_cues: st
                 .hot_cues
@@ -616,7 +627,9 @@ impl DjCraftApp {
                     None
                 }
             },
+            ..Default::default()
         };
+        self.decks[deck].perf.store(&mut cues);
         let _ = self.library.lock().set_cues(id, &cues);
     }
 
@@ -1017,6 +1030,7 @@ impl DjCraftApp {
             }
             HotCue { deck, index } => {
                 if on {
+                    self.hot_cue_used(deck, index);
                     self.send(Command::HotCue(deck, index));
                 } else {
                     self.send(Command::CuePreview(deck, false));
@@ -1024,9 +1038,23 @@ impl DjCraftApp {
             }
             DeleteHotCue { deck, index } => {
                 if on {
-                    self.send(Command::DeleteHotCue(deck, index));
+                    self.delete_hot_cue(deck, index);
                 }
             }
+            // ---- performance pads ----
+            Action::PadMode { deck, mode } => {
+                if on {
+                    self.set_pad_mode(deck, crate::performance::PadMode::from_index(mode));
+                }
+            }
+            Action::PadModeNext { deck } => {
+                if on && deck < NUM_DECKS {
+                    let next =
+                        (self.decks[deck].perf.pad_mode.index() + 1) % crate::performance::PadMode::ALL.len();
+                    self.set_pad_mode(deck, crate::performance::PadMode::from_index(next));
+                }
+            }
+            Action::Pad { deck, index } => self.pad(deck, index, on),
             AutoLoop { deck, beats } => {
                 if on {
                     self.send(Command::AutoLoop(deck, beats));
@@ -1284,6 +1312,7 @@ impl eframe::App for DjCraftApp {
         self.tick_automix();
         self.release_expired_jog_bend();
         crate::broadcast::tick(self);
+        self.perf_housekeeping();
         if self.browser.dirty {
             self.refresh_browser();
         }
@@ -1402,6 +1431,9 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         Action::Automix => ("automix".into(), None, None, None),
         Action::AutomixSkip => ("automix_skip".into(), None, None, None),
         Action::DvsMode { deck } => ("dvs_mode".into(), d(deck), None, None),
+        Action::PadMode { deck, mode } => ("pad_mode".into(), d(deck), None, Some(mode as f64 + 1.0)),
+        Action::PadModeNext { deck } => ("pad_mode_next".into(), d(deck), None, None),
+        Action::Pad { deck, index } => ("pad".into(), d(deck), i(index), None),
         Action::None => ("none".into(), None, None, None),
     }
 }

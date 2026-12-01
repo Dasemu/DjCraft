@@ -7,6 +7,7 @@ pub mod dvs;
 pub mod fx;
 pub mod import;
 pub mod mixer;
+pub mod pads;
 pub mod queue;
 pub mod sampler;
 pub mod settings;

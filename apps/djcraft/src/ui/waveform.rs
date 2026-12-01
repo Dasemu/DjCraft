@@ -12,6 +12,18 @@ pub struct WaveMarkers {
     pub grid_anchor: Option<f64>,
     pub bpm: f64,
     pub slip_position: Option<f64>,
+    /// Per hot cue colour (parallel to `hot_cues`; falls back to the pad colour).
+    pub hot_cue_colors: Vec<Color32>,
+    /// Per hot cue label (empty = none).
+    pub hot_cue_labels: Vec<String>,
+    /// Saved loops (start, end, label) in seconds.
+    pub saved_loops: Vec<(f64, f64, String)>,
+}
+
+impl WaveMarkers {
+    fn cue_color(&self, i: usize) -> Color32 {
+        self.hot_cue_colors.get(i).copied().unwrap_or(HOT_CUE_COLORS[i % HOT_CUE_COLORS.len()])
+    }
 }
 
 /// Draw the scrolling waveform centred on `position` (seconds) showing `window_secs`.
@@ -123,8 +135,31 @@ pub fn scrolling(
         }
     }
 
+    // Saved loops: faint outline band at the bottom with the label.
+    for (s, e, label) in &markers.saved_loops {
+        let x0 = rect.left() + ((s - t0) * px_per_sec) as f32;
+        let x1 = rect.left() + ((e - t0) * px_per_sec) as f32;
+        if x1 < rect.left() || x0 > rect.right() {
+            continue;
+        }
+        let band = Rect::from_min_max(
+            Pos2::new(x0.max(rect.left()), rect.bottom() - 5.0),
+            Pos2::new(x1.min(rect.right()), rect.bottom()),
+        );
+        painter.rect_filled(band, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 90));
+        if !label.is_empty() && x0 >= rect.left() {
+            painter.text(
+                Pos2::new(x0 + 3.0, rect.bottom() - 7.0),
+                egui::Align2::LEFT_BOTTOM,
+                label,
+                egui::FontId::proportional(9.0),
+                Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 200),
+            );
+        }
+    }
+
     // Cue markers.
-    let marker = |t: f64, color: Color32, label: Option<String>| {
+    let marker = |t: f64, color: Color32, label: Option<String>, name: &str| {
         let x = rect.left() + ((t - t0) * px_per_sec) as f32;
         if x >= rect.left() && x <= rect.right() {
             painter.line_segment(
@@ -145,14 +180,25 @@ pub fn scrolling(
                     Color32::BLACK,
                 );
             }
+            if !name.is_empty() {
+                let galley =
+                    painter.layout_no_wrap(name.to_string(), egui::FontId::proportional(10.0), color);
+                let bg = Rect::from_min_size(
+                    Pos2::new(x + 15.0, rect.top()),
+                    galley.size() + egui::vec2(4.0, 0.0),
+                );
+                painter.rect_filled(bg, CornerRadius::same(2), Color32::from_rgba_unmultiplied(0, 0, 0, 160));
+                painter.galley(Pos2::new(x + 17.0, rect.top()), galley, color);
+            }
         }
     };
     if let Some(c) = markers.cue {
-        marker(c, Color32::from_rgb(0xff, 0xd6, 0x00), Some("C".into()));
+        marker(c, Color32::from_rgb(0xff, 0xd6, 0x00), Some("C".into()), "");
     }
     for (i, hc) in markers.hot_cues.iter().enumerate() {
         if let Some(t) = hc {
-            marker(*t, HOT_CUE_COLORS[i % HOT_CUE_COLORS.len()], Some((i + 1).to_string()));
+            let name = markers.hot_cue_labels.get(i).map(String::as_str).unwrap_or("");
+            marker(*t, markers.cue_color(i), Some((i + 1).to_string()), name);
         }
     }
     if let Some(sp) = markers.slip_position {
@@ -245,9 +291,21 @@ pub fn overview(
                 if let Some(c) = markers.cue {
                     mark(c, Color32::from_rgb(0xff, 0xd6, 0x00));
                 }
+                for (s, e, _) in &markers.saved_loops {
+                    let x0 = rect.left() + (s / duration) as f32 * rect.width();
+                    let x1 = rect.left() + (e / duration) as f32 * rect.width();
+                    painter.rect_filled(
+                        Rect::from_min_max(
+                            Pos2::new(x0, rect.top()),
+                            Pos2::new(x1.max(x0 + 1.0), rect.bottom()),
+                        ),
+                        CornerRadius::ZERO,
+                        Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 28),
+                    );
+                }
                 for (i, hc) in markers.hot_cues.iter().enumerate() {
                     if let Some(t) = hc {
-                        mark(*t, HOT_CUE_COLORS[i % HOT_CUE_COLORS.len()]);
+                        mark(*t, markers.cue_color(i));
                     }
                 }
                 if let Some((s, e)) = markers.loop_region {

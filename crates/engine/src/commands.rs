@@ -105,6 +105,29 @@ pub enum Command {
     /// Enable/disable quantise for cues and loops.
     SetQuantize(DeckId, bool),
 
+    // ---- performance pads / grid -----------------------------------------
+    /// Shift the beat grid anchor by a signed number of frames (grid nudge).
+    ShiftGrid(DeckId, f64),
+    /// Multiply the grid BPM (2.0 = double, 0.5 = halve), keeping the anchor.
+    ScaleBpm(DeckId, f64),
+    /// Add a signed amount to the grid BPM (fine adjust), keeping the anchor.
+    AdjustBpm(DeckId, f64),
+    /// Recall a saved loop `(start, end)` in frames: activate it, jumping in
+    /// (phase-preserving when quantised) if the playhead is outside. Recalling the
+    /// loop that is already active exits it.
+    RecallLoop(DeckId, f64, f64),
+    /// Loop roll pressed: temporary loop of N beats with a hidden playhead.
+    LoopRoll(DeckId, f64),
+    /// Loop roll released: resume where playback would have been.
+    LoopRollRelease(DeckId),
+    /// Slicer: jump to slice `n` (0..8) of the current 8-beat window.
+    SliceJump(DeckId, usize),
+    /// Key cue: re-trigger hot cue `n` with a temporary key shift (semitones,
+    /// key lock forced on).
+    KeyCue(DeckId, usize, f32),
+    /// Leave key cue: restore the deck's own key shift / key lock.
+    KeyCueEnd(DeckId),
+
     // ---- mixer -----------------------------------------------------------
     /// Channel trim/gain in dB.
     SetGain(DeckId, f32),

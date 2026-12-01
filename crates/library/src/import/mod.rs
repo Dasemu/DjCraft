@@ -497,6 +497,7 @@ mod tests {
                         cue_secs: Some(1.0),
                         hot_cues: vec![Some(2.0)],
                         saved_loop: None,
+                        ..Default::default()
                     }),
                     ..Default::default()
                 },

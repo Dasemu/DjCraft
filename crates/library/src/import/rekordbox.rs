@@ -139,7 +139,7 @@ fn marks_to_cues(marks: &[Mark]) -> Option<StoredCues> {
     if hot.is_empty() && cue_secs.is_none() && saved_loop.is_none() {
         return None;
     }
-    Some(StoredCues { cue_secs, hot_cues: hot, saved_loop })
+    Some(StoredCues { cue_secs, hot_cues: hot, saved_loop, ..Default::default() })
 }
 
 fn walk(

@@ -10,6 +10,7 @@ mod dvs;
 mod keyboard;
 mod loader;
 mod midi_feedback;
+mod performance;
 mod queue_ctl;
 mod ui;
 

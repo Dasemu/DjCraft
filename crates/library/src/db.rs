@@ -699,6 +699,7 @@ mod tests {
             cue_secs: Some(12.5),
             hot_cues: vec![Some(1.0), None],
             saved_loop: Some((4.0, 8.0)),
+            ..Default::default()
         };
         lib.set_cues(a, &cues).unwrap();
         assert_eq!(lib.cues(a).unwrap(), cues);
@@ -710,5 +711,17 @@ mod tests {
         lib.set_setting("theme", "dark").unwrap();
         assert_eq!(lib.setting("theme").unwrap().as_deref(), Some("dark"));
         assert_eq!(lib.unanalyzed().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn edited_beat_grid_persists() {
+        let mut lib = Library::open_in_memory().unwrap();
+        let (a, _) =
+            lib.upsert_track(&PathBuf::from("/m/a.mp3"), &tags("A", "B", Some(128.0), None), 10, 1).unwrap();
+        lib.set_bpm(a, Some(127.95)).unwrap();
+        lib.set_first_beat(a, 0.123).unwrap();
+        let row = lib.track(a).unwrap().unwrap();
+        assert!((row.bpm.unwrap() - 127.95).abs() < 1e-4);
+        assert!((row.first_beat_secs - 0.123).abs() < 1e-9);
     }
 }

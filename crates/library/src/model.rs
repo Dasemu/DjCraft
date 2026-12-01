@@ -198,12 +198,79 @@ impl Default for TrackQuery {
 }
 
 /// Stored cue points for a track.
+///
+/// Every field has a serde default so JSON written by older versions still loads.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct StoredCues {
     /// Main cue (seconds).
     pub cue_secs: Option<f64>,
     /// Hot cues (seconds), `None` = empty slot.
     pub hot_cues: Vec<Option<f64>>,
-    /// Saved loop (start, end) in seconds.
+    /// Last loop (start, end) in seconds.
     pub saved_loop: Option<(f64, f64)>,
+    /// Per hot cue label/colour, parallel to `hot_cues` (may be shorter).
+    pub hot_cue_meta: Vec<CueMeta>,
+    /// Saved loop slots, `None` = empty slot.
+    pub saved_loops: Vec<Option<SavedLoop>>,
+}
+
+/// Label and colour of a hot cue.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CueMeta {
+    /// User label (empty = none).
+    pub label: String,
+    /// Colour as 0xRRGGBB; `None` = the pad's default colour.
+    pub color: Option<u32>,
+}
+
+/// A saved loop slot.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedLoop {
+    /// Loop start (seconds).
+    pub start_secs: f64,
+    /// Loop end (seconds).
+    pub end_secs: f64,
+    /// User label (empty = none).
+    pub label: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stored_cues_old_json_still_loads() {
+        let old = r#"{"cue_secs":1.5,"hot_cues":[2.0,null,3.0],"saved_loop":[4.0,6.0]}"#;
+        let c: StoredCues = serde_json::from_str(old).unwrap();
+        assert_eq!(c.cue_secs, Some(1.5));
+        assert_eq!(c.hot_cues, vec![Some(2.0), None, Some(3.0)]);
+        assert_eq!(c.saved_loop, Some((4.0, 6.0)));
+        assert!(c.hot_cue_meta.is_empty());
+        assert!(c.saved_loops.is_empty());
+        // Even an empty object loads.
+        let e: StoredCues = serde_json::from_str("{}").unwrap();
+        assert_eq!(e, StoredCues::default());
+    }
+
+    #[test]
+    fn stored_cues_roundtrip_with_meta_and_loops() {
+        let c = StoredCues {
+            cue_secs: None,
+            hot_cues: vec![Some(1.0), None],
+            saved_loop: None,
+            hot_cue_meta: vec![CueMeta { label: "Drop".into(), color: Some(0xff0000) }, CueMeta::default()],
+            saved_loops: vec![
+                None,
+                Some(SavedLoop { start_secs: 8.0, end_secs: 12.0, label: "Intro".into() }),
+            ],
+        };
+        let json = serde_json::to_string(&c).unwrap();
+        assert_eq!(serde_json::from_str::<StoredCues>(&json).unwrap(), c);
+        // Partial meta (only a label) fills the colour with its default.
+        let m: CueMeta = serde_json::from_str(r#"{"label":"x"}"#).unwrap();
+        assert_eq!(m, CueMeta { label: "x".into(), color: None });
+    }
 }

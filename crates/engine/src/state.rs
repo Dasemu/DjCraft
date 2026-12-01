@@ -105,7 +105,17 @@ pub struct DeckState {
     pub grid_anchor: AtomicF64,
     /// Reached end of track (auto stopped).
     pub ended: AtomicBool,
+    /// Slicer: slice (0..8) of the current 8-beat window under the playhead,
+    /// [`NO_SLICE`] without a beat grid.
+    pub slice: AtomicU32,
+    /// A loop roll is held.
+    pub loop_roll: AtomicBool,
+    /// Key shift of the key cue mode is overriding the deck's own key shift.
+    pub key_cue: AtomicBool,
 }
+
+/// Value of [`DeckState::slice`] when there is no slice (no beat grid).
+pub const NO_SLICE: u32 = u32::MAX;
 
 impl DeckState {
     /// Fresh state.
@@ -113,6 +123,7 @@ impl DeckState {
         let s = Self::default();
         s.tempo.set(1.0);
         s.grid_anchor.set(f64::NAN);
+        s.slice.store(NO_SLICE, Ordering::Relaxed);
         for c in &s.hot_cues {
             c.set(f64::NAN);
         }
