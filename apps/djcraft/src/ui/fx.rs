@@ -19,16 +19,35 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                 .inner_margin(f32::from(theme::tokens().margin_tight))
                 .show(ui, |ui| {
                     ui.vertical(|ui| {
+                        // Hosted plugins (CLAP): the slot may hold a plugin instead.
+                        let plugin = super::plugins::slot_plugin(app, target, slot);
+                        let plugin_list = crate::plugins::effects(app);
+                        let mut chosen_plugin: Option<String> = None;
                         ui.horizontal(|ui| {
                             let mut kind = fx.kind;
+                            let mut builtin_clicked = false;
+                            let selected = plugin.as_ref().map_or(kind.name(), |(_, name)| name.as_str());
                             egui::ComboBox::from_id_salt(("fx", target, slot))
-                                .selected_text(RichText::new(kind.name()).small())
+                                .selected_text(RichText::new(selected).small())
                                 .width(80.0)
                                 .show_ui(ui, |ui| {
                                     for k in FxKind::ALL {
-                                        ui.selectable_value(&mut kind, k, k.name());
+                                        let on = plugin.is_none() && kind == k;
+                                        if ui.selectable_label(on, k.name()).clicked() {
+                                            kind = k;
+                                            builtin_clicked = true;
+                                        }
                                     }
+                                    super::plugins::selector_entries(
+                                        ui,
+                                        &plugin_list,
+                                        &plugin,
+                                        &mut chosen_plugin,
+                                    );
                                 });
+                            if builtin_clicked && plugin.is_some() {
+                                let _ = crate::plugins::unassign(app, target, slot);
+                            }
                             if kind != fx.kind {
                                 app.set_fx(target, slot, |f| f.kind = kind);
                             }
@@ -36,6 +55,16 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                 app.set_fx(target, slot, |f| f.enabled = !f.enabled);
                             }
                         });
+                        if let Some(id) = chosen_plugin {
+                            // A failure stays visible in the slot panel ("Plugin failed").
+                            if let Err(e) = crate::plugins::assign(app, target, slot, &id) {
+                                app.set_status(e);
+                            }
+                        }
+                        if plugin.is_some() {
+                            super::plugins::slot_panel(app, ui, target, slot, fx.mix, accent);
+                            return;
+                        }
                         ui.horizontal(|ui| {
                             let names = param_names(fx.kind);
                             let mut p0 = fx.params[0];

@@ -825,6 +825,105 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             Ok(fx_state(s, t, slot))
         },
     },
+    // ------------------------------------------------------------------ hosted plugins (CLAP)
+    CommandSpec {
+        id: "fx.plugin.scan",
+        label: "Scan for plugins",
+        help: "Find CLAP effect plugins in the standard CLAP folders, CLAP_PATH and the plugin folders (a confined session only scans inside its read roots). `path` adds a folder first; `force` loads every plugin again instead of using the scan cache.",
+        params: &[opt("path", ParamType::Path, "plugin folder to add"), opt("force", ParamType::Bool, "ignore the scan cache")],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            if let Some(p) = a.opt_path("path") {
+                crate::plugins::add_folder(s, p)?;
+            }
+            crate::plugins::rescan(s, a.bool_or("force", false));
+            Ok(crate::plugins::list_json(s))
+        },
+    },
+    CommandSpec {
+        id: "fx.plugin.list",
+        label: "Plugins",
+        help: "The CLAP plugins found by the last scan, the ones that could not be used (with the reason), and the plugin folders.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(crate::plugins::list_json(s)),
+    },
+    CommandSpec {
+        id: "fx.plugin.load",
+        label: "Load plugin",
+        help: "Put a CLAP effect plugin (by its plugin id, see fx.plugin.list) in an effect slot, replacing its built-in effect. If it fails to load, the slot keeps the assignment, is switched off and the error says why.",
+        params: &[TARGET, SLOT, req("plugin", ParamType::Text, "CLAP plugin id")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            crate::plugins::assign(s, fx_target(t), slot, a.text("plugin")?)?;
+            Ok(crate::plugins::slot_json(s, fx_target(t), slot))
+        },
+    },
+    CommandSpec {
+        id: "fx.plugin.unload",
+        label: "Unload plugin",
+        help: "Remove the plugin from an effect slot; the slot returns to its built-in effect.",
+        params: &[TARGET, SLOT],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            if !crate::plugins::unassign(s, fx_target(t), slot) {
+                return Err("the slot holds no plugin".into());
+            }
+            Ok(fx_state(s, t, slot))
+        },
+    },
+    CommandSpec {
+        id: "fx.plugin.param.set",
+        label: "Plugin parameter",
+        help: "Set a plugin parameter by its id (see fx.plugin.state), in the plugin's own range; the value is clamped to it.",
+        params: &[
+            TARGET,
+            SLOT,
+            req("param", ParamType::Int { min: 0, max: u32::MAX as i64 }, "parameter id"),
+            req("value", ParamType::Number { min: -1.0e12, max: 1.0e12 }, "value"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            let id = u32::try_from(a.int("param")?).map_err(|_| "bad parameter id")?;
+            let v = crate::plugins::set_param(s, fx_target(t), slot, id, a.number("value")?)?;
+            Ok(json!({"param": id, "value": v}))
+        },
+    },
+    CommandSpec {
+        id: "fx.plugin.retry",
+        label: "Retry plugin",
+        help: "Clear a plugin's failure (it is bypassed after a processing error) and run it again.",
+        params: &[TARGET, SLOT],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            crate::plugins::retry(s, fx_target(t), slot)?;
+            Ok(crate::plugins::slot_json(s, fx_target(t), slot))
+        },
+    },
+    CommandSpec {
+        id: "fx.plugin.state",
+        label: "Plugin state",
+        help: "The plugin in an effect slot: id, name, whether it loaded, its fault, latency and parameters (null without a plugin).",
+        params: &[TARGET, SLOT],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            Ok(crate::plugins::slot_json(s, fx_target(t), slot))
+        },
+    },
     // ------------------------------------------------------------------ sampler
     CommandSpec {
         id: "sampler.pad.trigger",

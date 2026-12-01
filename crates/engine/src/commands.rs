@@ -2,6 +2,7 @@
 
 use crate::track::Track;
 use djcraft_dsp::effects::FxKind;
+use djcraft_dsp::plugin::PluginEffect;
 use djcraft_dsp::util::CrossfaderCurve;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -163,6 +164,19 @@ pub enum Command {
     FxParam(FxTarget, usize, usize, f32),
     /// Set a slot's dry/wet.
     FxMix(FxTarget, usize, f32),
+
+    // ---- hosted plugins (CLAP) -------------------------------------------
+    /// Put a hosted plugin, created and activated off the audio thread, in an effect slot. It
+    /// replaces the built-in effect until unloaded; the previous plugin (if any) comes back through
+    /// [`crate::EngineHandle::collect_plugin_garbage`].
+    FxLoadPlugin(FxTarget, usize, Box<dyn PluginEffect>),
+    /// Remove a slot's hosted plugin (it comes back through the plugin garbage queue); the slot
+    /// returns to its built-in effect.
+    FxUnloadPlugin(FxTarget, usize),
+    /// Set a hosted plugin's parameter (the plugin's own id and value).
+    FxPluginParam(FxTarget, usize, u32, f64),
+    /// Clear a slot's plugin failure (after an error) and run the plugin again.
+    FxPluginRetry(FxTarget, usize),
 
     // ---- sampler ---------------------------------------------------------
     /// Load a sample into a pad.

@@ -8,6 +8,7 @@ pub mod fx;
 pub mod import;
 pub mod mixer;
 pub mod pads;
+pub mod plugins;
 pub mod queue;
 pub mod sampler;
 pub mod settings;

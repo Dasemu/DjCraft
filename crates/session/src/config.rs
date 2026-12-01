@@ -46,6 +46,8 @@ pub struct AppConfig {
     pub automix: crate::automix::AutomixConfig,
     /// DVS (timecode control) per-deck settings.
     pub dvs: crate::dvs::DvsSettings,
+    /// Hosted CLAP effect plugins: folders and slot assignments.
+    pub plugins: crate::plugins::PluginSettings,
 }
 
 impl Default for AppConfig {
@@ -69,6 +71,7 @@ impl Default for AppConfig {
             broadcast: djcraft_broadcast::BroadcastConfig::default(),
             automix: crate::automix::AutomixConfig::default(),
             dvs: crate::dvs::DvsSettings::default(),
+            plugins: crate::plugins::PluginSettings::default(),
         }
     }
 }

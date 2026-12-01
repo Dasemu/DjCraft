@@ -149,6 +149,13 @@ then opened: another program racing to swap a link in between is out of scope.
 | `fx.slot.next` | Step a slot to the next effect. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
 | `fx.slot.param.set` | Set effect parameter 1 or 2 (0–1). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `index` integer 1–2; `value` number 0–1 | changes |
 | `fx.slot.mix.set` | Set a slot's dry/wet mix (0–1). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `value` number 0–1 | changes |
+| `fx.plugin.scan` | Find CLAP effect plugins in the standard CLAP folders, `CLAP_PATH` and the plugin folders (a confined session scans only inside its read roots). `path` adds a folder first; `force` ignores the scan cache. | [`path` path]; [`force` boolean] | files |
+| `fx.plugin.list` | The CLAP plugins found, those that could not be used (with the reason), and the plugin folders. | — | query |
+| `fx.plugin.load` | Put a CLAP effect plugin (by plugin id) in an effect slot instead of its built-in effect; a failure switches the slot off and says why. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `plugin` text | changes |
+| `fx.plugin.unload` | Remove the plugin from a slot; the slot returns to its built-in effect. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
+| `fx.plugin.param.set` | Set a plugin parameter by id, in the plugin's own range (clamped). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `param` integer 0–4294967295; `value` number | changes |
+| `fx.plugin.retry` | Clear a plugin's failure (bypassed after a processing error) and run it again. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
+| `fx.plugin.state` | The plugin in a slot: id, name, loaded, fault, latency and parameters (null without one). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | query |
 | `sampler.pad.trigger` | Play a sampler pad from the start. | `pad` integer 1–12 | changes |
 | `sampler.pad.stop` | Stop a sampler pad. | `pad` integer 1–12 | changes |
 | `sampler.pad.load` | Load an audio file into a sampler pad. | `pad` integer 1–12; `path` path | files |

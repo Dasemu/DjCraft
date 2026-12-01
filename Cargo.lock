@@ -666,6 +666,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "clap-sys"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a76abbdb2907f6fd97fb6bc0b7be96b77d328f2dd9669d1075cc03369ed22154"
+
+[[package]]
 name = "clap_builder"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1020,6 +1026,7 @@ dependencies = [
  "directories",
  "djcraft-analysis",
  "djcraft-broadcast",
+ "djcraft-clap-host",
  "djcraft-dsp",
  "djcraft-engine",
  "djcraft-library",
@@ -1061,6 +1068,26 @@ dependencies = [
  "rubato",
  "serde",
  "vorbis-enc",
+]
+
+[[package]]
+name = "djcraft-clap-host"
+version = "0.1.0"
+dependencies = [
+ "clap-sys",
+ "djcraft-dsp",
+ "libloading",
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "djcraft-clap-test-plugin"
+version = "0.1.0"
+dependencies = [
+ "clap-sys",
 ]
 
 [[package]]
@@ -1148,6 +1175,7 @@ dependencies = [
  "directories",
  "djcraft-analysis",
  "djcraft-broadcast",
+ "djcraft-clap-host",
  "djcraft-dsp",
  "djcraft-engine",
  "djcraft-library",

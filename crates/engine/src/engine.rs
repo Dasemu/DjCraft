@@ -9,6 +9,7 @@ use crate::sampler::Sampler;
 use crate::state::SharedState;
 use crate::track::Track;
 use djcraft_dsp::effects::{FxContext, FxSlot};
+use djcraft_dsp::plugin::PluginEffect;
 use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -25,6 +26,8 @@ pub const NUM_SAMPLER_PADS: usize = 12;
 pub const MAX_BLOCK_FRAMES: usize = 4096;
 const COMMAND_QUEUE: usize = 2048;
 const GARBAGE_QUEUE: usize = 256;
+/// Hosted plugins waiting to be dropped on the UI thread.
+const PLUGIN_GARBAGE_QUEUE: usize = 64;
 /// Recording ring: ~10 s at 48 kHz stereo.
 const RECORD_RING: usize = 1 << 20;
 /// Broadcast ring: ~10 s at 48 kHz stereo (absorbs encoder/network hiccups).
@@ -62,6 +65,9 @@ pub struct Engine {
     pfl: Vec<bool>,
     master_deck: Option<DeckId>,
     dvs: crate::dvs::Dvs,
+    // ---- hosted plugins (CLAP) ----
+    /// Plugins leaving a slot, dropped on the UI thread (never on the audio thread).
+    plugin_garbage_tx: rtrb::Producer<Box<dyn PluginEffect>>,
 }
 
 /// UI-side handle: sends commands, reads state, manages recording and garbage.
@@ -74,6 +80,8 @@ pub struct EngineHandle {
     shared: Arc<SharedState>,
     sample_rate: u32,
     dvs_input: crate::dvs::DvsInputPort,
+    // ---- hosted plugins (CLAP) ----
+    plugin_garbage_rx: Mutex<rtrb::Consumer<Box<dyn PluginEffect>>>,
 }
 
 impl Engine {
@@ -85,6 +93,8 @@ impl Engine {
         let (bc_tx, bc_rx) = rtrb::RingBuffer::<f32>::new(BROADCAST_RING);
         let shared = Arc::new(SharedState::new(NUM_DECKS, NUM_SAMPLER_PADS, sample_rate));
         let (dvs, dvs_input) = crate::dvs::Dvs::new(sample_rate, MAX_BLOCK_FRAMES, NUM_DECKS, shared.clone());
+        // Hosted plugins (CLAP).
+        let (plugin_garbage_tx, plugin_garbage_rx) = rtrb::RingBuffer::new(PLUGIN_GARBAGE_QUEUE);
         let engine = Engine {
             sample_rate,
             decks: (0..NUM_DECKS).map(|_| Deck::new(sample_rate, MAX_BLOCK_FRAMES)).collect(),
@@ -107,6 +117,7 @@ impl Engine {
             pfl: vec![false; NUM_DECKS],
             master_deck: None,
             dvs,
+            plugin_garbage_tx,
         };
         let handle = EngineHandle {
             cmd_tx: Mutex::new(cmd_tx),
@@ -117,6 +128,7 @@ impl Engine {
             shared,
             sample_rate,
             dvs_input,
+            plugin_garbage_rx: Mutex::new(plugin_garbage_rx),
         };
         (engine, handle)
     }
@@ -260,6 +272,19 @@ impl Engine {
             FxMix(t, slot, v) => {
                 if let Some(s) = self.fx_slot(t, slot) {
                     s.set_mix(v);
+                }
+            }
+            // ---- hosted plugins (CLAP) ----
+            FxLoadPlugin(t, slot, p) => self.load_plugin(t, slot, p),
+            FxUnloadPlugin(t, slot) => self.unload_plugin(t, slot),
+            FxPluginParam(t, slot, id, v) => {
+                if let Some(s) = self.fx_slot(t, slot) {
+                    s.set_plugin_param(id, v);
+                }
+            }
+            FxPluginRetry(t, slot) => {
+                if let Some(s) = self.fx_slot(t, slot) {
+                    s.retry_plugin();
                 }
             }
 
@@ -488,7 +513,15 @@ impl Engine {
         }
 
         let (bpm, phase) = self.master_bpm_phase();
-        let ctx = FxContext { sample_rate: self.sample_rate as f32, bpm, beat_phase: phase };
+        // Hosted plugins (CLAP): the master chain follows the master deck's transport.
+        let (beat_position, playing) = self.master_transport();
+        let ctx = FxContext {
+            sample_rate: self.sample_rate as f32,
+            bpm,
+            beat_phase: phase,
+            beat_position,
+            playing,
+        };
         for fx in self.master_fx.iter_mut() {
             fx.process(&mut self.master_buf[..n * 2], &ctx);
         }
@@ -587,6 +620,8 @@ impl EngineHandle {
 
     /// Drop tracks the audio thread has released. Call once per UI frame.
     pub fn collect_garbage(&self) -> usize {
+        // Hosted plugins (CLAP) leave the engine the same way.
+        self.collect_plugin_garbage();
         let mut rx = self.garbage_rx.lock();
         let mut n = 0;
         while rx.pop().is_ok() {
@@ -662,6 +697,9 @@ impl EngineHandle {
         self.bc_rx.lock().is_none()
     }
 }
+
+/// Hosted plugins (CLAP) in effect slots.
+mod hosted_fx;
 
 #[cfg(test)]
 mod tests {

@@ -70,8 +70,8 @@ Layers, checked by `cargo xtask layers`; nothing below L6 depends on egui, efram
 
 | Layer | Crate | Role |
 |---|---|---|
-| L0 | `djcraft-dsp`, `djcraft-midi` | Real-time DSP (filters, EQ, effects, limiter, time-stretch); controller mappings and MIDI I/O |
-| L1 | `djcraft-analysis` | Decoding, tempo and beat grid, key, waveform, loudness |
+| L0 | `djcraft-dsp`, `djcraft-midi`, `djcraft-clap-test-plugin` | Real-time DSP (filters, EQ, effects, limiter, time-stretch, the hosted-plugin slot boundary); controller mappings and MIDI I/O; a test-only CLAP plugin the host tests load (never shipped) |
+| L1 | `djcraft-analysis`, `djcraft-clap-host` | Decoding, tempo and beat grid, key, waveform, loudness; the CLAP effect plugin host (`docs/PLUGINS.md`) |
 | L2 | `djcraft-engine`, `djcraft-library`, `djcraft-broadcast` | Decks, mixer, sampler, recorder, timecode control and audio device I/O (cpal); the SQLite track library and importers; the Icecast source client |
 | L3 | `djcraft-session` | The headless session (engine + audio stream or offline engine, library, loader, deck/mixer/FX/sampler state, automix, broadcast glue), the command registry, the MIDI-to-command bridge, the control channel and file confinement for automation |
 | L5 | `djcraft-cli` (`apps/djcraft-cli`) | Headless command-line tool |
@@ -88,7 +88,7 @@ Layers, checked by `cargo xtask layers`; nothing below L6 depends on egui, efram
 For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>`. Repository-wide: `cargo xtask layers`, `cargo xtask assets`, `cargo xtask licences`. `cargo xtask ci` runs all of them, as the pull-request gate does.
 
 ### Paths and conventions
-- `unsafe` is not allowed anywhere (`unsafe_code = "forbid"` for the workspace).
+- `unsafe` is not allowed anywhere (`unsafe_code = "forbid"` for the workspace) except in the FFI modules of two crates, which set `unsafe_code = "deny"` instead of inheriting the workspace lints: `crates/clap-host/src/ffi.rs` and `crates/clap-host/src/ffi/` (`djcraft-clap-host`, the CLAP plugin host) and `crates/clap-test-plugin/src/ffi.rs` (`djcraft-clap-test-plugin`, the test plugin). Every `unsafe` block there carries a `// SAFETY:` comment.
 - Tests need no audio or MIDI hardware: the engine is driven headless (`Engine::process` on a buffer) and signals are synthesised in the tests. With no sound device the app runs on a silent driver.
 - Attribution file: [`ATTRIBUTION.md`](ATTRIBUTION.md) (path, author, source, licence per asset); `cargo xtask assets` checks it. No audio files are committed: test and demo audio is synthesised.
 - Run: `cargo run --release -p djcraft -- [--add-folder DIR] [FILES...]`. Headless: `cargo run -p djcraft-cli -- analyze --json FILE`, `scan DIR`, `list`.

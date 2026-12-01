@@ -18,6 +18,7 @@ pub mod inspect;
 pub mod loader;
 pub mod midi_bridge;
 pub mod performance;
+pub mod plugins;
 pub mod queue;
 pub mod registry;
 pub mod render;
@@ -132,6 +133,8 @@ pub struct Session {
     pub broadcast: broadcast::BroadcastUi,
     pub queue: queue::QueueState,
     pub dvs: dvs::DvsApp,
+    /// Hosted CLAP effect plugins.
+    pub plugins: plugins::PluginsApp,
     pub access: FileAccess,
     pub persist_config: bool,
     render: render::Render,
@@ -187,6 +190,7 @@ impl Session {
             broadcast: Default::default(),
             queue: queue::QueueState::new(config.automix),
             dvs: dvs::DvsApp::default(),
+            plugins: Default::default(),
             paths,
             config,
             engine,
@@ -326,6 +330,7 @@ impl Session {
             self.send(Command::SamplerLoop(i, pad.looped));
         }
         dvs::on_engine_started(self);
+        plugins::on_engine_started(self);
         self.settle();
     }
 
@@ -392,6 +397,7 @@ impl Session {
         self.tick_automix();
         self.release_expired_jog_bend();
         broadcast::tick(self);
+        plugins::tick(self);
         self.perf_housekeeping();
         if self.last_cue_save.elapsed() > Duration::from_secs(20) {
             self.save_all_cues();
@@ -475,6 +481,7 @@ impl Session {
         }
         broadcast::stop(self);
         let _ = self.render.finish();
+        plugins::on_exit(self);
         self.save_config();
     }
 

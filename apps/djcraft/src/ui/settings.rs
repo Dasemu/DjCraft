@@ -118,6 +118,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             restart_audio = true;
         }
         super::dvs::settings_section(app, ui);
+        super::plugins::settings_section(app, ui);
 
         ui.separator();
         ui.heading("Mixing");
