@@ -102,6 +102,13 @@ pub enum Action {
     Record,
     /// Shift modifier.
     Shift,
+    // ---- performance pads ----
+    /// Select the pad mode of a deck (0 hot cue, 1 roll, 2 slice, 3 keys, 4 saved loop).
+    PadMode { deck: usize, mode: usize },
+    /// Cycle to the next pad mode.
+    PadModeNext { deck: usize },
+    /// Performance pad `index` (0..8); what it does follows the deck's pad mode.
+    Pad { deck: usize, index: usize },
     /// Mapping has no action (placeholder).
     None,
 }
@@ -192,6 +199,16 @@ impl Action {
             "browse_down" => Action::BrowseDown,
             "record" => Action::Record,
             "shift" => Action::Shift,
+            "pad_mode" => Action::PadMode {
+                deck: d,
+                mode: (v as usize).saturating_sub(1).min(PAD_MODE_NAMES.len() - 1),
+            },
+            "pad_mode_next" => Action::PadModeNext { deck: d },
+            "pad" => Action::Pad { deck: d, index: i },
+            other if other.starts_with("pad_mode_") => {
+                let mode = PAD_MODE_NAMES.iter().position(|m| other == format!("pad_mode_{m}"))?;
+                Action::PadMode { deck: d, mode }
+            }
             "none" => Action::None,
             _ => return None,
         })
@@ -202,6 +219,9 @@ impl Action {
         format!("{self:?}")
     }
 }
+
+/// Pad mode names as used in mapping files (`pad_mode_<name>`), in mode order.
+pub const PAD_MODE_NAMES: [&str; 5] = ["hot_cue", "roll", "slice", "keys", "saved_loop"];
 
 /// An action together with the value that triggered it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -217,4 +237,41 @@ pub struct ControlEvent {
     pub pressed: bool,
     /// Shift was held.
     pub shift: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_pad_actions() {
+        assert_eq!(Action::parse("pad", Some(2), Some(3), None), Some(Action::Pad { deck: 1, index: 2 }));
+        assert_eq!(
+            Action::parse("pad_mode", Some(1), None, Some(2.0)),
+            Some(Action::PadMode { deck: 0, mode: 1 })
+        );
+        // Out-of-range mode values are clamped, missing ones select hot cues.
+        assert_eq!(
+            Action::parse("pad_mode", Some(1), None, Some(99.0)),
+            Some(Action::PadMode { deck: 0, mode: 4 })
+        );
+        assert_eq!(
+            Action::parse("pad_mode", Some(1), None, None),
+            Some(Action::PadMode { deck: 0, mode: 0 })
+        );
+        assert_eq!(
+            Action::parse("pad_mode_slice", Some(2), None, None),
+            Some(Action::PadMode { deck: 1, mode: 2 })
+        );
+        assert_eq!(Action::parse("pad_mode_bogus", Some(2), None, None), None);
+        assert_eq!(
+            Action::parse("pad_mode_next", Some(4), None, None),
+            Some(Action::PadModeNext { deck: 3 })
+        );
+        // The existing hot cue action is unchanged.
+        assert_eq!(
+            Action::parse("hot_cue", Some(1), Some(1), None),
+            Some(Action::HotCue { deck: 0, index: 0 })
+        );
+    }
 }

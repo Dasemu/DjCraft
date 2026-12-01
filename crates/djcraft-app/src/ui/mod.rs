@@ -4,6 +4,7 @@ pub mod browser;
 pub mod deck;
 pub mod fx;
 pub mod mixer;
+pub mod pads;
 pub mod sampler;
 pub mod settings;
 pub mod theme;

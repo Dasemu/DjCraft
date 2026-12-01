@@ -1,7 +1,7 @@
 //! Deck panel: header, waveforms, jog wheel, transport, hot cues, loops, tempo, FX.
 
 use super::{deck_color, deck_name, fmt_time, theme, waveform, widgets};
-use crate::app::{DjCraftApp, AUTO_LOOP_SIZES, HOT_CUE_COLORS};
+use crate::app::{DjCraftApp, AUTO_LOOP_SIZES};
 use crate::config::TEMPO_RANGES;
 use djcraft_engine::Command;
 use egui::{Align, Color32, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -144,11 +144,22 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             }
         },
         bpm: track_bpm,
-        slip_position: if st.slip.load(Ordering::Relaxed) && st.playing.load(Ordering::Relaxed) {
+        slip_position: if (st.slip.load(Ordering::Relaxed) || st.loop_roll.load(Ordering::Relaxed))
+            && st.playing.load(Ordering::Relaxed)
+        {
             Some(st.slip_position.get() / sr)
         } else {
             None
         },
+        hot_cue_colors: (0..st.hot_cues.len()).map(|i| app.decks[d].perf.cue_color(i)).collect(),
+        hot_cue_labels: (0..st.hot_cues.len()).map(|i| app.decks[d].perf.cue_label(i).to_string()).collect(),
+        saved_loops: app.decks[d]
+            .perf
+            .saved_loops
+            .iter()
+            .flatten()
+            .map(|l| (l.start_secs, l.end_secs, l.label.clone()))
+            .collect(),
     };
     let _ = bpm;
     let wave = app.decks[d].waveform.clone();
@@ -200,7 +211,8 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
     ui.horizontal_top(|ui| {
         // Jog wheel.
         // Leave room for the control column (~440 px with FX shown) and the tempo slider.
-        let needed = if app.decks[d].show_fx { 440.0 } else { 400.0 } + 70.0;
+        // (+70 for the pad mode selector)
+        let needed = if app.decks[d].show_fx { 440.0 } else { 400.0 } + 70.0 + 70.0;
         let max_by_width = (ui.available_width() - needed).max(96.0);
         let jog_size = if compact {
             110.0_f32.min(max_by_width)
@@ -214,10 +226,16 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
         ui.vertical(|ui| {
             transport(app, ui, d, accent);
             ui.add_space(4.0);
-            hot_cues(app, ui, d, compact);
+            super::pads::row(app, ui, d, compact, accent);
             ui.add_space(4.0);
             loops(app, ui, d, accent);
-            if app.decks[d].show_fx {
+            let show_grid = app.decks[d].perf.show_grid;
+            if show_grid {
+                ui.add_space(4.0);
+                super::pads::grid_row(app, ui, d, compact);
+            }
+            // Compact (4-deck) panels have no room for both secondary rows.
+            if app.decks[d].show_fx && !(compact && show_grid) {
                 ui.add_space(4.0);
                 super::fx::chain(app, ui, djcraft_engine::FxTarget::Deck(d), accent);
             }
@@ -373,37 +391,17 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
         {
             app.decks[d].show_fx = !app.decks[d].show_fx;
         }
+        if widgets::toggle(ui, "GRID", app.decks[d].perf.show_grid, theme::ACCENT)
+            .on_hover_text("Beat grid editor: tap tempo, ×2 / ÷2, anchor, nudge, fine BPM")
+            .clicked()
+        {
+            app.decks[d].perf.show_grid = !app.decks[d].perf.show_grid;
+        }
         let r = widgets::toggle(ui, "◀◀", false, theme::ACCENT).on_hover_text("Reverse (hold)");
         if r.drag_started() || r.is_pointer_button_down_on() {
             app.engine.send(Command::SetReverse(d, true));
         } else if r.drag_stopped() || (!r.is_pointer_button_down_on() && st.reverse.load(Ordering::Relaxed)) {
             app.engine.send(Command::SetReverse(d, false));
-        }
-    });
-}
-
-#[allow(clippy::needless_range_loop)]
-fn hot_cues(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, compact: bool) {
-    let st = &app.engine.shared().decks[d];
-    let pad_size = Vec2::new(if compact { 40.0 } else { 46.0 }, if compact { 24.0 } else { 30.0 });
-    ui.horizontal(|ui| {
-        for i in 0..8 {
-            let set = !st.hot_cues[i].get().is_nan();
-            let label = if set { format!("{}", i + 1) } else { format!("+{}", i + 1) };
-            let r = widgets::pad(ui, &label, HOT_CUE_COLORS[i], set, pad_size);
-            if r.drag_started() || r.clicked() {
-                if ui.input(|i| i.modifiers.shift) || r.secondary_clicked() {
-                    app.engine.send(Command::DeleteHotCue(d, i));
-                } else {
-                    app.engine.send(Command::HotCue(d, i));
-                }
-            }
-            if r.drag_stopped() {
-                app.engine.send(Command::CuePreview(d, false));
-            }
-            if r.secondary_clicked() {
-                app.engine.send(Command::DeleteHotCue(d, i));
-            }
         }
     });
 }

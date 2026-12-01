@@ -47,7 +47,11 @@ value = 8                 # loop length in beats
 | Action | Fields | Notes |
 |--------|--------|-------|
 | `play`, `cue`, `cue_play`, `sync`, `master` | `deck` | |
-| `hot_cue`, `delete_hot_cue` | `deck`, `index` 1–8 | |
+| `hot_cue`, `delete_hot_cue` | `deck`, `index` 1–8 | always hot cues, whatever the pad mode |
+| `pad` | `deck`, `index` 1–8 | performance pad; follows the deck's pad mode (see below) |
+| `pad_mode` | `deck`, `value` 1–5 | 1 hot cue, 2 roll, 3 slice, 4 keys, 5 saved loop |
+| `pad_mode_hot_cue`, `pad_mode_roll`, `pad_mode_slice`, `pad_mode_keys`, `pad_mode_saved_loop` | `deck` | select one mode directly |
+| `pad_mode_next` | `deck` | cycle through the modes |
 | `auto_loop` | `deck`, `value` = beats | |
 | `loop_in`, `loop_out`, `reloop`, `loop_halve`, `loop_double` | `deck` | |
 | `beat_jump` | `deck`, `value` = beats (negative = back) | |
@@ -68,6 +72,21 @@ value = 8                 # loop length in beats
 
 Encoders: `relative` expects two's complement (1…63 up, 65…127 down), `relativesigned` expects sign-bit
 encoding (0x01 up, 0x41 down). `jog` is `relative` scaled for platters.
+
+## Pad modes
+
+The `pad` action does what the deck's current pad mode says (the mode selector sits left of the pads):
+
+| Mode | Pad *n* (1–8) |
+|------|---------------|
+| hot cue | set / jump to hot cue *n* (held while paused = preview) |
+| roll | while held, loops 1/16, 1/8, 1/4, 1/2, 1, 2, 4 or 8 beats from the (quantised) press point; on release playback continues where it would have been |
+| slice | the grid-aligned 8-beat window under the playhead is cut into 8 one-beat slices; jumps to slice *n* keeping the phase inside the slice. The pad of the playing slice is lit |
+| keys | re-triggers the last used hot cue shifted by −4, −3, −2, −1, 0, +1, +2, +3 semitones with key lock on; leaving the mode restores the deck's own key shift |
+| saved loop | recalls saved loop slot *n* (recall again to exit it); on an empty slot, saves the active loop |
+
+Map the pads with `pad` and a few buttons with `pad_mode_*` to get the usual "performance pad" layout; keep
+`hot_cue` bindings if you prefer fixed hot cue buttons.
 
 ## Tips
 

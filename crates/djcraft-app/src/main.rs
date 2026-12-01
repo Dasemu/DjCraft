@@ -6,6 +6,7 @@ mod app;
 mod config;
 mod keyboard;
 mod loader;
+mod performance;
 mod ui;
 
 /// Command-line options.

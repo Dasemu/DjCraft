@@ -11,6 +11,9 @@ use djcraft_dsp::stretch::Wsola;
 use djcraft_dsp::util::{db_to_lin, Smoother};
 use std::sync::Arc;
 
+mod perf;
+pub use perf::{KEY_CUE_SEMITONES, LOOP_ROLL_BEATS};
+
 /// Loop region state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LoopState {
@@ -88,6 +91,9 @@ pub struct Deck {
     pfl: bool,
     sync_master: bool,
     synced: bool,
+
+    // performance pads (loop roll, slicer, key cue); see `perf.rs`
+    perf: perf::PerfState,
 }
 
 impl Deck {
@@ -126,6 +132,7 @@ impl Deck {
             pfl: false,
             sync_master: false,
             synced: false,
+            perf: perf::PerfState::default(),
         }
     }
 
@@ -271,6 +278,7 @@ impl Deck {
             .unwrap_or(0.0);
         self.hot_cues = [None; NUM_HOT_CUES];
         self.loop_state = LoopState::default();
+        self.perf = perf::PerfState::default();
         self.rate = 0.0;
         self.wsola.reset(self.position);
         self.wsola_active = false;
@@ -289,6 +297,7 @@ impl Deck {
         self.slip_position = 0.0;
         self.grid = None;
         self.loop_state = LoopState::default();
+        self.perf = perf::PerfState::default();
         self.hot_cues = [None; NUM_HOT_CUES];
         self.synced = false;
         self.update_gain(None);
@@ -385,7 +394,7 @@ impl Deck {
     pub fn seek(&mut self, frame: f64) {
         let max = (self.frames() - 1.0).max(0.0);
         self.position = frame.clamp(0.0, max);
-        if !self.slip || !self.playing {
+        if !self.slipping() || !self.playing {
             self.slip_position = self.position;
         }
         self.ended = false;
@@ -508,10 +517,10 @@ impl Deck {
     pub fn set_pitch_semitones(&mut self, semis: f32) {
         self.pitch_semitones = semis.clamp(-12.0, 12.0);
     }
-    /// Pitch ratio from the semitone knob.
+    /// Pitch ratio from the semitone knob (or the key cue override).
     #[inline]
     fn pitch_ratio(&self) -> f64 {
-        2f64.powf(self.pitch_semitones as f64 / 12.0)
+        2f64.powf(self.effective_semitones() as f64 / 12.0)
     }
     /// Reverse on/off.
     pub fn set_reverse(&mut self, on: bool) {
@@ -520,7 +529,7 @@ impl Deck {
     /// Slip mode on/off.
     pub fn set_slip(&mut self, on: bool) {
         self.slip = on;
-        if !on {
+        if !self.slipping() {
             self.slip_position = self.position;
         }
     }
@@ -535,7 +544,7 @@ impl Deck {
         }
         if !on && self.scratching {
             // Release: return to slip position if slipping.
-            if self.slip && self.playing {
+            if self.slipping() && self.playing {
                 self.position = self.slip_position;
             }
             self.wsola.reset(self.position);
@@ -565,7 +574,7 @@ impl Deck {
     #[inline]
     fn nominal_rate(&self) -> f64 {
         let mut r = self.tempo * self.bend;
-        if !self.keylock {
+        if !self.effective_keylock() {
             r *= self.pitch_ratio();
         }
         if self.reverse {
@@ -676,7 +685,7 @@ impl Deck {
     pub fn exit_loop(&mut self) {
         if self.loop_state.active {
             self.loop_state.active = false;
-            if self.slip && self.playing {
+            if self.slipping() && self.playing {
                 self.position = self.slip_position;
                 self.wsola.reset(self.position);
             }
@@ -748,7 +757,7 @@ impl Deck {
         };
 
         // Slip playhead keeps running at the nominal rate while playing.
-        if self.playing && self.slip {
+        if self.playing && self.slipping() {
             self.slip_position += self.nominal_rate() * frames as f64;
             let max = track.frames() as f64;
             if self.slip_position >= max {
@@ -760,7 +769,7 @@ impl Deck {
 
         // Smooth rate changes (inertia) to avoid clicks; ~8 ms time constant.
         // Immediate when starting from stop, so play is snappy.
-        let use_keylock = self.keylock
+        let use_keylock = self.effective_keylock()
             && !self.scratching
             && target_rate > 0.0
             && (0.5..=2.0).contains(&target_rate)
@@ -796,9 +805,10 @@ impl Deck {
                 self.rate = 0.0;
             }
         }
-        if !self.slip || !self.playing {
+        if !self.slipping() || !self.playing {
             self.slip_position = self.position;
         }
+        self.update_slicer();
 
         // Gain, EQ, filter, FX, meter.
         let g = self.gain.advance(frames);
@@ -912,6 +922,7 @@ impl Deck {
         st.pfl.store(self.pfl, std::sync::atomic::Ordering::Relaxed);
         st.grid_anchor.set(self.grid.map(|g| g.first_beat_frame).unwrap_or(f64::NAN));
         st.ended.store(self.ended, std::sync::atomic::Ordering::Relaxed);
+        self.publish_perf(st);
     }
 }
 

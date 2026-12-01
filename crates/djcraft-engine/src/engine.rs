@@ -202,6 +202,17 @@ impl Engine {
             LoopExit(d) => self.with_deck(d, |k| k.exit_loop()),
             SetQuantize(d, on) => self.with_deck(d, |k| k.set_quantize(on)),
 
+            // ---- performance pads / grid ----
+            ShiftGrid(d, frames) => self.with_deck(d, |k| k.shift_grid(frames)),
+            ScaleBpm(d, factor) => self.with_deck(d, |k| k.scale_bpm(factor)),
+            AdjustBpm(d, delta) => self.with_deck(d, |k| k.adjust_bpm(delta)),
+            RecallLoop(d, s, e) => self.with_deck(d, |k| k.recall_loop(s, e)),
+            LoopRoll(d, beats) => self.with_deck(d, |k| k.loop_roll(beats)),
+            LoopRollRelease(d) => self.with_deck(d, |k| k.loop_roll_release()),
+            SliceJump(d, n) => self.with_deck(d, |k| k.slice_jump(n)),
+            KeyCue(d, cue, semis) => self.with_deck(d, |k| k.key_cue(cue, semis)),
+            KeyCueEnd(d) => self.with_deck(d, |k| k.key_cue_end()),
+
             SetGain(d, db) => self.with_deck(d, |k| k.set_trim_db(db)),
             SetVolume(d, v) => self.mixer.set_volume(d, v),
             SetEq(d, l, m, h) => self.with_deck(d, |k| k.set_eq(l, m, h)),
