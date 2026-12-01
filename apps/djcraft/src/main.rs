@@ -12,6 +12,7 @@ mod loader;
 mod midi_feedback;
 mod performance;
 mod queue_ctl;
+mod stems;
 mod ui;
 
 /// Command-line options.

@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+mod stems;
+
 #[derive(Parser)]
 #[command(
     name = "djcraft-cli",
@@ -62,6 +64,18 @@ enum Cmd {
     },
     /// Print where DjCraft keeps its settings and library.
     Paths,
+    /// Split a file into vocals, drums, bass and other WAV files (signal-processing
+    /// approximation, not a trained separator).
+    Stems {
+        /// Audio file to separate.
+        file: PathBuf,
+        /// Folder for `<name>.<stem>.wav` (created if missing).
+        #[arg(long)]
+        out: PathBuf,
+        /// Do not print progress.
+        #[arg(long)]
+        quiet: bool,
+    },
 }
 
 #[derive(Serialize)]
@@ -225,6 +239,7 @@ fn main() -> ExitCode {
             paths();
             Ok(())
         }
+        Cmd::Stems { file, out, quiet } => stems::run(file, out, *quiet).map(|_| ()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

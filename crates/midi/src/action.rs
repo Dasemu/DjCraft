@@ -117,6 +117,17 @@ pub enum Action {
     PadModeNext { deck: usize },
     /// Performance pad `index` (0..8); what it does follows the deck's pad mode.
     Pad { deck: usize, index: usize },
+    // ---- stems ----
+    /// Stem fader (continuous); `stem` 0 vocals, 1 drums, 2 bass, 3 other.
+    StemGain { deck: usize, stem: usize },
+    /// Toggle a stem's mute.
+    StemMute { deck: usize, stem: usize },
+    /// Toggle a stem's solo.
+    StemSolo { deck: usize, stem: usize },
+    /// Toggle acapella (vocals only).
+    StemAcapella { deck: usize },
+    /// Toggle instrumental (everything but vocals).
+    StemInstrumental { deck: usize },
     /// Mapping has no action (placeholder).
     None,
 }
@@ -142,6 +153,7 @@ impl Action {
                 | Action::FxMix { .. }
                 | Action::SamplerVolume
                 | Action::BrowseScroll
+                | Action::StemGain { .. }
         )
     }
 
@@ -221,6 +233,24 @@ impl Action {
                 let mode = PAD_MODE_NAMES.iter().position(|m| other == format!("pad_mode_{m}"))?;
                 Action::PadMode { deck: d, mode }
             }
+            // ---- stems ----
+            "stem_acapella" | "acapella" => Action::StemAcapella { deck: d },
+            "stem_instrumental" | "instrumental" => Action::StemInstrumental { deck: d },
+            other if other.starts_with("stem_") => {
+                // `stem_gain` / `stem_mute` / `stem_solo` with `index` 1-4, or the
+                // stem named in the action (`stem_mute_drums`).
+                let rest = &other["stem_".len()..];
+                let (kind, stem) = match rest.split_once('_') {
+                    Some((k, name)) => (k, STEM_NAMES.iter().position(|n| *n == name)?),
+                    None => (rest, i.min(STEM_NAMES.len() - 1)),
+                };
+                match kind {
+                    "gain" => Action::StemGain { deck: d, stem },
+                    "mute" => Action::StemMute { deck: d, stem },
+                    "solo" => Action::StemSolo { deck: d, stem },
+                    _ => return None,
+                }
+            }
             "none" => Action::None,
             _ => return None,
         })
@@ -234,6 +264,9 @@ impl Action {
 
 /// Pad mode names as used in mapping files (`pad_mode_<name>`), in mode order.
 pub const PAD_MODE_NAMES: [&str; 5] = ["hot_cue", "roll", "slice", "keys", "saved_loop"];
+
+/// Stem names as used in mapping files (`stem_mute_<name>`), in stem order.
+pub const STEM_NAMES: [&str; 4] = ["vocals", "drums", "bass", "other"];
 
 /// An action together with the value that triggered it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -292,5 +325,25 @@ mod tests {
             Action::parse("hot_cue", Some(1), Some(1), None),
             Some(Action::HotCue { deck: 0, index: 0 })
         );
+    }
+
+    #[test]
+    fn parses_stem_actions() {
+        assert_eq!(
+            Action::parse("stem_gain", Some(2), Some(3), None),
+            Some(Action::StemGain { deck: 1, stem: 2 })
+        );
+        assert_eq!(
+            Action::parse("stem_mute_drums", Some(1), None, None),
+            Some(Action::StemMute { deck: 0, stem: 1 })
+        );
+        assert_eq!(
+            Action::parse("stem_solo", Some(1), Some(9), None),
+            Some(Action::StemSolo { deck: 0, stem: 3 })
+        );
+        assert_eq!(Action::parse("acapella", Some(2), None, None), Some(Action::StemAcapella { deck: 1 }));
+        assert_eq!(Action::parse("stem_mute_kazoo", Some(1), None, None), None);
+        assert!(Action::StemGain { deck: 0, stem: 0 }.is_continuous());
+        assert!(!Action::StemMute { deck: 0, stem: 0 }.is_continuous());
     }
 }

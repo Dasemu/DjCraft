@@ -286,6 +286,12 @@ impl Engine {
             CycleDvsMode(d) => self.dvs.cycle_mode(d, &mut self.decks),
             SetDvsConfig(d, c) => self.dvs.set_config(d, c),
 
+            // ---- stems ----
+            SetStemGain(d, st, g) => self.with_deck(d, |k| k.stem_mix_mut().set_gain(st, g)),
+            SetStemMute(d, st, on) => self.with_deck(d, |k| k.stem_mix_mut().set_mute(st, on)),
+            SetStemSolo(d, st, on) => self.with_deck(d, |k| k.stem_mix_mut().set_solo(st, on)),
+            StemShortcut(d, sc) => self.with_deck(d, |k| k.stem_mix_mut().shortcut(sc)),
+
             StopAll => {
                 for d in self.decks.iter_mut() {
                     d.pause();

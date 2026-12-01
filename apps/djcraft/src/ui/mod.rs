@@ -12,6 +12,7 @@ pub mod queue;
 pub mod sampler;
 pub mod settings;
 pub mod smart_playlists;
+pub mod stems;
 pub mod theme;
 pub mod waveform;
 pub mod widgets;

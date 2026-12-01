@@ -99,6 +99,8 @@ pub struct Deck {
     ext_follow_tempo: bool,
     // performance pads (loop roll, slicer, key cue); see `perf.rs`
     perf: perf::PerfState,
+    // ---- stems: per-stem gain/mute/solo, mixed into the source (see `stems.rs`) ----
+    stem_mix: crate::stems::StemMix,
 }
 
 /// Per-sample rate smoothing while an external source drives the deck (≈1 ms).
@@ -143,6 +145,7 @@ impl Deck {
             ext_rate: None,
             ext_follow_tempo: false,
             perf: perf::PerfState::default(),
+            stem_mix: crate::stems::StemMix::new(sample_rate),
         }
     }
 
@@ -297,6 +300,7 @@ impl Deck {
         self.eq.reset();
         self.filter.reset();
         self.update_gain(Some(&track));
+        self.stem_mix.reset_for_new_track();
         self.track.replace(track)
     }
 
@@ -794,6 +798,7 @@ impl Deck {
             && (0.5..=2.0).contains(&target_rate)
             && (self.tempo * self.bend - 1.0).abs() + (self.pitch_ratio() - 1.0).abs() > 1e-4;
         let use_keylock = if ext.is_some() { self.external_keylock(target_rate) } else { use_keylock };
+        self.stem_mix.begin_block(frames, track.stems().is_some());
 
         if use_keylock {
             if !self.wsola_active {
@@ -860,14 +865,21 @@ impl Deck {
         if rate == 0.0 && target_rate != 0.0 && !self.scratching {
             rate = target_rate; // snappy start
         }
-        for frame in out.as_chunks_mut::<2>().0.iter_mut() {
+        let stems_bypass = self.stem_mix.bypass();
+        let inv_frames = 1.0 / (out.len() / 2).max(1) as f32;
+        for (i, frame) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             rate = target_rate + (rate - target_rate) * coeff;
             if rate.abs() < 1e-6 {
                 frame[0] = 0.0;
                 frame[1] = 0.0;
                 continue;
             }
-            let (l, r) = track.frame_interp(pos);
+            let (l, r) = if stems_bypass {
+                track.frame_interp(pos)
+            } else {
+                let gains = self.stem_mix.gains_at((i + 1) as f32 * inv_frames);
+                crate::stems::StemSource::new(track, gains).frame_interp(pos)
+            };
             frame[0] = l;
             frame[1] = r;
             pos += rate;
@@ -889,8 +901,13 @@ impl Deck {
     fn render_keylock(&mut self, track: &Arc<Track>, out: &mut [f32], rate: f64) {
         let pitch = self.pitch_ratio();
         let ls = self.loop_state;
+        let stems = if self.stem_mix.bypass() {
+            crate::stems::StemSource::original(track)
+        } else {
+            crate::stems::StemSource::new(track, self.stem_mix.gains_end())
+        };
         if ls.active {
-            let src = LoopedSource { track, start: ls.start, end: ls.end };
+            let src = LoopedSource { track: &stems, start: ls.start, end: ls.end };
             self.wsola.process(&src, rate, pitch, out);
             // Keep the stretcher's playhead inside the loop.
             let p = self.wsola.position();
@@ -899,7 +916,7 @@ impl Deck {
                 self.wsola.set_position(wrapped);
             }
         } else {
-            self.wsola.process(track.as_ref(), rate, pitch, out);
+            self.wsola.process(&stems, rate, pitch, out);
         }
         // Audible position lags the read position by the buffered output.
         let lag = self.wsola.buffered() as f64 * rate;
@@ -1001,6 +1018,13 @@ impl Deck {
         st.grid_anchor.set(self.grid.map(|g| g.first_beat_frame).unwrap_or(f64::NAN));
         st.ended.store(self.ended, std::sync::atomic::Ordering::Relaxed);
         self.publish_perf(st);
+        self.stem_mix.publish(self.track.as_ref().is_some_and(|t| t.stems().is_some()), &st.stems);
+    }
+
+    // ---- stems ----
+    /// Per-stem gain, mute and solo controls.
+    pub fn stem_mix_mut(&mut self) -> &mut crate::stems::StemMix {
+        &mut self.stem_mix
     }
 }
 

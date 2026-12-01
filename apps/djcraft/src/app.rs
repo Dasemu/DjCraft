@@ -218,6 +218,8 @@ pub struct DjCraftApp {
     pub broadcast: crate::broadcast::BroadcastUi,
     pub queue: crate::queue_ctl::QueueState,
     pub dvs: crate::dvs::DvsApp,
+    /// Stem separation jobs per deck.
+    pub stems: crate::stems::StemsApp,
 }
 
 impl DjCraftApp {
@@ -305,6 +307,7 @@ impl DjCraftApp {
             broadcast: Default::default(),
             queue: crate::queue_ctl::QueueState::new(config.automix),
             dvs: crate::dvs::DvsApp::default(),
+            stems: Default::default(),
             paths,
             config,
             engine,
@@ -549,6 +552,7 @@ impl DjCraftApp {
                         deck.duration_secs = track.duration_secs();
                         deck.library_id = track.library_id;
                         let lib_id = track.library_id;
+                        crate::stems::on_track_loaded(self, d, &track);
                         self.send(Command::LoadTrack(d, track));
                         // Store fresh analysis and restore saved cues.
                         if let Some(id) = lib_id {
@@ -1055,6 +1059,12 @@ impl DjCraftApp {
                 }
             }
             Action::Pad { deck, index } => self.pad(deck, index, on),
+            // ---- stems ----
+            Action::StemGain { .. }
+            | Action::StemMute { .. }
+            | Action::StemSolo { .. }
+            | Action::StemAcapella { .. }
+            | Action::StemInstrumental { .. } => crate::stems::handle_action(self, &ev),
             AutoLoop { deck, beats } => {
                 if on {
                     self.send(Command::AutoLoop(deck, beats));
@@ -1307,6 +1317,7 @@ impl eframe::App for DjCraftApp {
         self.poll_midi();
         self.update_midi_feedback();
         self.poll_scanner();
+        crate::stems::poll(self);
         self.engine.collect_garbage();
         self.mark_played_if_needed();
         self.tick_automix();
@@ -1329,6 +1340,7 @@ impl eframe::App for DjCraftApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        crate::stems::shutdown(self);
         self.shutdown_midi_feedback();
         self.save_all_cues();
         if self.engine.is_recording() {
@@ -1434,6 +1446,11 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         Action::PadMode { deck, mode } => ("pad_mode".into(), d(deck), None, Some(mode as f64 + 1.0)),
         Action::PadModeNext { deck } => ("pad_mode_next".into(), d(deck), None, None),
         Action::Pad { deck, index } => ("pad".into(), d(deck), i(index), None),
+        a @ (Action::StemGain { .. }
+        | Action::StemMute { .. }
+        | Action::StemSolo { .. }
+        | Action::StemAcapella { .. }
+        | Action::StemInstrumental { .. }) => crate::stems::action_fields(a),
         Action::None => ("none".into(), None, None, None),
     }
 }

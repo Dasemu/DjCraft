@@ -85,3 +85,35 @@ fn scan_rejects_a_path_that_is_not_a_folder() {
         .unwrap();
     assert!(!out.status.success());
 }
+
+#[test]
+fn stems_writes_four_files_that_sum_to_the_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("click.wav");
+    write_click_track(&file, 120.0);
+    let out_dir = dir.path().join("stems");
+    let out = cli().arg("stems").arg(&file).arg("--out").arg(&out_dir).arg("--quiet").output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let read = |p: std::path::PathBuf| -> Vec<f32> {
+        hound::WavReader::open(p).unwrap().samples::<f32>().map(Result::unwrap).collect()
+    };
+    let stems: Vec<Vec<f32>> = ["vocals", "drums", "bass", "other"]
+        .iter()
+        .map(|s| read(out_dir.join(format!("click.{s}.wav"))))
+        .collect();
+    let input: Vec<f32> = hound::WavReader::open(&file)
+        .unwrap()
+        .samples::<i16>()
+        .map(|s| f32::from(s.unwrap()) / 32768.0)
+        .collect();
+    for s in &stems {
+        assert_eq!(s.len(), input.len());
+    }
+    let err = (0..input.len())
+        .map(|i| (stems.iter().map(|s| s[i]).sum::<f32>() - input[i]).abs())
+        .fold(0.0, f32::max);
+    assert!(err < 1e-3, "stems do not sum to the input: {err}");
+    // The click track's clicks are percussive: the drum stem carries more energy than vocals.
+    let energy = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>();
+    assert!(energy(&stems[1]) > energy(&stems[0]));
+}
