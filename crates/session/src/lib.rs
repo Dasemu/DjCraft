@@ -24,6 +24,7 @@ pub mod registry;
 pub mod render;
 pub mod state;
 pub mod stems;
+pub mod video;
 
 pub use access::FileAccess;
 pub use config::{AppConfig, Paths, TEMPO_RANGES};
@@ -136,6 +137,8 @@ pub struct Session {
     pub dvs: dvs::DvsApp,
     /// Hosted CLAP effect plugins.
     pub plugins: plugins::PluginsApp,
+    /// Video decks: per-deck movie players and the video mixer (`video.*` commands).
+    pub video: video::VideoState,
     pub access: FileAccess,
     pub persist_config: bool,
     render: render::Render,
@@ -194,6 +197,7 @@ impl Session {
             queue: queue::QueueState::new(config.automix),
             dvs: dvs::DvsApp::default(),
             plugins: Default::default(),
+            video: Default::default(),
             paths,
             config,
             engine,
@@ -404,6 +408,7 @@ impl Session {
         self.release_expired_jog_bend();
         broadcast::tick(self);
         plugins::tick(self);
+        video::tick(self);
         self.perf_housekeeping();
         if self.last_cue_save.elapsed() > Duration::from_secs(20) {
             self.save_all_cues();

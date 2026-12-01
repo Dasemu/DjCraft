@@ -6,6 +6,7 @@ mod control;
 mod hostile;
 mod midi;
 mod plugins;
+mod video;
 
 use djcraft_session::{commands as cmds, FileAccess, LibraryLocation, Session, SessionOptions};
 use serde_json::{json, Value};

@@ -21,6 +21,8 @@
 - Stems (vocals, drums, bass, other) with per-stem gain, mute, solo, acapella and instrumental;
   `djcraft-cli stems`.
 - CLAP effect plugins in the FX slots.
+- Video decks: music videos on any deck, a video mixer with cut, fade and wipe transitions, and an
+  output window. Decoding uses the suite's `craft-media` and `craft-video`.
 - Theme tokens; dark, club, light and colour-blind themes; user themes as TOML files.
 
 ## 0.1.0 — initial release

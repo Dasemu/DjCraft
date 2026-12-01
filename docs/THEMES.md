@@ -110,6 +110,8 @@ Settings shows how many colour pairs of the selected theme fall below 4.5:1 (tex
 | `broadcast.error` | colour | `#e53935` |  | Broadcast badge, error. |
 | `record.active` | colour | `#e53935` |  | Record button while recording. |
 | `automix.active` | colour | `#4cd964` |  | Automix status while enabled. |
+| `video.background` | colour | `#000000` |  | Video output and preview behind and around the picture (letterboxing). |
+| `video.caption` | colour | `#ffffff` |  | Artist and title caption on the video output (on a translucent `video.background` band). |
 | `radius.xs` | int | `2` | 0-64 | Corner radius of small chips and meter wells. |
 | `radius.sm` | int | `3` | 0-64 | Corner radius of faders and overview waveform. |
 | `radius.md` | int | `4` | 0-64 | Corner radius of controls, pads and the waveform. |

@@ -63,8 +63,11 @@ pub enum DecodeError {
 }
 
 /// File extensions DjCraft can decode.
-pub const SUPPORTED_EXTENSIONS: &[&str] =
-    &["mp3", "flac", "wav", "wave", "ogg", "oga", "opus", "m4a", "mp4", "aac", "aif", "aiff", "mkv", "webm"];
+pub const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "mp3", "flac", "wav", "wave", "ogg", "oga", "opus", "m4a", "mp4", "aac", "aif", "aiff", "mkv", "webm",
+    // Video decks: the audio of music videos (the pictures are djcraft-video's).
+    "m4v", "mov",
+];
 
 /// Whether a path looks like a supported audio file.
 pub fn is_supported(path: &Path) -> bool {

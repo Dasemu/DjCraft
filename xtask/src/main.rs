@@ -25,6 +25,8 @@ const LAYERS: &[(&str, u8)] = &[
     // Hosted plugins (CLAP): the FFI host, and the test plugin its tests load (never shipped).
     ("djcraft-clap-host", 1),
     ("djcraft-clap-test-plugin", 0),
+    // Video decks.
+    ("djcraft-video", 1),
     ("djcraft-broadcast", 2),
     ("djcraft-engine", 2),
     ("djcraft-library", 2),

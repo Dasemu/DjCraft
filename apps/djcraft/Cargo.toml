@@ -24,6 +24,7 @@ djcraft-library.workspace = true
 djcraft-midi.workspace = true
 djcraft-broadcast.workspace = true
 djcraft-clap-host.workspace = true
+djcraft-video.workspace = true
 log.workspace = true
 env_logger.workspace = true
 serde.workspace = true

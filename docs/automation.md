@@ -156,6 +156,16 @@ then opened: another program racing to swap a link in between is out of scope.
 | `fx.plugin.param.set` | Set a plugin parameter by id, in the plugin's own range (clamped). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `param` integer 0–4294967295; `value` number | changes |
 | `fx.plugin.retry` | Clear a plugin's failure (bypassed after a processing error) and run it again. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
 | `fx.plugin.state` | The plugin in a slot: id, name, loaded, fault, latency and parameters (null without one). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | query |
+| `video.state` | The video mixer settings, what is on screen (layers per deck) and every deck's movie: codec, size, whether its pictures decode and why not ([VIDEO.md](VIDEO.md)). | — | query |
+| `video.transition.set` | How the picture changes from side A to side B. | `transition` one of cut, fade, wipe_left, wipe_right | changes |
+| `video.transition.next` | Select the next video transition. | — | changes |
+| `video.link` | Whether the video mix follows the audio crossfader (on) or the video fader (off). | [`on` boolean] | changes |
+| `video.fader.set` | The video fader, 0 (side A) to 1 (side B); used when `video.link` is off. | `value` number 0–1 | changes |
+| `video.caption` | Show the artist and title of the deck on screen on the output. | [`on` boolean] | changes |
+| `video.delay.set` | Delay the pictures against the sound (projector latency). | `ms` number -500–500 | changes |
+| `video.decode_size.set` | Decode pictures at most 720 or 1080 lines high; open movies reopen at the new size. | `height` one of 720, 1080 | changes |
+| `video.output.show` | Open or close the video output window (desktop app only; a headless session refuses it). | [`show` boolean] | changes |
+| `video.output.fullscreen` | Show the video output window full screen (desktop app only). | [`on` boolean] | changes |
 | `sampler.pad.trigger` | Play a sampler pad from the start. | `pad` integer 1–12 | changes |
 | `sampler.pad.stop` | Stop a sampler pad. | `pad` integer 1–12 | changes |
 | `sampler.pad.load` | Load an audio file into a sampler pad. | `pad` integer 1–12; `path` path | files |

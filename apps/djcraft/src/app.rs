@@ -59,6 +59,8 @@ pub struct DjCraftApp {
     pub control: Option<ControlServer>,
     // Themes.
     pub themes: crate::themes::ThemeManager,
+    /// Video decks: textures and the output window (decoding and mixing live on `Session`).
+    pub video: crate::video::VideoApp,
 }
 
 impl std::ops::Deref for DjCraftApp {
@@ -108,6 +110,7 @@ impl DjCraftApp {
             viewport_cmds: Vec::new(),
             control: None,
             themes,
+            video: crate::video::VideoApp::default(),
         };
         app.load_midi_mapping();
         app.connect_midi();
@@ -410,6 +413,7 @@ impl eframe::App for DjCraftApp {
         }
 
         crate::keyboard::handle(self, ctx);
+        crate::video::tick(self, ctx);
         crate::ui::draw(self, ctx);
 
         // Smooth animation: redraw continuously (waveforms, meters).
@@ -493,6 +497,10 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         | Action::StemSolo { .. }
         | Action::StemAcapella { .. }
         | Action::StemInstrumental { .. }) => crate::stems::action_fields(a),
+        Action::VideoCrossfader => ("video_crossfader".into(), None, None, None),
+        Action::VideoTransition => ("video_transition".into(), None, None, None),
+        Action::VideoOutput => ("video_output".into(), None, None, None),
+        Action::VideoLink => ("video_link".into(), None, None, None),
         Action::None => ("none".into(), None, None, None),
     }
 }

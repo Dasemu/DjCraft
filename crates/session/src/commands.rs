@@ -63,6 +63,15 @@ fn offline_only(s: &Session) -> Result<(), String> {
     }
 }
 
+/// Video decks: the output window exists only in the desktop app, whose session is live.
+fn has_window(s: &Session) -> Result<(), String> {
+    if s.is_offline() {
+        Err("only in the desktop app; a headless session has no output window".into())
+    } else {
+        Ok(())
+    }
+}
+
 fn fx_target(t: Target) -> FxTarget {
     match t {
         Target::Deck(d) => FxTarget::Deck(d),
@@ -1269,6 +1278,145 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 s.set_status("Broadcast stopped");
             }
             Ok(json!({"live": s.broadcast.broadcaster.is_some()}))
+        },
+    },
+    // ------------------------------------------------------------------ video decks
+    CommandSpec {
+        id: "video.state",
+        label: "Video mixer state",
+        help: "The video mixer settings, what is on screen (layers per deck) and every deck's movie: codec, size, whether its pictures decode and why not.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(crate::video::inspect(s)),
+    },
+    CommandSpec {
+        id: "video.transition.set",
+        label: "Video transition",
+        help: "How the picture changes from side A to side B: cut, fade, wipe_left or wipe_right.",
+        params: &[req("transition", ParamType::Choice(&crate::video::TRANSITION_NAMES), "the transition")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let t = crate::video::transition_from_name(a.text("transition")?).ok_or("unknown transition")?;
+            s.config.video.transition = t;
+            s.save_config();
+            Ok(json!({"transition": crate::video::transition_name(t)}))
+        },
+    },
+    CommandSpec {
+        id: "video.transition.next",
+        label: "Next video transition",
+        help: "Select the next video transition (cut, fade, wipe left, wipe right, then cut again).",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            let t = s.config.video.transition.next();
+            s.config.video.transition = t;
+            s.set_status(format!("Video transition: {}", t.name()));
+            s.save_config();
+            Ok(json!({"transition": crate::video::transition_name(t)}))
+        },
+    },
+    CommandSpec {
+        id: "video.link",
+        label: "Video follows crossfader",
+        help: "Whether the video mix follows the audio crossfader (on) or the video fader (off).",
+        params: &[ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let on = toggle_or(a.opt_bool("on"), s.config.video.link);
+            s.config.video.link = on;
+            s.set_status(if on { "Video mix follows the crossfader" } else { "Video mix uses the video fader" });
+            s.save_config();
+            Ok(json!({"link": on}))
+        },
+    },
+    CommandSpec {
+        id: "video.fader.set",
+        label: "Video fader",
+        help: "The video fader, 0 (side A) to 1 (side B); it sets the mix when video.link is off.",
+        params: &[req("value", UNIT, "fader position")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.video.fader = a.number("value")? as f32;
+            Ok(json!({"fader": s.video.fader, "link": s.config.video.link}))
+        },
+    },
+    CommandSpec {
+        id: "video.caption",
+        label: "Video caption",
+        help: "Show the artist and title of the deck on screen as a caption on the output.",
+        params: &[ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.config.video.caption = toggle_or(a.opt_bool("on"), s.config.video.caption);
+            s.save_config();
+            Ok(json!({"caption": s.config.video.caption}))
+        },
+    },
+    CommandSpec {
+        id: "video.delay.set",
+        label: "Picture delay",
+        help: "Delay the pictures against the sound, in milliseconds (negative shows them earlier), to match a projector's latency.",
+        params: &[req("ms", ParamType::Number { min: -500.0, max: 500.0 }, "delay in milliseconds")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.config.video.av_offset_ms = a.number("ms")? as f32;
+            s.save_config();
+            Ok(json!({"delay_ms": s.config.video.av_offset_ms}))
+        },
+    },
+    CommandSpec {
+        id: "video.decode_size.set",
+        label: "Video decode size",
+        help: "Decode pictures at most 720 or 1080 lines high (larger videos are scaled down); open movies reopen at the new size.",
+        params: &[req("height", ParamType::Choice(&crate::video::DECODE_SIZES), "720 or 1080")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let h: u32 = a.text("height")?.parse().map_err(|_| "height must be 720 or 1080")?;
+            if s.config.video.max_height != h {
+                s.config.video.max_height = h;
+                s.save_config();
+                crate::video::reopen(s);
+            }
+            Ok(json!({"decode_height": h}))
+        },
+    },
+    CommandSpec {
+        id: "video.output.show",
+        label: "Video output window",
+        help: "Open or close the video output window (desktop app only).",
+        params: &[opt("show", ParamType::Bool, "open or close; leave out to toggle")],
+        effect: Effect::Changes,
+        enabled: has_window,
+        run: |s, a| {
+            let show = toggle_or(a.opt_bool("show"), s.video.output_open);
+            s.video.output_open = show;
+            s.video.output_fullscreen = show && s.config.video.fullscreen;
+            Ok(json!({"shown": show, "fullscreen": s.video.output_fullscreen}))
+        },
+    },
+    CommandSpec {
+        id: "video.output.fullscreen",
+        label: "Video output full screen",
+        help: "Show the video output window full screen on the screen it is on (desktop app only; opens the window).",
+        params: &[ON],
+        effect: Effect::Changes,
+        enabled: has_window,
+        run: |s, a| {
+            let on = toggle_or(a.opt_bool("on"), s.video.output_fullscreen);
+            s.video.output_open = s.video.output_open || on;
+            s.video.output_fullscreen = on;
+            s.config.video.fullscreen = on;
+            s.save_config();
+            Ok(json!({"shown": s.video.output_open, "fullscreen": on}))
         },
     },
     // ------------------------------------------------------------------ session

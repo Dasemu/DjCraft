@@ -9,6 +9,7 @@ mod performance;
 mod themes;
 mod ui;
 mod ui_commands;
+mod video;
 
 // Session modules the window code uses by their old paths (`crate::config::…`).
 use djcraft_session::{automix, broadcast, config, dvs, plugins, stems};

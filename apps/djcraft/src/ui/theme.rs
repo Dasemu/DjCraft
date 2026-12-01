@@ -161,6 +161,8 @@ define_tokens! {
         broadcast_error: "broadcast.error" = "#e53935", "Broadcast badge, error.";
         record_active: "record.active" = "#e53935", "Record button while recording.";
         automix_active: "automix.active" = "#4cd964", "Automix status while enabled.";
+        video_bg: "video.background" = "#000000", "Video output and preview behind and around the picture (letterboxing).";
+        video_caption: "video.caption" = "#ffffff", "Artist and title caption on the video output (on a translucent `video.background` band).";
     }
     ints {
         radius_xs: "radius.xs" = 2, "Corner radius of small chips and meter wells.";
@@ -323,6 +325,11 @@ pub fn activate(ctx: &egui::Context, tokens: Tokens, scale: f32) -> Result<(), S
 /// colour is the token).
 pub fn with_alpha(c: Color32, alpha: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha)
+}
+
+/// The tint that draws a picture texture at `opacity` (white keeps the picture's own colours).
+pub fn picture_tint(opacity: f32) -> Color32 {
+    Color32::WHITE.gamma_multiply(opacity.clamp(0.0, 1.0))
 }
 
 /// The deck accent colours (A, B, C, D).

@@ -28,13 +28,16 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
   `mcp`, and the app's control channel (`docs/automation.md`, `docs/control-protocol.md`)
 - **Stems** (vocals/drums/bass/other) with per-stem gain, mute and solo (`docs/STEMS.md`)
 - **Plugin effects**: CLAP effect plugins in the FX slots (`docs/PLUGINS.md`)
+- **Video decks**: music videos on any deck, video mixer with cut, fade and wipe transitions, output
+  window (`docs/VIDEO.md`)
 - **Themes** from tokens, four built in, user themes in TOML (`docs/THEMES.md`)
 
 ## Next
 
 - **Variable-tempo beat grids** for live recordings
 - **Stems**: a neural separation backend behind the existing `StemSeparator` trait; per-stem FX
-- **Video mixing** (GPU compositing, transitions, text/karaoke)
+- **Video**: Opus audio in WebM files (they do not load today), luma-key transitions, karaoke text,
+  choosing the output monitor from a list
 - **Streaming**: MP3/AAC needs an encoder under an allowed licence; TLS; real Shoutcast servers
 - **Controller feedback** for HID devices (screens, jog displays)
 - **Resizable layouts**

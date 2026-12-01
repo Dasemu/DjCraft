@@ -67,6 +67,10 @@ fn all_actions() -> Vec<Action> {
         Action::StemSolo { deck, stem: 3 },
         Action::StemAcapella { deck },
         Action::StemInstrumental { deck },
+        Action::VideoCrossfader,
+        Action::VideoTransition,
+        Action::VideoOutput,
+        Action::VideoLink,
     ]
 }
 

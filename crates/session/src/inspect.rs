@@ -179,5 +179,6 @@ pub fn session(s: &Session) -> Value {
         "library": library(s),
         "status": s.status,
         "file_access": s.access.describe(),
+        "video": crate::video::inspect(s),
     })
 }

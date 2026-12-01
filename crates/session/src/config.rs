@@ -50,6 +50,8 @@ pub struct AppConfig {
     pub plugins: crate::plugins::PluginSettings,
     /// Stems: separation on/off and the disk cache limit.
     pub stems: crate::stems::StemSettings,
+    /// Video decks: mixer and output window settings.
+    pub video: crate::video::VideoSettings,
 }
 
 impl Default for AppConfig {
@@ -75,6 +77,7 @@ impl Default for AppConfig {
             dvs: crate::dvs::DvsSettings::default(),
             plugins: crate::plugins::PluginSettings::default(),
             stems: crate::stems::StemSettings::default(),
+            video: crate::video::VideoSettings::default(),
         }
     }
 }

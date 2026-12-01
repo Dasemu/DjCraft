@@ -18,6 +18,7 @@ pub mod theme;
 pub mod theme_contrast;
 pub mod theme_format;
 pub mod theme_picker;
+pub mod video;
 pub mod waveform;
 pub mod widgets;
 
@@ -37,6 +38,7 @@ pub fn draw(app: &mut DjCraftApp, ctx: &egui::Context) {
             decks_area(app, ui);
         });
     settings::windows(app, ctx);
+    video::windows(app, ctx);
 }
 
 fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
@@ -124,6 +126,7 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     app.toggle_recording();
                 }
                 broadcast::live_button(app, ui);
+                video::top_bar_button(app, ui);
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button("⚙ Settings").clicked() {

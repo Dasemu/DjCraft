@@ -151,6 +151,11 @@ pub fn translate(ev: &ControlEvent) -> Option<(&'static str, Value)> {
         }
         Action::StemAcapella { deck: d } => press("deck.stem.acapella", json!({"deck": deck(d)})),
         Action::StemInstrumental { deck: d } => press("deck.stem.instrumental", json!({"deck": deck(d)})),
+        // Video decks.
+        Action::VideoCrossfader => Some(("video.fader.set", json!({"value": v}))),
+        Action::VideoTransition => press("video.transition.next", json!({})),
+        Action::VideoOutput => press("video.output.show", json!({})),
+        Action::VideoLink => press("video.link", json!({})),
         Action::Shift | Action::None => None,
     }
 }
