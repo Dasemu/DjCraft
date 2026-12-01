@@ -219,7 +219,12 @@ fn mount_in_use_is_reported_and_retried() {
 fn connection_refused_is_reported() {
     // Grab a free port and close it again so nothing listens there.
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let (b, _feeder) = start(config(port));
+    // Windows retries a refused loopback connect for about two seconds before reporting it, so
+    // the connect timeout must be longer than that or the attempt ends as a timeout instead.
+    let policy = ReconnectPolicy { connect_timeout: Duration::from_secs(8), ..policy() };
+    let (tx, rx) = rtrb::RingBuffer::<f32>::new(1 << 18);
+    let _feeder = Feeder::start(tx);
+    let b = Broadcaster::start_with_policy(config(port), RATE, rx, policy).map_err(|(e, _)| e).unwrap();
     wait_for(&b, "refused", |s| s.state == BroadcastState::Reconnecting && s.message.contains("refused"));
     b.stop();
 }

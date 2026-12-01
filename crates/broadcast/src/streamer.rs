@@ -226,12 +226,15 @@ impl Worker {
     fn run(&mut self) {
         let mut attempt: u32 = 0;
         let mut was_live = false;
+        // Why the last attempt failed. A connection attempt can take seconds, so the status keeps
+        // saying why DjCraft is reconnecting instead of only that it is.
+        let mut last_error: Option<String> = None;
         while !self.stopping() {
             let state = if attempt == 0 { BroadcastState::Connecting } else { BroadcastState::Reconnecting };
-            let msg = if attempt == 0 {
-                format!("connecting to {}:{}", self.cfg.host, self.cfg.source_port())
-            } else {
-                format!("reconnecting (attempt {attempt})")
+            let msg = match (attempt, &last_error) {
+                (0, _) => format!("connecting to {}:{}", self.cfg.host, self.cfg.source_port()),
+                (_, Some(why)) => format!("reconnecting (attempt {attempt}): {why}"),
+                (_, None) => format!("reconnecting (attempt {attempt})"),
             };
             self.status.set(state, msg);
             let info = StreamInfo {
@@ -274,6 +277,7 @@ impl Worker {
                 BroadcastState::Reconnecting,
                 format!("{err}; retrying in {:.0} s", wait.as_secs_f32().ceil()),
             );
+            last_error = Some(err.to_string());
             self.sleep_draining(wait);
             attempt = attempt.saturating_add(1);
         }
