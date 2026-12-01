@@ -117,6 +117,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         if ui.button("Apply audio settings / reconnect").clicked() {
             restart_audio = true;
         }
+        super::dvs::settings_section(app, ui);
 
         ui.separator();
         ui.heading("Mixing");
@@ -353,6 +354,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ("Phones vol", Action::HeadphoneVolume),
                 ("Browse", Action::BrowseScroll),
                 ("Record", Action::Record),
+                ("DVS mode", Action::DvsMode { deck }),
                 ("Shift", Action::Shift),
             ];
             egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {

@@ -88,7 +88,16 @@ pub struct Deck {
     pfl: bool,
     sync_master: bool,
     synced: bool,
+
+    // ---- DVS: external rate source ----
+    /// Speed ratio imposed by an external source (timecode); `None` = internal transport.
+    ext_rate: Option<f64>,
+    /// Multiply the external rate by tempo × bend ("software pitch").
+    ext_follow_tempo: bool,
 }
+
+/// Per-sample rate smoothing while an external source drives the deck (≈1 ms).
+const EXT_RATE_COEFF: f64 = 0.98;
 
 impl Deck {
     /// Create an empty deck.
@@ -126,6 +135,8 @@ impl Deck {
             pfl: false,
             sync_master: false,
             synced: false,
+            ext_rate: None,
+            ext_follow_tempo: false,
         }
     }
 
@@ -159,7 +170,8 @@ impl Deck {
     }
     /// Effective BPM (grid × tempo × bend), 0 if unknown.
     pub fn effective_bpm(&self) -> f64 {
-        self.grid.map(|g| g.bpm * self.tempo * self.bend).unwrap_or(0.0)
+        let speed = self.external_target().map(f64::abs).unwrap_or(self.tempo * self.bend);
+        self.grid.map(|g| g.bpm * speed).unwrap_or(0.0)
     }
     /// Phase within the beat 0..1 (0 if no grid).
     pub fn beat_phase(&self) -> f64 {
@@ -739,7 +751,15 @@ impl Deck {
         };
 
         // Target rate.
-        let target_rate = if self.scratching {
+        let ext = self.external_target();
+        if let Some(r) = ext {
+            // The control record owns the transport.
+            self.playing = r.abs() > 1e-3;
+            self.cue_preview = false;
+        }
+        let target_rate = if let Some(r) = ext {
+            r
+        } else if self.scratching {
             self.scratch_velocity
         } else if self.playing {
             self.nominal_rate()
@@ -765,6 +785,7 @@ impl Deck {
             && target_rate > 0.0
             && (0.5..=2.0).contains(&target_rate)
             && (self.tempo * self.bend - 1.0).abs() + (self.pitch_ratio() - 1.0).abs() > 1e-4;
+        let use_keylock = if ext.is_some() { self.external_keylock(target_rate) } else { use_keylock };
 
         if use_keylock {
             if !self.wsola_active {
@@ -824,6 +845,7 @@ impl Deck {
         let max = track.frames() as f64;
         // Inertia coefficient: fast when scratching for tight response.
         let coeff = if self.scratching { 0.6 } else { 0.9975 };
+        let coeff = if self.ext_rate.is_some() { EXT_RATE_COEFF } else { coeff };
         let mut pos = self.position;
         let mut rate = self.rate;
         if rate == 0.0 && target_rate != 0.0 && !self.scratching {
@@ -877,6 +899,63 @@ impl Deck {
             p = ls.start + (p - ls.start).rem_euclid(ls.len());
         }
         self.position = p.clamp(0.0, (track.frames() as f64 - 1.0).max(0.0));
+    }
+
+    // ------------------------------------------------------------------
+    // DVS: external rate source and input pass-through
+    // ------------------------------------------------------------------
+
+    /// Let an external source (timecode) drive the playback rate. `Some(speed)`
+    /// takes over the transport (play state follows the speed; 0 = stopped),
+    /// `None` returns control to the deck. With `follow_tempo` the tempo slider
+    /// and bend multiply the external speed.
+    pub fn set_external_rate(&mut self, rate: Option<f64>, follow_tempo: bool) {
+        if self.ext_rate.is_some() && rate.is_none() {
+            // Hand back: keep playing at the internal tempo only if the record was moving.
+            self.playing = self.track.is_some() && self.rate.abs() > 0.05;
+        }
+        self.ext_rate = rate.map(|r| if r.is_finite() { r.clamp(-8.0, 8.0) } else { 0.0 });
+        self.ext_follow_tempo = follow_tempo;
+    }
+
+    /// External speed currently imposed (before the tempo multiplier).
+    pub fn external_rate(&self) -> Option<f64> {
+        self.ext_rate
+    }
+
+    #[inline]
+    fn external_target(&self) -> Option<f64> {
+        self.ext_rate.map(|r| if self.ext_follow_tempo { r * self.tempo * self.bend } else { r })
+    }
+
+    /// Key lock under external control: only close to nominal speed, forwards,
+    /// with a little hysteresis; scratching and big pitch rides use direct playback.
+    fn external_keylock(&self, rate: f64) -> bool {
+        let range = if self.wsola_active { 0.75..=1.33 } else { 0.8..=1.25 };
+        self.keylock && range.contains(&rate)
+    }
+
+    /// Render live input (interleaved stereo) through the deck's gain, EQ, filter,
+    /// FX and meter instead of the track ("through" mode for real records).
+    pub fn process_through(&mut self, input: &[f32], out: &mut [f32]) {
+        let n = out.len().min(input.len());
+        out[..n].copy_from_slice(&input[..n]);
+        out[n..].iter_mut().for_each(|s| *s = 0.0);
+        let g = db_to_lin(self.trim_db);
+        if (g - 1.0).abs() > 1e-6 {
+            out.iter_mut().for_each(|s| *s *= g);
+        }
+        self.eq.process(out);
+        self.filter.process(out);
+        let ctx = FxContext {
+            sample_rate: self.sample_rate as f32,
+            bpm: self.effective_bpm() as f32,
+            beat_phase: self.beat_phase() as f32,
+        };
+        for fx in self.fx.iter_mut() {
+            fx.process(out, &ctx);
+        }
+        self.meter.process(out, 0.85);
     }
 
     /// Publish state into the shared atomics.

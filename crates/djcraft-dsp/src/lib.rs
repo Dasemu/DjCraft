@@ -25,6 +25,7 @@ pub mod interp;
 pub mod meter;
 pub mod resample;
 pub mod stretch;
+pub mod timecode;
 pub mod util;
 
 pub use biquad::{Biquad, BiquadCoeffs, FilterType};
@@ -35,3 +36,4 @@ pub use filter::DjFilter;
 pub use interp::{hermite, SampleSource};
 pub use meter::PeakMeter;
 pub use stretch::Wsola;
+pub use timecode::{TimecodeConfig, TimecodeDecoder, TimecodeFormat, TimecodeGenerator, TimecodeRpm};

@@ -35,6 +35,8 @@ pub struct AppConfig {
     pub ui_scale: f32,
     /// Master limiter.
     pub limiter: bool,
+    /// DVS (timecode control) per-deck settings.
+    pub dvs: crate::dvs::DvsSettings,
 }
 
 impl Default for AppConfig {
@@ -53,6 +55,7 @@ impl Default for AppConfig {
             auto_gain: true,
             ui_scale: 1.0,
             limiter: true,
+            dvs: crate::dvs::DvsSettings::default(),
         }
     }
 }

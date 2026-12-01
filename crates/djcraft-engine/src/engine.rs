@@ -56,6 +56,7 @@ pub struct Engine {
     cue_buf: Vec<f32>,
     pfl: Vec<bool>,
     master_deck: Option<DeckId>,
+    dvs: crate::dvs::Dvs,
 }
 
 /// UI-side handle: sends commands, reads state, manages recording and garbage.
@@ -66,6 +67,7 @@ pub struct EngineHandle {
     recorder: Mutex<Option<Recorder>>,
     shared: Arc<SharedState>,
     sample_rate: u32,
+    dvs_input: crate::dvs::DvsInputPort,
 }
 
 impl Engine {
@@ -75,6 +77,7 @@ impl Engine {
         let (garbage_tx, garbage_rx) = rtrb::RingBuffer::<Arc<Track>>::new(GARBAGE_QUEUE);
         let (rec_tx, rec_rx) = rtrb::RingBuffer::<f32>::new(RECORD_RING);
         let shared = Arc::new(SharedState::new(NUM_DECKS, NUM_SAMPLER_PADS, sample_rate));
+        let (dvs, dvs_input) = crate::dvs::Dvs::new(sample_rate, MAX_BLOCK_FRAMES, NUM_DECKS, shared.clone());
         let engine = Engine {
             sample_rate,
             decks: (0..NUM_DECKS).map(|_| Deck::new(sample_rate, MAX_BLOCK_FRAMES)).collect(),
@@ -93,6 +96,7 @@ impl Engine {
             cue_buf: vec![0.0; MAX_BLOCK_FRAMES * 2],
             pfl: vec![false; NUM_DECKS],
             master_deck: None,
+            dvs,
         };
         let handle = EngineHandle {
             cmd_tx: Mutex::new(cmd_tx),
@@ -101,6 +105,7 @@ impl Engine {
             recorder: Mutex::new(None),
             shared,
             sample_rate,
+            dvs_input,
         };
         (engine, handle)
     }
@@ -252,6 +257,11 @@ impl Engine {
                 }
                 self.recording = on;
             }
+
+            // ---- DVS / inputs ----
+            SetDvsMode(d, m) => self.dvs.set_mode(d, m, &mut self.decks),
+            CycleDvsMode(d) => self.dvs.cycle_mode(d, &mut self.decks),
+            SetDvsConfig(d, c) => self.dvs.set_config(d, c),
 
             StopAll => {
                 for d in self.decks.iter_mut() {
@@ -433,8 +443,11 @@ impl Engine {
     }
 
     fn render_block(&mut self, n: usize) {
+        self.dvs.begin_block(n, &mut self.decks);
         for (i, deck) in self.decks.iter_mut().enumerate() {
-            deck.process(&mut self.deck_bufs[i][..n * 2]);
+            if !self.dvs.render_through(i, deck, &mut self.deck_bufs[i][..n * 2]) {
+                deck.process(&mut self.deck_bufs[i][..n * 2]);
+            }
             self.pfl[i] = deck.pfl();
         }
         self.sampler.process(&mut self.sampler_buf[..n * 2]);
@@ -475,6 +488,7 @@ impl Engine {
         for (i, deck) in self.decks.iter().enumerate() {
             deck.publish(&st.decks[i]);
         }
+        self.dvs.publish(&st.dvs);
         for (i, pad) in st.pads.iter().enumerate() {
             let (loaded, playing, progress) = self.sampler.pad_status(i);
             pad.loaded.store(loaded, Ordering::Relaxed);
@@ -524,6 +538,11 @@ impl EngineHandle {
     /// Engine sample rate.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
+    }
+
+    /// DVS input port: lend its feeder to an audio input stream.
+    pub fn dvs_input(&self) -> &crate::dvs::DvsInputPort {
+        &self.dvs_input
     }
 
     /// Drop tracks the audio thread has released. Call once per UI frame.

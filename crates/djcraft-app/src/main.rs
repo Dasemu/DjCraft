@@ -4,6 +4,7 @@
 
 mod app;
 mod config;
+mod dvs;
 mod keyboard;
 mod loader;
 mod ui;

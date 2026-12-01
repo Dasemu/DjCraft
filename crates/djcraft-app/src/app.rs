@@ -208,6 +208,7 @@ pub struct DjCraftApp {
     pub audio_devices: Vec<djcraft_engine::AudioDeviceInfo>,
     pub last_cue_save: Instant,
     pub frame_count: u64,
+    pub dvs: crate::dvs::DvsApp,
 }
 
 impl DjCraftApp {
@@ -289,6 +290,7 @@ impl DjCraftApp {
             audio_devices: djcraft_engine::audio_io::list_output_devices(),
             last_cue_save: Instant::now(),
             frame_count: 0,
+            dvs: crate::dvs::DvsApp::default(),
             paths,
             config,
             engine,
@@ -400,6 +402,7 @@ impl DjCraftApp {
             self.send(Command::SamplerVolume(i, pad.volume));
             self.send(Command::SamplerLoop(i, pad.looped));
         }
+        crate::dvs::on_engine_started(self);
     }
 
     fn push_fx(&self, target: FxTarget, slot: usize, fx: &FxUi) {
@@ -1146,6 +1149,11 @@ impl DjCraftApp {
                     self.toggle_recording();
                 }
             }
+            Action::DvsMode { deck } => {
+                if on && deck < NUM_DECKS {
+                    self.send(Command::CycleDvsMode(deck));
+                }
+            }
             Shift | Action::None => {}
         }
         let _ = range;
@@ -1318,6 +1326,7 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         BrowseDown => ("browse_down".into(), None, None, None),
         Record => ("record".into(), None, None, None),
         Shift => ("shift".into(), None, None, None),
+        Action::DvsMode { deck } => ("dvs_mode".into(), d(deck), None, None),
         Action::None => ("none".into(), None, None, None),
     }
 }

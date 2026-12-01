@@ -102,6 +102,8 @@ pub enum Action {
     Record,
     /// Shift modifier.
     Shift,
+    /// Cycle the deck's DVS mode (internal → relative timecode → input through).
+    DvsMode { deck: usize },
     /// Mapping has no action (placeholder).
     None,
 }
@@ -192,6 +194,7 @@ impl Action {
             "browse_down" => Action::BrowseDown,
             "record" => Action::Record,
             "shift" => Action::Shift,
+            "dvs_mode" | "dvs" => Action::DvsMode { deck: d },
             "none" => Action::None,
             _ => return None,
         })

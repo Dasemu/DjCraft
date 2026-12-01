@@ -160,6 +160,8 @@ pub struct SharedState {
     pub buffer_frames: AtomicU32,
     /// Number of commands dropped because the queue was full.
     pub dropped_commands: AtomicU64,
+    /// DVS / audio input state.
+    pub dvs: crate::dvs::DvsShared,
 }
 
 impl SharedState {
@@ -179,6 +181,7 @@ impl SharedState {
             sample_rate: AtomicU32::new(sample_rate),
             buffer_frames: AtomicU32::new(0),
             dropped_commands: AtomicU64::new(0),
+            dvs: crate::dvs::DvsShared::new(decks),
         }
     }
 }

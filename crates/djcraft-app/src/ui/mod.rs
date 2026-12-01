@@ -2,6 +2,7 @@
 
 pub mod browser;
 pub mod deck;
+pub mod dvs;
 pub mod fx;
 pub mod mixer;
 pub mod sampler;

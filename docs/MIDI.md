@@ -65,6 +65,7 @@ value = 8                 # loop length in beats
 | `load` | `deck` | loads the highlighted library row |
 | `browse` (relative), `browse_up`, `browse_down` | — | |
 | `record`, `shift` | — | |
+| `dvs_mode` | `deck` | cycles the deck's timecode mode: internal → relative → through (see [DVS.md](DVS.md)) |
 
 Encoders: `relative` expects two's complement (1…63 up, 65…127 down), `relativesigned` expects sign-bit
 encoding (0x01 up, 0x41 down). `jog` is `relative` scaled for platters.
