@@ -26,13 +26,6 @@ DjCraft links these third-party crates unmodified: symphonia and its codec crate
 and option-ext. Their source code is available from https://crates.io at the versions pinned in
 Cargo.lock, under the MPL-2.0 (https://www.mozilla.org/MPL/2.0/).
 
-hidapi (HID controllers)
-
-DjCraft links the `hidapi` crate (MIT). On macOS the crate compiles the bundled hidapi C
-implementation, which DjCraft uses under its BSD-3-Clause option (the original hidapi authors'
-terms: https://github.com/libusb/hidapi, LICENSE-bsd.txt). Linux and Windows use the crate's
-Rust backends.
-
 SQLite
 
 The library database uses SQLite, compiled in through rusqlite's bundled build. SQLite is in the

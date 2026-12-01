@@ -85,3 +85,166 @@ fn scan_rejects_a_path_that_is_not_a_folder() {
         .unwrap();
     assert!(!out.status.success());
 }
+
+#[test]
+fn stems_writes_four_files_that_sum_to_the_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("click.wav");
+    write_click_track(&file, 120.0);
+    let out_dir = dir.path().join("stems");
+    let out = cli().arg("stems").arg(&file).arg("--out").arg(&out_dir).arg("--quiet").output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let read = |p: std::path::PathBuf| -> Vec<f32> {
+        hound::WavReader::open(p).unwrap().samples::<f32>().map(Result::unwrap).collect()
+    };
+    let stems: Vec<Vec<f32>> = ["vocals", "drums", "bass", "other"]
+        .iter()
+        .map(|s| read(out_dir.join(format!("click.{s}.wav"))))
+        .collect();
+    let input: Vec<f32> = hound::WavReader::open(&file)
+        .unwrap()
+        .samples::<i16>()
+        .map(|s| f32::from(s.unwrap()) / 32768.0)
+        .collect();
+    for s in &stems {
+        assert_eq!(s.len(), input.len());
+    }
+    let err = (0..input.len())
+        .map(|i| (stems.iter().map(|s| s[i]).sum::<f32>() - input[i]).abs())
+        .fold(0.0, f32::max);
+    assert!(err < 1e-3, "stems do not sum to the input: {err}");
+    // The click track's clicks are percussive: the drum stem carries more energy than vocals.
+    let energy = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>();
+    assert!(energy(&stems[1]) > energy(&stems[0]));
+}
+
+// ---------------------------------------------------------------- automation
+
+#[test]
+fn commands_lists_the_registry_as_json() {
+    let out = cli().args(["commands", "--json"]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let list: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let ids: Vec<&str> = list.as_array().unwrap().iter().filter_map(|c| c["id"].as_str()).collect();
+    for id in ["deck.play", "mixer.crossfader.set", "library.search", "session.advance"] {
+        assert!(ids.contains(&id), "{id} missing");
+    }
+}
+
+#[test]
+fn run_renders_a_headless_mix() {
+    let dir = tempfile::tempdir().unwrap();
+    let track = dir.path().join("click.wav");
+    write_click_track(&track, 120.0);
+    let mix = dir.path().join("mix.wav");
+    let load = format!(r#"deck.load {{"deck":1,"path":{}}}"#, serde_json::json!(track));
+    let out = cli()
+        .args(["run", "--render"])
+        .arg(&mix)
+        .args([
+            "--cmd",
+            &load,
+            "--cmd",
+            r#"deck.play {"deck":"A"}"#,
+            "--cmd",
+            r#"session.advance {"seconds":2}"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut reader = hound::WavReader::open(&mix).unwrap();
+    let peak = reader.samples::<f32>().map(Result::unwrap).fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(peak > 0.05, "silent render");
+}
+
+#[test]
+fn run_reports_a_bad_command_and_fails() {
+    let out = cli().args(["run", "--cmd", r#"deck.play {"deck":7}"#]).output().unwrap();
+    assert!(!out.status.success());
+    let line: serde_json::Value =
+        serde_json::from_slice(out.stdout.split(|b| *b == b'\n').next().unwrap()).unwrap();
+    assert_eq!(line["ok"], false);
+}
+
+#[test]
+fn mcp_refuses_to_start_without_both_roots() {
+    let dir = tempfile::tempdir().unwrap();
+    for args in [vec![], vec!["--automation-read-root"], vec!["--automation-write-root"]] {
+        let mut c = cli();
+        c.arg("mcp");
+        for a in &args {
+            c.arg(a).arg(dir.path());
+        }
+        let out = c.stdin(std::process::Stdio::null()).output().unwrap();
+        assert!(!out.status.success(), "started with {args:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("root"));
+    }
+}
+
+fn mcp_session(read: &Path, write: &Path, requests: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    use std::io::Write;
+    let mut child = cli()
+        .arg("mcp")
+        .arg("--automation-read-root")
+        .arg(read)
+        .arg("--automation-write-root")
+        .arg(write)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        for r in requests {
+            writeln!(stdin, "{r}").unwrap();
+        }
+    }
+    let out = child.wait_with_output().unwrap();
+    String::from_utf8_lossy(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+}
+
+#[test]
+fn mcp_serves_commands_confined_to_the_roots() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let (read, write, outside) = (dir.path().join("in"), dir.path().join("out"), dir.path().join("other"));
+    for d in [&read, &write, &outside] {
+        std::fs::create_dir(d).unwrap();
+    }
+    write_click_track(&read.join("a.wav"), 120.0);
+    write_click_track(&outside.join("b.wav"), 120.0);
+    let call = |id: u32, name: &str, args: serde_json::Value| json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": name, "arguments": args}});
+    let replies = mcp_session(
+        &read,
+        &write,
+        &[
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}),
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+            call(3, "deck_load", json!({"deck": 1, "path": read.join("a.wav")})),
+            call(4, "deck_load", json!({"deck": 2, "path": outside.join("b.wav")})),
+            call(5, "render_start", json!({"path": outside.join("x.wav")})),
+            call(6, "render_start", json!({"path": write.join("mix.wav")})),
+            call(7, "execute", json!({"command": "deck.play", "params": {"deck": 1}})),
+            call(8, "session_advance", json!({"seconds": 1})),
+            call(9, "render_stop", json!({})),
+        ],
+    );
+    let by_id = |id: u64| {
+        replies.iter().find(|r| r["id"] == id).unwrap_or_else(|| panic!("no reply {id}: {replies:?}"))
+    };
+    assert!(by_id(2)["result"]["tools"].as_array().unwrap().len() > 50);
+    assert_ne!(by_id(3)["result"]["isError"], true, "{}", by_id(3));
+    assert_eq!(by_id(4)["result"]["isError"], true);
+    assert_eq!(by_id(5)["result"]["isError"], true);
+    assert!(!outside.join("x.wav").exists());
+    for id in 6..=9 {
+        assert_ne!(by_id(id)["result"]["isError"], true, "{}", by_id(id));
+    }
+    assert!(write.join("mix.wav").exists());
+}

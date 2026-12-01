@@ -1,7 +1,7 @@
 //! Live streaming glue: starts/stops the broadcaster on the engine's broadcast tap
 //! and keeps the "now playing" metadata in sync with the deck that is on air.
 
-use crate::app::DjCraftApp;
+use crate::Session;
 use djcraft_broadcast::{format_song, Broadcaster};
 use djcraft_engine::NUM_DECKS;
 use std::sync::atomic::Ordering;
@@ -72,7 +72,7 @@ pub fn select_on_air(decks: &[DeckAudibility], crossfader: f32, current: Option<
     Some(best)
 }
 
-fn deck_song(app: &DjCraftApp, d: usize) -> Option<String> {
+fn deck_song(app: &Session, d: usize) -> Option<String> {
     let deck = app.decks.get(d)?;
     let song = format_song(&deck.artist, &deck.title);
     if !song.is_empty() {
@@ -82,7 +82,7 @@ fn deck_song(app: &DjCraftApp, d: usize) -> Option<String> {
 }
 
 /// Connect or disconnect.
-pub fn toggle(app: &mut DjCraftApp) {
+pub fn toggle(app: &mut Session) {
     if app.broadcast.broadcaster.is_some() {
         stop(app);
         app.set_status("Broadcast stopped");
@@ -92,7 +92,7 @@ pub fn toggle(app: &mut DjCraftApp) {
 }
 
 /// Start streaming with the current settings.
-pub fn start(app: &mut DjCraftApp) {
+pub fn start(app: &mut Session) {
     if app.broadcast.broadcaster.is_some() {
         return;
     }
@@ -120,7 +120,7 @@ pub fn start(app: &mut DjCraftApp) {
 }
 
 /// Stop streaming. Returns whether a broadcast was running.
-pub fn stop(app: &mut DjCraftApp) -> bool {
+pub fn stop(app: &mut Session) -> bool {
     let Some(b) = app.broadcast.broadcaster.take() else {
         return false;
     };
@@ -135,7 +135,7 @@ pub fn stop(app: &mut DjCraftApp) -> bool {
 }
 
 /// Per-frame update: follow the on-air deck and push metadata changes.
-pub fn tick(app: &mut DjCraftApp) {
+pub fn tick(app: &mut Session) {
     if app.broadcast.broadcaster.is_none() || !app.config.broadcast.send_metadata {
         return;
     }

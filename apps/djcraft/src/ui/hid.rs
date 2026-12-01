@@ -1,22 +1,70 @@
 //! HID tab of the controller window: device picker, live report view, learn and LED finder.
+//!
+//! Drawing only: every change goes through a registered `hid.*` command
+//! (`djcraft_session::commands`), so the tab can do nothing automation cannot; the state is
+//! `session.hid`.
 
 use super::theme;
-use crate::app::{deck_letter, DjCraftApp};
+use crate::app::{action_to_fields, deck_letter, DjCraftApp};
 use djcraft_hid::mapping::InputKind;
-use djcraft_hid::HidMapping;
 use djcraft_midi::{Action, OutputState};
-use egui::{Color32, RichText, Sense, Stroke, Ui};
+use djcraft_session::hid::STATE_NAMES;
+use egui::{RichText, Sense, Stroke, Ui};
+use serde_json::{json, Value};
+
+/// Window-only state of the HID tab.
+pub struct HidUi {
+    /// The controller window shows the HID tab.
+    pub tab: bool,
+    /// The live view follows the stream that received the latest report.
+    pub follow_latest: bool,
+    /// Stream shown in the live view.
+    pub stream: usize,
+    /// LED finder form: output report id.
+    pub led_report: u8,
+    /// LED finder form: report length.
+    pub led_length: usize,
+    /// LED finder form: state to bind.
+    pub led_state: OutputState,
+    /// LED finder form: hot cue, FX slot or pad number.
+    pub led_index: usize,
+}
+
+impl Default for HidUi {
+    fn default() -> Self {
+        Self {
+            tab: false,
+            follow_latest: true,
+            stream: 0,
+            led_report: 0,
+            led_length: 8,
+            led_state: OutputState::Playing,
+            led_index: 1,
+        }
+    }
+}
+
+/// Run a `hid.*` command; a refusal is shown in the tab.
+fn call(app: &mut DjCraftApp, id: &str, params: Value) -> Option<Value> {
+    match app.execute(id, &params) {
+        Ok(v) => Some(v),
+        Err(e) => {
+            app.hid.message = Some(e.to_string());
+            None
+        }
+    }
+}
 
 /// "MIDI | HID" switch at the top of the controller window.
 pub fn tab_bar(app: &mut DjCraftApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
-        if ui.selectable_label(!app.hid.tab, "MIDI").clicked() {
-            app.hid.tab = false;
+        if ui.selectable_label(!app.hid_ui.tab, "MIDI").clicked() {
+            app.hid_ui.tab = false;
         }
-        if ui.selectable_label(app.hid.tab, "HID").clicked() {
-            app.hid.tab = true;
+        if ui.selectable_label(app.hid_ui.tab, "HID").clicked() {
+            app.hid_ui.tab = true;
             if app.hid.devices.is_empty() {
-                app.refresh_hid_devices();
+                call(app, "hid.devices", json!({}));
             }
         }
     });
@@ -24,7 +72,7 @@ pub fn tab_bar(app: &mut DjCraftApp, ui: &mut Ui) {
 }
 
 fn kind_hint(action: Action) -> &'static str {
-    match crate::hid::learn_kind(action) {
+    match djcraft_session::hid::learn_kind(action) {
         djcraft_hid::learn::LearnKind::Button => "Press and release the button.",
         djcraft_hid::learn::LearnKind::Absolute => "Move the fader or knob through its whole range.",
         djcraft_hid::learn::LearnKind::Relative => "Turn the encoder a few clicks in one direction.",
@@ -47,6 +95,12 @@ pub fn hid_tab(app: &mut DjCraftApp, ui: &mut Ui) {
 }
 
 fn device_row(app: &mut DjCraftApp, ui: &mut Ui) {
+    let tk = theme::tokens();
+    if let Some(why) = app.hid.unsupported_reason() {
+        // Never an empty list that looks like "no controller plugged in".
+        ui.label(RichText::new(why).color(tk.warn));
+        return;
+    }
     ui.horizontal(|ui| {
         ui.label("Device");
         let current =
@@ -56,20 +110,23 @@ fn device_row(app: &mut DjCraftApp, ui: &mut Ui) {
             for d in &app.hid.devices {
                 let sel = app.hid.status.device.as_ref().is_some_and(|c| c.path == d.path);
                 if ui.selectable_label(sel, d.label()).clicked() {
-                    picked = Some(d.clone());
+                    picked = Some(d.path.clone());
                 }
             }
         });
-        if let Some(d) = picked {
-            app.hid_select_device(&d);
+        if let Some(path) = picked {
+            call(app, "hid.open", json!({"device": path}));
         }
         if ui.button("⟳").on_hover_text("Refresh device list").clicked() {
-            app.refresh_hid_devices();
+            call(app, "hid.devices", json!({}));
+        }
+        if app.hid.status.connected && ui.button("Disconnect").clicked() {
+            call(app, "hid.close", json!({}));
         }
     });
     let h = &app.hid;
     let line = if let Some(e) = &h.backend_error {
-        RichText::new(e).color(theme::RED)
+        RichText::new(e).color(tk.bad)
     } else if let (true, Some(d)) = (h.status.connected, &h.status.device) {
         RichText::new(format!(
             "Connected: {} · {} reports{}",
@@ -77,34 +134,26 @@ fn device_row(app: &mut DjCraftApp, ui: &mut Ui) {
             h.status.received,
             if h.status.dropped > 0 { format!(" · {} dropped", h.status.dropped) } else { String::new() }
         ))
-        .color(theme::GREEN)
+        .color(tk.good)
     } else if let Some(e) = &h.status.error {
-        RichText::new(e).color(theme::RED)
-    } else if h.manager.is_some() {
-        RichText::new("Waiting for the device to be plugged in…").color(theme::YELLOW)
+        RichText::new(e).color(tk.bad)
+    } else if h.status.generation > 0 || !h.mapping.inputs.is_empty() || h.mapping_path.is_some() {
+        RichText::new("Waiting for the device to be plugged in…").color(tk.warn)
     } else {
-        RichText::new("Not connected").color(theme::DIM)
+        RichText::new("Not connected").color(tk.dim)
     };
     ui.label(line);
     if app.hid.status.connected
         && !app.hid.mapping.device.matches(app.hid.status.device.as_ref().unwrap_or(&Default::default()))
     {
         ui.label(
-            RichText::new("The mapping is for another device; its controls are not active.")
-                .color(theme::YELLOW),
-        );
-    }
-    if cfg!(target_os = "linux") && app.hid.status.error.as_deref().is_some_and(|e| e.contains("cannot open"))
-    {
-        ui.label(
-            RichText::new("Permission problem? See docs/HID.md (Linux udev rule) and replug the device.")
-                .small()
-                .color(theme::DIM),
+            RichText::new("The mapping is for another device; its controls are not active.").color(tk.warn),
         );
     }
 }
 
 fn mapping_row(app: &mut DjCraftApp, ui: &mut Ui) {
+    let tk = theme::tokens();
     ui.horizontal(|ui| {
         ui.label(RichText::new(format!("Mapping: {}", app.hid.mapping.name)).strong());
         ui.label(
@@ -114,23 +163,18 @@ fn mapping_row(app: &mut DjCraftApp, ui: &mut Ui) {
                 app.hid.mapping.outputs.len()
             ))
             .small()
-            .color(theme::DIM),
+            .color(tk.dim),
         );
     });
     ui.horizontal(|ui| {
         if ui.button("Save").on_hover_text("Saved next to the MIDI mappings as *.hid.toml and loaded automatically when the device is found").clicked() {
-            app.save_hid_mapping();
+            if let Some(v) = call(app, "hid.mapping.save", json!({})) {
+                app.hid.message = Some(format!("Saved {}", v["path"].as_str().unwrap_or("the mapping")));
+            }
         }
         if ui.button("Load…").clicked() {
             if let Some(p) = rfd::FileDialog::new().add_filter("TOML", &["toml"]).pick_file() {
-                match HidMapping::load(&p) {
-                    Ok(m) => {
-                        app.config.hid_mapping = Some(p.clone());
-                        app.config.save(&app.paths);
-                        app.activate_hid_mapping(Some(p), m);
-                    }
-                    Err(e) => app.hid.message = Some(format!("Load failed: {e}")),
-                }
+                call(app, "hid.mapping.load", json!({"path": p}));
             }
         }
         if ui.button("Export…").clicked() {
@@ -139,36 +183,26 @@ fn mapping_row(app: &mut DjCraftApp, ui: &mut Ui) {
                 .set_file_name("controller.hid.toml")
                 .save_file()
             {
-                if let Err(e) = app.hid.mapping.save(&p) {
-                    app.hid.message = Some(format!("Export failed: {e}"));
-                }
+                call(app, "hid.mapping.save", json!({"path": p}));
             }
         }
-        let saved: Vec<_> = app.hid.saved.iter().map(|(p, m)| (p.clone(), m.clone())).collect();
-        if !saved.is_empty() {
+        if !app.hid.saved.is_empty() {
+            let saved: Vec<_> = app.hid.saved.iter().map(|(p, m)| (p.clone(), m.name.clone())).collect();
             egui::ComboBox::from_id_salt("hid_saved").selected_text("Saved mappings").show_ui(ui, |ui| {
-                for (p, m) in saved {
-                    if ui.selectable_label(app.hid.mapping_path.as_ref() == Some(&p), &m.name).clicked() {
-                        app.config.hid_mapping = Some(p.clone());
-                        app.config.save(&app.paths);
-                        app.activate_hid_mapping(Some(p), m);
+                for (p, name) in saved {
+                    if ui.selectable_label(app.hid.mapping_path.as_ref() == Some(&p), &name).clicked() {
+                        call(app, "hid.mapping.load", json!({"path": p}));
                     }
                 }
             });
         }
         let mut enabled = app.config.hid_enabled;
         if ui.checkbox(&mut enabled, "Enable HID").changed() {
-            app.config.hid_enabled = enabled;
-            app.config.save(&app.paths);
-            if enabled {
-                app.init_hid();
-            } else {
-                app.shutdown_hid();
-            }
+            call(app, "hid.enable", json!({"on": enabled}));
         }
     });
     if let Some(m) = &app.hid.message {
-        ui.label(RichText::new(m).small().color(theme::YELLOW));
+        ui.label(RichText::new(m).small().color(tk.warn));
     }
 }
 
@@ -179,33 +213,33 @@ fn live_view(app: &mut DjCraftApp, ui: &mut Ui) {
             "Live bytes of the device's reports. Bits that just changed are highlighted: move a control and watch which one lights up.",
         )
         .small()
-        .color(theme::DIM),
+        .color(theme::tokens().dim),
     );
     let streams = app.hid.monitor.streams();
     if streams.is_empty() {
-        ui.label(RichText::new("No reports yet: move a control on the device.").color(theme::DIM));
+        ui.label(RichText::new("No reports yet: move a control on the device.").color(theme::tokens().dim));
         return;
     }
-    if app.hid.stream >= streams.len() {
-        app.hid.stream = 0;
+    if app.hid_ui.stream >= streams.len() {
+        app.hid_ui.stream = 0;
     }
     if let Some(l) = app.hid.monitor.latest() {
-        if app.hid.follow_latest {
-            app.hid.stream = l;
+        if app.hid_ui.follow_latest {
+            app.hid_ui.stream = l;
         }
     }
     ui.horizontal(|ui| {
-        ui.checkbox(&mut app.hid.follow_latest, "Follow latest report");
+        ui.checkbox(&mut app.hid_ui.follow_latest, "Follow latest report");
         for (i, (k, n)) in streams.iter().enumerate() {
             let label = format!("id/first byte {:02X} · {} bytes · {} reports", k.first, k.len, n);
-            if ui.selectable_label(app.hid.stream == i, label).clicked() {
-                app.hid.stream = i;
-                app.hid.follow_latest = false;
+            if ui.selectable_label(app.hid_ui.stream == i, label).clicked() {
+                app.hid_ui.stream = i;
+                app.hid_ui.follow_latest = false;
             }
         }
     });
     let now = app.hid.monitor_now();
-    let stream = app.hid.stream;
+    let stream = app.hid_ui.stream;
     let bytes = app.hid.monitor.bytes(stream).to_vec();
     egui::ScrollArea::vertical().id_salt("hid_bytes").max_height(150.0).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -215,9 +249,9 @@ fn live_view(app: &mut DjCraftApp, ui: &mut Ui) {
                     ui.set_width(58.0);
                     let text = RichText::new(format!("{i:>3} {b:02X}")).monospace().small();
                     ui.label(if recent != 0 {
-                        text.color(theme::YELLOW).strong()
+                        text.color(theme::tokens().warn).strong()
                     } else {
-                        text.color(theme::TEXT)
+                        text.color(theme::tokens().text)
                     });
                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(56.0, 8.0), Sense::hover());
                     for bit in 0..8u8 {
@@ -227,13 +261,14 @@ fn live_view(app: &mut DjCraftApp, ui: &mut Ui) {
                             rect.min + egui::vec2(f32::from(bit) * 7.0, 0.0),
                             egui::vec2(6.0, 8.0),
                         );
-                        let fill: Color32 = if on { theme::ACCENT } else { theme::PANEL_LIGHT };
+                        let fill: egui::Color32 =
+                            if on { theme::tokens().accent } else { theme::tokens().panel_light };
                         ui.painter().rect_filled(r, 1.0, fill);
                         if hot {
                             ui.painter().rect_stroke(
                                 r,
                                 1.0,
-                                Stroke::new(1.5_f32, theme::YELLOW),
+                                Stroke::new(1.5_f32, theme::tokens().warn),
                                 egui::StrokeKind::Outside,
                             );
                         }
@@ -252,7 +287,7 @@ fn learn_section(app: &mut DjCraftApp, ui: &mut Ui) {
             "Pick an action, then move the control. Wiggle the other controls once first so the idle state is known.",
         )
         .small()
-        .color(theme::DIM),
+        .color(theme::tokens().dim),
     );
     ui.horizontal(|ui| {
         ui.label("Deck");
@@ -264,11 +299,11 @@ fn learn_section(app: &mut DjCraftApp, ui: &mut Ui) {
     });
     if let Some(s) = &app.hid.learn {
         let hint = kind_hint(s.action);
-        let action = s.action;
+        let label = s.action.label();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Learning {action:?}: {hint}")).color(theme::YELLOW));
+            ui.label(RichText::new(format!("Learning {label}: {hint}")).color(theme::tokens().warn));
             if ui.button("Cancel").clicked() {
-                app.hid.learn = None;
+                call(app, "hid.learn.cancel", json!({}));
             }
         });
     }
@@ -310,9 +345,20 @@ fn learn_section(app: &mut DjCraftApp, ui: &mut Ui) {
                     .clicked()
                 {
                     if active {
-                        app.hid.learn = None;
+                        call(app, "hid.learn.cancel", json!({}));
                     } else {
-                        app.start_hid_learn(action);
+                        let (name, deck, index, value) = action_to_fields(action);
+                        let mut params = json!({"action": name, "numbered": app.hid.numbered});
+                        if let Some(d) = deck {
+                            params["deck"] = json!(d);
+                        }
+                        if let Some(i) = index {
+                            params["index"] = json!(i);
+                        }
+                        if let Some(v) = value {
+                            params["value"] = json!(v);
+                        }
+                        call(app, "hid.learn.start", params);
                     }
                 }
             }
@@ -324,10 +370,10 @@ fn led_section(app: &mut DjCraftApp, ui: &mut Ui) {
     ui.heading("Controller feedback (LEDs)");
     ui.label(
         RichText::new(
-            "LED finder: pick a state and the output report, then step through bits until the right LED lights. Only for devices that accept output reports.",
+            "LED finder: pick a state and the output report, then step through bits until the right LED lights. Only for devices that accept output reports (feature reports are not supported).",
         )
         .small()
-        .color(theme::DIM),
+        .color(theme::tokens().dim),
     );
     ui.horizontal(|ui| {
         if ui
@@ -335,39 +381,54 @@ fn led_section(app: &mut DjCraftApp, ui: &mut Ui) {
             .on_hover_text("Light every mapped output for one second")
             .clicked()
         {
-            app.hid.start_test();
+            call(app, "hid.led.test", json!({}));
         }
         if ui.small_button("Clear outputs").clicked() {
-            app.hid.mapping.outputs.clear();
-            app.hid_mapping_changed();
+            for _ in 0..app.hid.mapping.outputs.len() {
+                call(app, "hid.binding.remove", json!({"list": "output", "number": 1}));
+            }
         }
     });
     if app.hid.led.is_none() {
         ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("hid_led_state").selected_text(app.hid.led_state.label()).show_ui(
+            let form = &mut app.hid_ui;
+            egui::ComboBox::from_id_salt("hid_led_state").selected_text(form.led_state.label()).show_ui(
                 ui,
                 |ui| {
                     for s in OutputState::ALL {
-                        ui.selectable_value(&mut app.hid.led_state, s, s.label());
+                        ui.selectable_value(&mut form.led_state, s, s.label());
                     }
                 },
             );
-            if app.hid.led_state.needs_index() {
+            if form.led_state.needs_index() {
                 ui.label("Index");
-                ui.add(egui::DragValue::new(&mut app.hid.led_index).range(1..=8));
+                ui.add(egui::DragValue::new(&mut form.led_index).range(1..=8));
             }
             ui.label("Report id");
-            ui.add(egui::DragValue::new(&mut app.hid.led_report).range(0..=255));
+            ui.add(egui::DragValue::new(&mut form.led_report).range(0..=255));
             ui.label("Length");
-            ui.add(egui::DragValue::new(&mut app.hid.led_length).range(1..=256));
-            ui.checkbox(&mut app.hid.led_feature, "Feature report");
+            ui.add(egui::DragValue::new(&mut form.led_length).range(1..=256));
             if ui.add_enabled(app.hid.status.connected, egui::Button::new("Start finder")).clicked() {
-                app.start_led_finder();
+                let f = &app.hid_ui;
+                let name = OutputState::ALL
+                    .iter()
+                    .position(|s| *s == f.led_state)
+                    .and_then(|i| STATE_NAMES.get(i))
+                    .copied()
+                    .unwrap_or("playing");
+                let params = json!({
+                    "state": name,
+                    "deck": app.midi.learn_deck + 1,
+                    "index": f.led_index,
+                    "report": f.led_report,
+                    "length": f.led_length,
+                });
+                call(app, "hid.led.start", params);
             }
         });
         return;
     }
-    let mut action = None;
+    let mut step = None;
     if let Some(led) = &app.hid.led {
         let (byte, bit) = led.finder.candidate();
         ui.label(
@@ -375,52 +436,43 @@ fn led_section(app: &mut DjCraftApp, ui: &mut Ui) {
                 "Lighting byte {byte}, bit {bit} for “{}”. Is the LED on?",
                 led.state.label()
             ))
-            .color(theme::YELLOW),
+            .color(theme::tokens().warn),
         );
         ui.horizontal(|ui| {
             if ui.button("◀ Previous").clicked() {
-                action = Some(0);
+                step = Some("hid.led.step previous");
             }
             if ui.button("Next ▶").clicked() {
-                action = Some(1);
+                step = Some("hid.led.step next");
             }
             if ui.button("Next byte ⏭").clicked() {
-                action = Some(2);
+                step = Some("hid.led.step next_byte");
             }
             if ui.button("Yes, bind it").clicked() {
-                action = Some(3);
+                step = Some("hid.led.accept");
             }
             if ui.button("Stop").clicked() {
-                action = Some(4);
+                step = Some("hid.led.stop");
             }
         });
     }
-    if let Some(a) = action {
-        if let Some(led) = &mut app.hid.led {
-            match a {
-                0 => led.finder.prev(),
-                1 => led.finder.next(),
-                2 => led.finder.next_byte(),
-                _ => {}
-            }
+    match step.and_then(|s| s.split_once(' ').map(|(id, m)| (id, Some(m))).or(Some((s, None)))) {
+        Some((id, Some(m))) => {
+            call(app, id, json!({"move": m}));
         }
-        match a {
-            3 => app.hid_led_accept(),
-            4 => {
-                app.hid_led_dark();
-                app.hid.led = None;
-            }
-            _ => app.hid_led_show(),
+        Some((id, None)) => {
+            call(app, id, json!({}));
         }
+        None => {}
     }
 }
 
 fn bindings(app: &mut DjCraftApp, ui: &mut Ui) {
     ui.collapsing("Current bindings", |ui| {
         egui::ScrollArea::vertical().id_salt("hid_bindings").max_height(220.0).show(ui, |ui| {
-            let mut remove_in = None;
-            let mut changed = false;
-            for (i, c) in app.hid.mapping.inputs.iter_mut().enumerate() {
+            let mut remove: Option<(&str, usize)> = None;
+            let mut set: Option<(usize, Value)> = None;
+            for (i, c) in app.hid.mapping.inputs.iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(format!(
@@ -436,27 +488,22 @@ fn bindings(app: &mut DjCraftApp, ui: &mut Ui) {
                         .small(),
                     );
                     ui.label(RichText::new(c.parsed().label()).small());
-                    if c.kind == InputKind::Button && ui.checkbox(&mut c.invert, "inverted").changed() {
-                        changed = true;
+                    let mut invert = c.invert;
+                    if c.kind == InputKind::Button && ui.checkbox(&mut invert, "inverted").changed() {
+                        set = Some((i, json!({"invert": invert})));
                     }
                     if c.kind == InputKind::Jog {
                         let mut t = c.ticks_per_rev.unwrap_or(360);
                         ui.label("steps/turn");
                         if ui.add(egui::DragValue::new(&mut t).range(1..=65535)).changed() {
-                            c.ticks_per_rev = Some(t);
-                            changed = true;
+                            set = Some((i, json!({"steps_per_turn": t})));
                         }
                     }
                     if ui.small_button("✕").clicked() {
-                        remove_in = Some(i);
+                        remove = Some(("input", i));
                     }
                 });
             }
-            if let Some(i) = remove_in {
-                app.hid.mapping.inputs.remove(i);
-                changed = true;
-            }
-            let mut remove_out = None;
             for (i, o) in app.hid.mapping.outputs.iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(
@@ -466,16 +513,16 @@ fn bindings(app: &mut DjCraftApp, ui: &mut Ui) {
                     );
                     ui.label(RichText::new(o.state.label()).small());
                     if ui.small_button("✕").clicked() {
-                        remove_out = Some(i);
+                        remove = Some(("output", i));
                     }
                 });
             }
-            if let Some(i) = remove_out {
-                app.hid.mapping.outputs.remove(i);
-                changed = true;
+            if let Some((i, mut params)) = set {
+                params["number"] = json!(i + 1);
+                call(app, "hid.binding.set", params);
             }
-            if changed {
-                app.hid_mapping_changed();
+            if let Some((list, i)) = remove {
+                call(app, "hid.binding.remove", json!({"list": list, "number": i + 1}));
             }
         });
     });

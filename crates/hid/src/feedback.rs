@@ -2,14 +2,13 @@
 //! when its bytes changed (rate limited). The decision of what each state shows is shared with
 //! MIDI feedback ([`djcraft_midi::feedback::state_value`]).
 
-use crate::backend::{OutKind, OutReport, MAX_REPORT};
+use crate::backend::{OutReport, MAX_REPORT};
 use crate::mapping::{HidMapping, OutMap, OutReportSpec, DEFAULT_MIN_INTERVAL_MS};
 use djcraft_midi::feedback::{state_value, FeedbackSnapshot, StateValue, VU_INTERVAL};
 
 #[derive(Debug)]
 struct ReportBuf {
     id: u8,
-    kind: OutKind,
     /// Constant parts and the id byte; bound fields are written on top of it.
     base: Vec<u8>,
     min_interval: f64,
@@ -82,7 +81,6 @@ impl HidFeedback {
                 let refs: Vec<&OutMap> = bound.iter().filter_map(|i| self.outputs.get(*i)).collect();
                 ReportBuf {
                     id,
-                    kind: spec.map_or(OutKind::Output, OutReportSpec::kind),
                     base: layout(id, spec, &refs),
                     min_interval: f64::from(
                         spec.and_then(|s| s.min_interval_ms).unwrap_or(DEFAULT_MIN_INTERVAL_MS),
@@ -122,7 +120,7 @@ impl HidFeedback {
         for i in 0..f.reports.len() {
             let Some(buf) = f.assemble(i, |_, o| o.off_value()) else { continue };
             if let Some(r) = f.reports.get(i) {
-                v.push(OutReport { kind: r.kind, id: r.id, data: buf });
+                v.push(OutReport { id: r.id, data: buf });
             }
         }
         v.extend(mapping.shutdown.iter().map(raw));
@@ -190,7 +188,7 @@ impl HidFeedback {
             if due && r.last_sent.as_ref() != Some(&buf) {
                 r.last_sent = Some(buf.clone());
                 r.last_time = now;
-                out.push(OutReport { kind: r.kind, id: r.id, data: buf });
+                out.push(OutReport { id: r.id, data: buf });
             }
         }
         out
@@ -198,11 +196,7 @@ impl HidFeedback {
 }
 
 fn raw(r: &crate::mapping::RawReport) -> OutReport {
-    OutReport {
-        kind: if r.feature { OutKind::Feature } else { OutKind::Output },
-        id: r.report,
-        data: r.data.clone(),
-    }
+    OutReport { id: r.report, data: r.data.clone() }
 }
 
 #[cfg(test)]
@@ -231,7 +225,7 @@ mod tests {
     }
 
     fn spec(id: u8, length: usize) -> OutReportSpec {
-        OutReportSpec { id, feature: false, length: Some(length), initial: vec![], min_interval_ms: Some(0) }
+        OutReportSpec { id, length: Some(length), initial: vec![], min_interval_ms: Some(0) }
     }
 
     #[test]
@@ -354,11 +348,11 @@ mod tests {
         let mut o = OutMap::bit(OutputState::Playing, Some(1), None, 1, 1, 0);
         o.on = Some(1);
         let mut m = mapping(vec![o], vec![spec(1, 2)]);
-        m.init.push(RawReport { report: 9, feature: true, data: vec![9, 1] });
-        m.shutdown.push(RawReport { report: 8, feature: false, data: vec![8, 0xFF] });
+        m.init.push(RawReport { report: 9, data: vec![9, 1] });
+        m.shutdown.push(RawReport { report: 8, data: vec![8, 0xFF] });
         let init = HidFeedback::init_reports(&m);
         assert_eq!(init.len(), 1);
-        assert_eq!(init[0].kind, OutKind::Feature);
+        assert_eq!(init[0].id, 9);
         let off = HidFeedback::all_off_reports(&m);
         assert_eq!(off.len(), 2);
         assert_eq!(off[0].data, vec![1, 0]);

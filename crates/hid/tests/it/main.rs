@@ -1,7 +1,7 @@
 //! End-to-end: the example mapping driven by synthetic reports through the fake backend, with
 //! the real I/O thread.
 
-use djcraft_hid::backend::{HidBackend, OutKind};
+use djcraft_hid::backend::HidBackend;
 use djcraft_hid::fake::{test_device, FakeBackend};
 use djcraft_hid::manager::{HidManager, ManagerOptions};
 use djcraft_hid::{Decoder, HidFeedback, HidMapping};
@@ -172,7 +172,7 @@ fn feedback_reaches_the_device_only_when_it_changes_and_again_after_reconnect() 
         got.extend(bus.take_writes(PATH));
         !got.is_empty()
     });
-    assert_eq!(got[0].kind, OutKind::Output);
+    assert_eq!(got[0].data[1] & 0b1000, 0b1000);
 
     // Unplug and plug back in: the manager reconnects on its own and the app can refresh.
     bus.unplug(PATH);

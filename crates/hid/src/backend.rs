@@ -45,22 +45,11 @@ impl DeviceInfo {
     }
 }
 
-/// Kind of report sent to a device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutKind {
-    /// An output report (interrupt or control endpoint).
-    Output,
-    /// A feature report.
-    Feature,
-}
-
-/// A report to send. `data` follows the mapping's convention: for a numbered report (`id != 0`)
+/// An output report to send. (Feature reports need ioctls and are not supported.) `data` follows the mapping's convention: for a numbered report (`id != 0`)
 /// byte 0 is the report id; for an unnumbered one (`id == 0`) it is the first payload byte and
 /// the backend adds the leading zero the OS APIs require.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutReport {
-    /// Output or feature.
-    pub kind: OutKind,
     /// Report id (0 = unnumbered).
     pub id: u8,
     /// Report bytes.
@@ -84,7 +73,7 @@ pub trait HidHandle: Send {
     /// Read one input report, waiting at most `timeout_ms`. `Ok(0)` means nothing arrived; an
     /// error means the device is gone.
     fn read(&mut self, buf: &mut [u8], timeout_ms: i32) -> Result<usize, HidError>;
-    /// Send an output or feature report (see [`OutReport`] for the byte convention).
+    /// Send an output report (see [`OutReport`] for the byte convention).
     fn write(&mut self, report: &OutReport) -> Result<(), HidError>;
 }
 

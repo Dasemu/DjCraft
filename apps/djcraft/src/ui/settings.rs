@@ -105,11 +105,11 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         "{} · {} Hz · {} channels",
                         s.device_name, s.sample_rate, s.channels
                     ))
-                    .color(theme::GREEN),
+                    .color(theme::tokens().good),
                 ),
-                (_, Some(e)) => {
-                    ui.label(RichText::new(format!("No device, running silently: {e}")).color(theme::RED))
-                }
+                (_, Some(e)) => ui.label(
+                    RichText::new(format!("No device, running silently: {e}")).color(theme::tokens().bad),
+                ),
                 _ => ui.label("–"),
             };
             ui.end_row();
@@ -118,6 +118,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             restart_audio = true;
         }
         super::dvs::settings_section(app, ui);
+        super::plugins::settings_section(app, ui);
 
         ui.separator();
         ui.heading("Mixing");
@@ -159,6 +160,8 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 save = true;
             }
             ui.end_row();
+            // Theme picker (see theme_picker.rs).
+            save |= super::theme_picker::rows(app, ui);
             ui.label("Recordings folder");
             ui.horizontal(|ui| {
                 let dir = app.config.recordings_dir.clone().unwrap_or_else(|| app.paths.recordings_dir());
@@ -175,6 +178,8 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
 
         ui.separator();
         save |= super::broadcast::settings_section(app, ui);
+        ui.separator();
+        save |= super::stems::settings_section(app, ui);
 
         ui.separator();
         ui.heading("Library");
@@ -190,7 +195,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.label(
                 RichText::new(format!("Database: {}", app.paths.library_db().display()))
                     .small()
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
         });
         ui.separator();
@@ -201,7 +206,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.label(
                 RichText::new(format!("Config: {}", app.paths.config_file().display()))
                     .small()
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
         });
     });
@@ -221,7 +226,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         |ui| {
             // HID controllers: tab bar; the HID tab replaces the MIDI content.
             crate::ui::hid::tab_bar(app, ui);
-            if app.hid.tab {
+            if app.hid_ui.tab {
                 crate::ui::hid::hid_tab(app, ui);
                 return;
             }
@@ -257,10 +262,10 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 }
                 match (&app.midi.conn, &app.midi.error) {
                     (Some(c), _) => {
-                        ui.label(RichText::new(format!("Connected: {}", c.name)).color(theme::GREEN))
+                        ui.label(RichText::new(format!("Connected: {}", c.name)).color(theme::tokens().good))
                     }
-                    (None, Some(e)) => ui.label(RichText::new(e).color(theme::RED)),
-                    _ => ui.label(RichText::new("Not connected").color(theme::DIM)),
+                    (None, Some(e)) => ui.label(RichText::new(e).color(theme::tokens().bad)),
+                    _ => ui.label(RichText::new("Not connected").color(theme::tokens().dim)),
                 };
             });
             if let Some((msg, t)) = app.midi.last_msg {
@@ -272,7 +277,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         ))
                         .monospace()
                         .small()
-                        .color(theme::DIM),
+                        .color(theme::tokens().dim),
                     );
                 }
             }
@@ -282,7 +287,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ui.label(
                     RichText::new(format!("{} controls", app.midi.mapping.controls.len()))
                         .small()
-                        .color(theme::DIM),
+                        .color(theme::tokens().dim),
                 );
                 if ui.button("Save").clicked() {
                     app.save_midi_mapping();
@@ -315,7 +320,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.label(
                 RichText::new("Pick an action, then move/press the control on your device.")
                     .small()
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
             ui.horizontal(|ui| {
                 ui.label("Deck");
@@ -323,7 +328,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                     ui.selectable_value(&mut app.midi.learn_deck, d, deck_letter(d).to_string());
                 }
                 if app.midi.learn.is_some() {
-                    ui.label(RichText::new("Waiting for MIDI…").color(theme::YELLOW));
+                    ui.label(RichText::new("Waiting for MIDI…").color(theme::tokens().warn));
                     if ui.button("Cancel").clicked() {
                         app.midi.learn = None;
                     }
@@ -367,6 +372,11 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ("Record", Action::Record),
                 ("Broadcast", Action::Broadcast),
                 ("DVS mode", Action::DvsMode { deck }),
+                // Video decks.
+                ("Video fader", Action::VideoCrossfader),
+                ("Video transition", Action::VideoTransition),
+                ("Video output", Action::VideoOutput),
+                ("Video link", Action::VideoLink),
                 ("Shift", Action::Shift),
             ];
             egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
@@ -492,12 +502,14 @@ fn shortcuts_window(app: &mut DjCraftApp, ctx: &egui::Context) {
 fn about_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let mut open = app.show_about;
     egui::Window::new("About DjCraft").open(&mut open).collapsible(false).show(ctx, |ui| {
-        ui.label(RichText::new("DjCraft").size(24.0).strong().color(theme::ACCENT));
+        ui.label(
+            RichText::new("DjCraft").size(theme::tokens().font_hero).strong().color(theme::tokens().accent),
+        );
         ui.label(format!("Version {}", djcraft_library::build_info::describe()));
         ui.label("Open-source DJ software written in Rust.");
         ui.label("Lock-free real-time engine · WSOLA key lock · BPM & key analysis · MIDI learn");
         ui.hyperlink_to("github.com/Dasemu/DjCraft", "https://github.com/Dasemu/DjCraft");
-        ui.label(RichText::new("MIT OR Apache-2.0").small().color(theme::DIM));
+        ui.label(RichText::new("MIT OR Apache-2.0").small().color(theme::tokens().dim));
     });
     app.show_about = open;
 }

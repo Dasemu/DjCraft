@@ -2,10 +2,7 @@
 //! the "learn output" / "LED test" helpers used by the MIDI window.
 
 use crate::app::DjCraftApp;
-use djcraft_midi::{
-    ControlKind, DeckSnapshot, FeedbackEngine, FeedbackSnapshot, Mapping, MidiOut, OutputMap, OutputState,
-};
-use std::sync::atomic::Ordering;
+use djcraft_midi::{ControlKind, FeedbackEngine, FeedbackSnapshot, Mapping, MidiOut, OutputMap, OutputState};
 use std::time::{Duration, Instant};
 
 /// How long the "LED test" keeps every output lit.
@@ -120,59 +117,12 @@ impl DjCraftApp {
         }
     }
 
-    pub(crate) fn feedback_snapshot(&self) -> FeedbackSnapshot {
-        let shared = self.engine.shared();
-        let sr = self.sample_rate() as f64;
-        let decks = shared
-            .decks
-            .iter()
-            .enumerate()
-            .map(|(i, st)| {
-                let playing = st.playing.load(Ordering::Relaxed);
-                let loaded = st.loaded.load(Ordering::Relaxed);
-                let pos = st.position.get();
-                let ui = self.decks.get(i);
-                let mut hot = [false; 8];
-                for (h, c) in hot.iter_mut().zip(st.hot_cues.iter()) {
-                    *h = !c.get().is_nan();
-                }
-                let mut fx = [false; 3];
-                if let Some(ui) = ui {
-                    for (f, u) in fx.iter_mut().zip(ui.fx.iter()) {
-                        *f = u.enabled;
-                    }
-                }
-                DeckSnapshot {
-                    loaded,
-                    playing,
-                    at_cue: loaded && !playing && (pos - st.cue.get()).abs() < 0.02 * sr,
-                    cue_preview: playing && self.midi.feedback.cue_held.get(i).copied().unwrap_or(false),
-                    synced: st.synced.load(Ordering::Relaxed),
-                    master: st.master.load(Ordering::Relaxed),
-                    keylock: st.keylock.load(Ordering::Relaxed),
-                    slip: st.slip.load(Ordering::Relaxed),
-                    quantize: st.quantize.load(Ordering::Relaxed),
-                    pfl: st.pfl.load(Ordering::Relaxed),
-                    loop_active: st.loop_active.load(Ordering::Relaxed),
-                    hot_cues: hot,
-                    fx_enabled: fx,
-                    remaining_secs: if loaded {
-                        ((st.frames.get() - pos) / sr).max(0.0)
-                    } else {
-                        f64::INFINITY
-                    },
-                    beat_phase: st.beat_phase.get(),
-                    level: st.peak_l.get().max(st.peak_r.get()),
-                }
-            })
-            .collect();
-        FeedbackSnapshot {
-            decks,
-            master_level: shared.master_peak_l.get().max(shared.master_peak_r.get()),
-            recording: shared.recording.load(Ordering::Relaxed),
-            pads_playing: shared.pads.iter().map(|p| p.playing.load(Ordering::Relaxed)).collect(),
-            shift: self.midi.dispatcher.shift(),
-        }
+    /// What the controller LEDs show now (engine state; a cue held on a MIDI or HID controller
+    /// makes the preview blink).
+    pub(crate) fn midi_feedback_snapshot(&self) -> FeedbackSnapshot {
+        let cue_held: [bool; 8] =
+            std::array::from_fn(|i| self.midi.feedback.cue_held[i] || self.session.hid.cue_held(i));
+        self.session.feedback_snapshot(&cue_held, self.midi.dispatcher.shift())
     }
 
     /// Run once per frame: keep the output in sync with the application state.
@@ -189,7 +139,7 @@ impl DjCraftApp {
                 self.midi.feedback.engine.set_test(false);
             }
         }
-        let snap = self.feedback_snapshot();
+        let snap = self.midi_feedback_snapshot();
         let fb = &mut self.midi.feedback;
         let now = fb.start.elapsed().as_secs_f64();
         let msgs = fb.engine.update(&snap, now);
@@ -260,9 +210,11 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             app.connect_midi_output();
         }
         match (&app.midi.feedback.out, &app.midi.feedback.error) {
-            (Some(o), _) => ui.label(RichText::new(format!("Connected: {}", o.name)).color(theme::GREEN)),
-            (None, Some(e)) => ui.label(RichText::new(e).color(theme::RED)),
-            _ => ui.label(RichText::new("Not connected").color(theme::DIM)),
+            (Some(o), _) => {
+                ui.label(RichText::new(format!("Connected: {}", o.name)).color(theme::tokens().good))
+            }
+            (None, Some(e)) => ui.label(RichText::new(e).color(theme::tokens().bad)),
+            _ => ui.label(RichText::new("Not connected").color(theme::tokens().dim)),
         };
     });
     ui.horizontal(|ui| {
@@ -277,7 +229,7 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         ui.label(
             RichText::new(format!("{} mapped outputs", app.midi.mapping.outputs.len()))
                 .small()
-                .color(theme::DIM),
+                .color(theme::tokens().dim),
         );
         if ui.small_button("Clear outputs").clicked() {
             app.midi.mapping.outputs.clear();
@@ -286,7 +238,7 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new("Learn output: pick a state, then press the control whose LED should show it.")
             .small()
-            .color(theme::DIM),
+            .color(theme::tokens().dim),
     );
     ui.horizontal_wrapped(|ui| {
         for state in OutputState::ALL {
@@ -312,11 +264,15 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 ui.label("Index");
                 ui.add(egui::DragValue::new(&mut app.midi.feedback.learn_index).range(1..=8));
             }
-            ui.label(RichText::new("Waiting for a control…").color(theme::YELLOW));
+            ui.label(RichText::new("Waiting for a control…").color(theme::tokens().warn));
             if ui.button("Cancel").clicked() {
                 app.midi.feedback.learn = None;
             }
         });
     }
-    ui.label(RichText::new("The deck is the one selected under MIDI learn below.").small().color(theme::DIM));
+    ui.label(
+        RichText::new("The deck is the one selected under MIDI learn below.")
+            .small()
+            .color(theme::tokens().dim),
+    );
 }

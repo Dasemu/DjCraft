@@ -23,6 +23,7 @@ pub mod eq;
 pub mod filter;
 pub mod interp;
 pub mod meter;
+pub mod plugin;
 pub mod resample;
 pub mod stretch;
 pub mod timecode;

@@ -71,6 +71,25 @@ through the mixer. See [docs/DVS.md](docs/DVS.md)
 
 **Controller feedback** — LEDs and meters follow the software over MIDI output
 
+**Stems** — vocals, drums, bass and other separated on load, with per-stem gain, mute and solo and
+one-press acapella / instrumental. The separation is signal processing, not a neural model, so expect
+bleed between stems. See [docs/STEMS.md](docs/STEMS.md)
+
+**Plugin effects** — CLAP effect plugins in any FX slot; a plugin that fails is bypassed, not fatal.
+See [docs/PLUGINS.md](docs/PLUGINS.md)
+
+**Video decks** — load music videos (MP4, MOV, MKV, WebM with H.264, VP8, VP9, AV1 or Motion JPEG) on
+any deck; the picture follows the deck's audio through tempo changes, loops and scratching. A video
+mixer with cut, fade and wipe transitions drives a second output window. See [docs/VIDEO.md](docs/VIDEO.md)
+
+**Themes** — dark, club, light and colour-blind themes built in, and your own as TOML files with live
+reload. See [docs/THEMES.md](docs/THEMES.md)
+
+**Automation** — every action is a registered command: run scripted mixes headless with
+`djcraft-cli run`, drive the app over a local control channel, or connect an agent through
+`djcraft-cli mcp` with file access confined to the folders you name. See
+[docs/automation.md](docs/automation.md)
+
 ## Install
 
 Pre-built binaries for Windows, macOS (Intel + Apple Silicon) and Linux are published on the
@@ -86,7 +105,7 @@ cargo build --release
 ./target/release/djcraft-cli      # analyse tracks and manage the library without the GUI
 ```
 
-Requirements: Rust 1.85+. On Linux also `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
+Requirements: Rust 1.95+. On Linux also `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
 (Debian/Ubuntu names). Windows and macOS need nothing beyond the Rust toolchain. See [docs/development.md](docs/development.md).
 
 ```bash

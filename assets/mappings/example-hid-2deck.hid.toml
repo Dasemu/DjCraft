@@ -254,14 +254,12 @@ byte = 3
 bits = 8
 max = 15
 
-# Raw reports: a feature report that switches the (fictional) device to host control, and a
-# release report on shutdown. Sent as written; for numbered reports the first byte is the id.
+# Raw output reports: one that switches the (fictional) device to host control, and a release
+# report on shutdown. Sent as written; for numbered reports the first byte is the id.
 [[init]]
 report = 9
-feature = true
 data = [9, 1]
 
 [[shutdown]]
 report = 9
-feature = true
 data = [9, 0]

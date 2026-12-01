@@ -1,0 +1,41 @@
+[package]
+name = "djcraft-session"
+description = "Headless DjCraft session: engine, library, deck and mixer state, the command registry and the automation interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+djcraft-dsp.workspace = true
+djcraft-analysis.workspace = true
+djcraft-engine.workspace = true
+djcraft-library.workspace = true
+djcraft-midi.workspace = true
+djcraft-broadcast.workspace = true
+djcraft-clap-host.workspace = true
+djcraft-video.workspace = true
+djcraft-hid.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
+directories.workspace = true
+chrono.workspace = true
+hound.workspace = true
+craft-control-protocol.workspace = true
+craft-mcp.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

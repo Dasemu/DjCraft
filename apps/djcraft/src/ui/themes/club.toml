@@ -1,0 +1,63 @@
+# Darker, high-contrast theme for dim booths: near-black surfaces, white text, bright edges.
+schema = "djcraft-theme"
+schema_version = 1
+name = "Club (high contrast)"
+base = "dark"
+
+[surface]
+background = "#000000"
+panel = "#07080b"
+raised = "#1c1f27"
+sunken = "#000000"
+striped = "#0d0f14"
+
+[line]
+border = "#8a93a8"
+control_edge = "#9aa3b8"
+
+[text]
+normal = "#ffffff"
+muted = "#c3c9d6"
+strong = "#ffffff"
+on_accent = "#000000"
+on_danger = "#ffffff"
+
+[accent]
+solid = "#35c2ff"
+
+[state]
+hover = "#2c3140"
+selected = "#0d4a73"
+
+[status]
+good = "#58f07a"
+warn = "#ffd23f"
+bad = "#ff6b63"
+
+[deck]
+a = "#35c2ff"
+b = "#ff8a3d"
+c = "#58f07a"
+d = "#e873ff"
+
+[pad]
+1 = "#ff6b63"
+2 = "#ff9f1a"
+3 = "#ffe14d"
+4 = "#58f07a"
+5 = "#2ee6d6"
+6 = "#4da3ff"
+7 = "#c77dff"
+8 = "#ff6fa8"
+
+[wave]
+background = "#000000"
+low = "#3d7bff"
+mid = "#ff9a2e"
+high = "#ffffff"
+
+[knob]
+hover = "#3a3f4f"
+
+[stroke]
+control = 1.0

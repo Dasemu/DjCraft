@@ -24,18 +24,26 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
 - **Loudness**: auto gain from EBU R128 integrated loudness, with loudness range and true peak
 - **Release pipeline**: packages for Linux, Windows and macOS through the suite's shared workflow
   (`docs/releasing.md`), and the `djcraft-cli` headless tool
+- **Command registry and automation**: every action is a registered command; `djcraft-cli run` and
+  `mcp`, and the app's control channel (`docs/automation.md`, `docs/control-protocol.md`)
+- **Stems** (vocals/drums/bass/other) with per-stem gain, mute and solo (`docs/STEMS.md`)
+- **Plugin effects**: CLAP effect plugins in the FX slots (`docs/PLUGINS.md`)
+- **Video decks**: music videos on any deck, video mixer with cut, fade and wipe transitions, output
+  window (`docs/VIDEO.md`)
+- **Themes** from tokens, four built in, user themes in TOML (`docs/THEMES.md`)
 
 ## Next
 
 - **Variable-tempo beat grids** for live recordings
-- **Stems** (vocals/drums/bass/other), with per-stem faders and FX
-- **Video mixing** (GPU compositing, transitions, text/karaoke)
+- **Stems**: a neural separation backend behind the existing `StemSeparator` trait; per-stem FX
+- **Video**: Opus audio in WebM files (they do not load today), luma-key transitions, karaoke text,
+  choosing the output monitor from a list
 - **Streaming**: MP3/AAC needs an encoder under an allowed licence; TLS; real Shoutcast servers
 - **Controller feedback** for HID devices (screens, jog displays)
-- **Skins/themes** defined in TOML, resizable layouts
+- **Resizable layouts**
 - **Timecode**: absolute (needle position) mode; input resampling
 - **Serato** track metadata import (only crate membership is imported today)
-- Plugin FX hosting (CLAP first)
+- **Plugins**: plugin windows (GUIs), instruments, and formats other than CLAP
 
 ## ArtCraft suite integration
 
@@ -43,14 +51,13 @@ DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, i
 
 - **Never-crash lints**: deny `clippy::unwrap_used`, `expect_used`, `panic`, `todo`, `unreachable`
   in every production crate root and fix what they report
-- **Command registry**: every user-visible action becomes a registered command (id, label,
-  shortcut, params, `enabled`, `run`) that the UI, keyboard, MIDI and CLI all dispatch
-- **Automation interface**: JSON control channel and `djcraft-cli mcp` with confined file access
-  (`--automation-read-root` / `--automation-write-root`), on the suite's control protocol
+- **Panels through commands**: panels still call session setters directly; route them through the
+  registry, and confine the app's `--control` channel to file roots as `djcraft-cli mcp` is
 - **Shared libraries**: move audio decoding and waveform peaks onto `craft-audio`, and reuse
   craft-libs UI components where they exist, instead of app-local copies
 - **Translations** through craft-i18n with English keys
-- **Theme tokens**: colours, sizes and fonts from tokens, so every suite theme applies
+- **Theme tokens**: colours come from tokens; sizes and fonts still to move, and the default dark
+  theme has four text pairs below the contrast minimum
 - **Accessibility**: keyboard reach, roles and names for every control, contrast
 - **Web build** (`apps/djcraft-web`) once the engine has a Web Audio backend
 

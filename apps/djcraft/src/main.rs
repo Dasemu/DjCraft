@@ -3,17 +3,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
-mod automix;
-mod broadcast;
-mod config;
-mod dvs;
-mod hid;
 mod keyboard;
-mod loader;
 mod midi_feedback;
 mod performance;
-mod queue_ctl;
+mod themes;
 mod ui;
+mod ui_commands;
+mod video;
+
+// Session modules the window code uses by their old paths (`crate::config::…`).
+use djcraft_session::{automix, broadcast, config, dvs, plugins, stems};
 
 /// Command-line options.
 #[derive(Debug, Default, Clone)]
@@ -24,6 +23,8 @@ pub struct CliArgs {
     pub add_folders: Vec<std::path::PathBuf>,
     /// Library imports requested on the command line, in order.
     pub imports: Vec<(djcraft_library::import::ImportKind, std::path::PathBuf)>,
+    /// `--control PORT`: serve the control channel on 127.0.0.1 (off by default).
+    pub control_port: Option<u16>,
 }
 
 fn parse_args() -> CliArgs {
@@ -34,7 +35,7 @@ fn parse_args() -> CliArgs {
         match s.as_ref() {
             "-h" | "--help" => {
                 println!(
-                    "DjCraft {}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  --import-rekordbox <XML>  import a Rekordbox XML export\n  --import-itunes <XML>     import an iTunes / Apple Music Library.xml\n  --import-m3u <FILE>       import an M3U / M3U8 playlist\n  --import-serato <DIR>     import Serato crates (_Serato_ folder or its drive)\n  -h, --help          show this help\n  -V, --version       show version",
+                    "DjCraft {}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  --import-rekordbox <XML>  import a Rekordbox XML export\n  --import-itunes <XML>     import an iTunes / Apple Music Library.xml\n  --import-m3u <FILE>       import an M3U / M3U8 playlist\n  --import-serato <DIR>     import Serato crates (_Serato_ folder or its drive)\n  --control <PORT>    serve the JSON control channel on 127.0.0.1 (0 = any free port)\n  -h, --help          show this help\n  -V, --version       show version",
                     env!("CARGO_PKG_VERSION")
                 );
                 std::process::exit(0);
@@ -43,6 +44,13 @@ fn parse_args() -> CliArgs {
                 println!("djcraft {}", djcraft_library::build_info::describe());
                 std::process::exit(0);
             }
+            "--control" => match args.next().and_then(|p| p.to_string_lossy().parse::<u16>().ok()) {
+                Some(port) => out.control_port = Some(port),
+                None => {
+                    eprintln!("djcraft: --control needs a port number (0 = any free port)");
+                    std::process::exit(2);
+                }
+            },
             "--add-folder" => {
                 if let Some(d) = args.next() {
                     out.add_folders.push(d.into());

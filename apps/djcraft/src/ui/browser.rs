@@ -1,7 +1,8 @@
 //! Library browser: sidebar (playlists / folders / sampler / history) + track table.
 
+use super::theme::deck_colors;
 use super::{fmt_time_short, theme, widgets};
-use crate::app::{DjCraftApp, SidebarTab, DECK_COLORS};
+use crate::app::{DjCraftApp, SidebarTab};
 use djcraft_library::{SortBy, TrackRow};
 use egui::{Align, Color32, Layout, RichText, Sense};
 use std::path::PathBuf;
@@ -13,7 +14,11 @@ pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
         .resizable(true)
         .default_height(300.0)
         .min_height(140.0)
-        .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(6.0))
+        .frame(
+            egui::Frame::new()
+                .fill(theme::tokens().panel)
+                .inner_margin(f32::from(theme::tokens().margin_panel)),
+        )
         .show(ctx, |ui| {
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
@@ -64,7 +69,7 @@ fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         SidebarTab::Folders => folders(app, ui),
         SidebarTab::History => history(app, ui),
         SidebarTab::Sampler => {
-            ui.label(RichText::new("12 pads, mixed into the master bus.").small().color(theme::DIM));
+            ui.label(RichText::new("12 pads, mixed into the master bus.").small().color(theme::tokens().dim));
         }
         SidebarTab::Queue => super::queue::sidebar(app, ui),
     });
@@ -74,7 +79,7 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let all = app.browser.query.playlist.is_none();
     if ui.selectable_label(all, format!("All tracks ({})", app.browser.track_count)).clicked() {
         app.browser.query.playlist = None;
-        app.browser.smart.selected = None;
+        app.browser_ui.smart.selected = None;
         app.browser.dirty = true;
     }
     let playlists = app.browser.playlists.clone();
@@ -135,7 +140,8 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (ui.button("+").clicked() || enter) && !app.browser.new_playlist_name.trim().is_empty() {
             let name = app.browser.new_playlist_name.trim().to_string();
-            if let Ok(id) = app.library.lock().create_playlist(&name) {
+            let created = app.library.lock().create_playlist(&name);
+            if let Ok(id) = created {
                 app.browser.query.playlist = Some(id);
             }
             app.browser.new_playlist_name.clear();
@@ -193,7 +199,7 @@ fn folders(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 fn history(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let hist = app.browser.history.clone();
     if hist.is_empty() {
-        ui.label(RichText::new("Nothing played yet").small().color(theme::DIM));
+        ui.label(RichText::new("Nothing played yet").small().color(theme::tokens().dim));
     }
     for row in hist.iter().take(100) {
         let r =
@@ -220,7 +226,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             app.browser.query.text.clear();
             app.browser.dirty = true;
         }
-        ui.label(RichText::new("Sort").small().color(theme::DIM));
+        ui.label(RichText::new("Sort").small().color(theme::tokens().dim));
         let mut sort = app.browser.query.sort;
         egui::ComboBox::from_id_salt("sort").selected_text(sort.label()).width(90.0).show_ui(ui, |ui| {
             for s in SortBy::ALL {
@@ -269,13 +275,16 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             if ui.button("Open file…").on_hover_text("Load a file directly to the focused deck").clicked() {
                 if let Some(p) = rfd::FileDialog::new()
                     .add_filter("Audio", &["mp3", "flac", "wav", "ogg", "m4a", "aac", "aif", "aiff", "opus"])
+                    .add_filter("Video", &["mp4", "m4v", "mov", "mkv", "webm"]) // Video decks.
                     .pick_file()
                 {
                     let d = app.focused_deck;
                     app.load_path_to_deck(d, &p);
                 }
             }
-            ui.label(RichText::new(format!("{} shown", app.browser.rows.len())).small().color(theme::DIM));
+            ui.label(
+                RichText::new(format!("{} shown", app.browser.rows.len())).small().color(theme::tokens().dim),
+            );
         });
     });
 
@@ -299,8 +308,8 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 rect.left_center(),
                 egui::Align2::LEFT_CENTER,
                 *label,
-                egui::FontId::proportional(11.0),
-                theme::DIM,
+                egui::FontId::proportional(theme::tokens().font_body),
+                theme::tokens().dim,
             );
             let sort = match i {
                 1 => Some(SortBy::Title),
@@ -338,6 +347,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let n_decks = app.visible_decks();
     let focused_key = app.decks[focused].key;
     let loaded_ids: Vec<Option<i64>> = app.decks.iter().map(|d| d.library_id).collect();
+    let video_ids = app.video.library_ids.clone(); // Video decks: rows with pictures get a marker.
 
     let mut scroll = egui::ScrollArea::vertical().id_salt("tracks").auto_shrink([false, false]);
     if let Some(sel) = selected {
@@ -355,11 +365,11 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             let painter = ui.painter();
             let deck_idx = loaded_ids.iter().position(|id| *id == Some(row.id));
             let bg = if is_sel {
-                theme::ACCENT.gamma_multiply(0.35)
+                theme::tokens().accent.gamma_multiply(0.35)
             } else if i % 2 == 0 {
-                Color32::from_rgb(0x1f, 0x21, 0x28)
+                theme::tokens().striped
             } else {
-                theme::PANEL
+                theme::tokens().panel
             };
             painter.rect_filled(rect, egui::CornerRadius::ZERO, bg);
             let mut x = rect.left();
@@ -370,36 +380,36 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                         egui::pos2(x + 4.0, rect.top() + 3.0),
                         egui::vec2(16.0, row_h - 6.0),
                     ),
-                    egui::CornerRadius::same(3),
-                    DECK_COLORS[d],
+                    egui::CornerRadius::same(theme::tokens().radius_sm),
+                    deck_colors()[d],
                 );
                 painter.text(
                     egui::pos2(x + 12.0, rect.center().y),
                     egui::Align2::CENTER_CENTER,
                     crate::app::deck_letter(d),
-                    egui::FontId::proportional(11.0),
-                    Color32::BLACK,
+                    egui::FontId::proportional(theme::tokens().font_body),
+                    theme::readable_on(deck_colors()[d]),
                 );
             } else if row.color != 0 {
                 painter.circle_filled(
                     egui::pos2(x + 12.0, rect.center().y),
                     5.0,
-                    Color32::from_rgb((row.color >> 16) as u8, (row.color >> 8) as u8, row.color as u8),
+                    Color32::from_rgb((row.color >> 16) as u8, (row.color >> 8) as u8, row.color as u8), // user colour
                 );
             }
             x += widths[0] + 8.0;
-            let text_color = if row.analyzed { theme::TEXT } else { theme::DIM };
+            let text_color = if row.analyzed { theme::tokens().text } else { theme::tokens().dim };
             let key_ok = match (focused_key, row.key) {
                 (Some(a), Some(b)) => a.is_compatible(&b),
                 _ => false,
             };
             let cells = [
-                (row.title.clone(), text_color),
-                (row.artist.clone(), theme::DIM),
+                (super::video::browser_title(&video_ids, row), text_color),
+                (row.artist.clone(), theme::tokens().dim),
                 (row.bpm.map(|b| format!("{b:.1}")).unwrap_or_else(|| "–".into()), text_color),
-                (row.camelot(), if key_ok { theme::GREEN } else { text_color }),
-                (fmt_time_short(row.duration_secs), theme::DIM),
-                ("★".repeat(row.rating as usize), theme::YELLOW),
+                (row.camelot(), if key_ok { theme::tokens().good } else { text_color }),
+                (fmt_time_short(row.duration_secs), theme::tokens().dim),
+                ("★".repeat(row.rating as usize), theme::tokens().warn),
             ];
             for (c, (text, color)) in cells.iter().enumerate() {
                 let w = widths[c + 1];
@@ -408,7 +418,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     egui::pos2(x, rect.center().y),
                     egui::Align2::LEFT_CENTER,
                     text,
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(theme::tokens().font_list),
                     *color,
                 );
                 x += w + 8.0;
@@ -465,7 +475,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     }
                 });
                 ui.separator();
-                ui.label(RichText::new(&row.path).small().color(theme::DIM));
+                ui.label(RichText::new(&row.path).small().color(theme::tokens().dim));
             });
         }
     });

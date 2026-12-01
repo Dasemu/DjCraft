@@ -5,6 +5,12 @@ as bits, faders and jog wheels as bytes or 16-bit fields) and take LED state as 
 DjCraft supports them with the same actions and the same feedback states as MIDI controllers
 ([MIDI.md](MIDI.md)); only the way a control is located differs.
 
+**Operating systems.** HID controllers work on **Linux** only for now. Windows and macOS have no
+device backend yet: there the HID tab, `djcraft-cli` and the `hid.*` commands say *"HID controllers
+are not supported on this operating system yet"* instead of listing devices. Mapping files, the
+decoder and the learn helpers are the same code on every system and are tested on all three, so the
+backends can be added without touching anything else. See [Platform notes](#platform-notes).
+
 DjCraft ships **no mapping for any real controller**. It cannot verify one here, and report layouts
 are not copied from other software. You create your mapping with HID learn (below) and can share
 the resulting `.hid.toml` file. `assets/mappings/example-hid-2deck.hid.toml` is a complete example
@@ -77,7 +83,6 @@ Per kind:
 [[output_report]]        # shape of an output report (optional, but needed for fixed lengths)
 id = 2                   # 0 = unnumbered
 length = 8               # total bytes, including the id byte of a numbered report
-feature = false          # true: send as a feature report
 initial = [2, 0, 0, 0x40]  # constant bytes the mapping does not bind (zero padded)
 min_interval_ms = 10     # at most one send per interval (default 10)
 
@@ -97,7 +102,7 @@ assembles the whole report, sends it only when its bytes changed (VU outputs ref
 30 Hz) and re-sends everything after a reconnect. A field that does not fit the declared
 `length` is ignored.
 
-`[[init]]` and `[[shutdown]]` send raw reports (`report`, `feature`, `data = [...]`; `data` is sent
+`[[init]]` and `[[shutdown]]` send raw output reports (`report`, `data = [...]`; `data` is sent
 as written, for numbered reports starting with the id). Shutdown reports follow the all-outputs-off
 reports. They are the place for switching a device into host-controlled mode.
 
@@ -106,6 +111,11 @@ shared with MIDI feedback, so both behave the same.
 
 ### Not supported (extension point)
 
+**Feature reports** (they need an ioctl, which DjCraft's backend does not use) cannot be sent or
+read: a mapping with `feature = true` in `[[output_report]]`, `[[init]]` or `[[shutdown]]` is refused
+with the entry number, so it never silently sends something else. A controller that must be switched
+into host mode with a feature report cannot be used yet.
+
 Displays and device-specific protocols (track titles, waveforms or text on jog displays, handshakes
 that need replies) are out of scope. Use `[[init]]` for a fixed handshake. A device that needs more
 would be a new module implementing a feed from the same `FeedbackSnapshot` that
@@ -113,7 +123,9 @@ would be a new module implementing a feed from the same `FeedbackSnapshot` that
 
 ## HID learn
 
-Open the controller window (click **MIDI** in the top bar) and choose the **HID** tab.
+Open the controller window (click **MIDI** in the top bar) and choose the **HID** tab. Everything
+the tab does is a registered `hid.*` command ([Without the window](#without-the-window)), so it can
+all be done headless too.
 
 1. **Device**: pick your controller (⟳ refreshes the list). DjCraft connects and the **Input
    reports** view shows the bytes of every report. Bits that just changed are outlined in yellow:
@@ -128,7 +140,7 @@ Open the controller window (click **MIDI** in the top bar) and choose the **HID*
    new input appears under *Current bindings*, where you can invert a button, set a jog's
    steps per turn or delete a binding.
 4. **LEDs**: pick a state, the output report id and its length (look at the controller's
-   documentation or try 8..64), and *Start finder*. DjCraft lights one bit at a time; use Next /
+   documentation or try 8..64), and *Start finder* (output reports only, no feature reports). DjCraft lights one bit at a time; use Next /
    Next byte until the right LED is on and press *Yes, bind it*. *LED test* lights every bound output.
    Only devices that accept output reports can do this; if writes fail the error is shown.
 5. **Save**: stored in the mappings folder and loaded automatically whenever a device it matches is
@@ -144,20 +156,50 @@ check the result in *Current bindings*, or edit the TOML.
 Controls are not dispatched while learning, and the mapping's outputs pause while the LED finder
 runs.
 
+## Without the window
+
+The session (and with it `djcraft-cli run`, `djcraft-cli mcp` and the app's `--control` channel,
+[automation.md](automation.md)) has the same HID support as the window:
+
+| Command | Does |
+|---|---|
+| `hid.state` | Support on this system, connection, active mapping with numbered bindings, learn and LED search state. Also the `hid` object of `session.state`. |
+| `hid.devices` | Attached HID interfaces (an error naming the reason where HID is unsupported or cannot be listed). |
+| `hid.open` | Connect to a device by its `path`; a saved mapping for it is loaded, otherwise a new empty mapping starts. |
+| `hid.close` | Disconnect (LEDs off) and stay disconnected. |
+| `hid.enable` | Switch HID support on or off. |
+| `hid.mapping.list`, `.load`, `.save` | Mapping files. Paths go through the session's file access: `djcraft-cli mcp` only reads and writes inside its `--automation-read-root` and `--automation-write-root`. |
+| `hid.learn.start`, `.cancel` | Learn a control for an action (`action`, `deck`, `index`, `value` as in mapping files). |
+| `hid.led.start`, `.step`, `.accept`, `.stop`, `.test` | The LED finder and the LED test. |
+| `hid.binding.set`, `.remove` | Invert a button, set jog steps per turn, delete a binding. |
+
+Controls dispatch the same commands MIDI controls do (`deck.play`, `mixer.crossfader.set`, ...), through
+the same translation ([MIDI.md](MIDI.md)); there is no second path. A headless live session reconnects
+to the last used mapping; an offline session (`djcraft-cli run`) only uses what it is told to open.
+The connection is made by a background thread, so after `hid.open` poll `hid.state` for `connected`.
+
 ## Platform notes
 
-* **Linux**: devices are opened through `/dev/hidraw*`, which regular users cannot access by
-  default. Add a udev rule for your controller; a template is in
+* **Linux**: the backend is DjCraft's own, in the standard library only (no `hidapi`, no udev
+  library, no `unsafe`). Devices are listed from `/sys/class/hidraw/*/device` (`uevent` for the ids,
+  name and serial, `report_descriptor` for the usage page and usage) and opened as `/dev/hidrawN`
+  with plain file I/O: one blocking read returns one input report, one write sends one output
+  report. A reader thread per open device keeps the application from ever blocking; because a
+  blocked read cannot be interrupted from safe Rust, the thread of a device that was closed ends
+  when that device sends its next report or is unplugged. Feature reports, which need an ioctl, are
+  not supported (see above).
+  `/dev/hidraw*` is not accessible to regular users by default: opening fails with *permission
+  denied* and a pointer to this section. Add a udev rule for your controller; a template is in
   `packaging/linux/70-djcraft-hid.rules.example` (replace the vendor and product id from `lsusb`,
   copy to `/etc/udev/rules.d/`, `sudo udevadm control --reload && sudo udevadm trigger`, replug).
-  The rule cannot be shipped statically because it depends on your device's ids. A sandboxed
-  (Flatpak) build needs access to host devices for raw HID; this is untested. A failure to open is shown in the HID tab.
-* **macOS**: opening a HID device may make macOS ask for *Input Monitoring* permission (System
-  Settings, Privacy and Security). DjCraft does not touch HID until a HID mapping exists or you open
-  the HID tab. Devices that macOS claims for itself (keyboards, mice) cannot be mapped.
-* **Windows**: no driver or permission step. A device that uses a vendor driver instead of the
-  Windows HID class driver, or exposes only a custom USB protocol (some controllers ship with
-  ASIO/WinUSB drivers), does not appear.
+  The rule cannot be shipped statically because it depends on your device's ids. A controller that
+  is unplugged is noticed as a read error and DjCraft reconnects when it comes back. A sandboxed
+  (Flatpak) build needs access to host devices and `/sys/class/hidraw`; this is untested. A failure
+  to open is shown in the HID tab and in `hid.state`.
+* **macOS** and **Windows**: no HID backend yet, so nothing can be connected. The device list is
+  an error, not an empty list: *"HID controllers are not supported on this operating system yet"*,
+  in the HID tab, from `hid.devices` and in `hid.state`. A controller that also has a MIDI
+  interface can be used through MIDI meanwhile.
 * Controllers that expose a *MIDI* interface as well as HID can be used with either.
 
 ## Limits
@@ -166,5 +208,5 @@ runs.
 * Report sizes are capped at 1024 bytes, fields at 32 bits and mappings at 4096 inputs/outputs.
 * Input reports are queued (1024); if the application falls behind, the excess is dropped and
   counted (shown as "dropped" next to the connected device).
-* The HID backend is `hidapi`: its Linux (hidraw) and Windows backends are Rust code, macOS uses the
-  small bundled C implementation. Hot-plug is by polling (every second), not by OS events.
+* Hot-plug is by polling (every second) for a device that is not connected, not by OS events.
+* Device access is Linux only; see [Platform notes](#platform-notes).

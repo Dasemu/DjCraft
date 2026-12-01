@@ -1,7 +1,7 @@
 //! The HID mapping file: which device it is for, which report fields are controls, and which
 //! output report fields show application state. See `docs/HID.md` for the reference.
 
-use crate::backend::{DeviceInfo, OutKind, MAX_REPORT};
+use crate::backend::{DeviceInfo, MAX_REPORT};
 use crate::field::{Endian, Field};
 use djcraft_midi::{Action, OutputState};
 use serde::{Deserialize, Serialize};
@@ -365,9 +365,6 @@ impl OutMap {
 pub struct OutReportSpec {
     /// Report id (0 = unnumbered).
     pub id: u8,
-    /// `true` sends it as a feature report instead of an output report.
-    #[serde(default)]
-    pub feature: bool,
     /// Total length in bytes as written (including the id byte of a numbered report). Default:
     /// just long enough for the bound fields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -380,26 +377,12 @@ pub struct OutReportSpec {
     pub min_interval_ms: Option<u32>,
 }
 
-impl OutReportSpec {
-    /// Output or feature.
-    pub fn kind(&self) -> OutKind {
-        if self.feature {
-            OutKind::Feature
-        } else {
-            OutKind::Output
-        }
-    }
-}
-
 /// A raw report sent when connecting (`[[init]]`) or on shutdown (`[[shutdown]]`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RawReport {
     /// Report id (0 = unnumbered).
     #[serde(default)]
     pub report: u8,
-    /// Send as a feature report.
-    #[serde(default)]
-    pub feature: bool,
     /// Bytes exactly as sent: for a numbered report the first byte is the id.
     pub data: Vec<u8>,
 }
@@ -432,6 +415,8 @@ pub struct HidMapping {
 impl HidMapping {
     /// Parse and validate TOML text.
     pub fn from_toml(text: &str) -> Result<HidMapping, String> {
+        let table: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
+        reject_feature_reports(&table)?;
         let m: HidMapping = toml::from_str(text).map_err(|e| e.to_string())?;
         m.validate()?;
         Ok(m)
@@ -503,6 +488,23 @@ impl HidMapping {
         self.outputs.retain(|o| !(o.state == out.state && o.deck == out.deck && o.index == out.index));
         self.outputs.push(out);
     }
+}
+
+/// Feature reports need ioctls, which this build does not use. A mapping that asks for one is
+/// refused with the entry, instead of silently sending an output report the device would ignore.
+fn reject_feature_reports(table: &toml::Table) -> Result<(), String> {
+    for section in ["output_report", "init", "shutdown"] {
+        let Some(toml::Value::Array(entries)) = table.get(section) else { continue };
+        for (i, e) in entries.iter().enumerate() {
+            if e.get("feature").is_some_and(|f| f.as_bool() != Some(false)) {
+                return Err(format!(
+                    "{section} #{}: feature reports are not supported (remove `feature`; only output reports are sent)",
+                    i + 1
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -584,5 +586,19 @@ bit = 3
         shifted.shift = Some(true);
         m.bind_input(shifted);
         assert_eq!(m.inputs.len(), 2);
+    }
+
+    #[test]
+    fn a_mapping_asking_for_feature_reports_is_refused_with_the_entry() {
+        let base = "name = \"x\"\n[device]\nvendor_id = 1\n";
+        let err =
+            HidMapping::from_toml(&format!("{base}[[init]]\nreport = 9\nfeature = true\ndata = [9, 1]\n"))
+                .unwrap_err();
+        assert!(err.contains("init #1") && err.contains("feature"), "{err}");
+        let err =
+            HidMapping::from_toml(&format!("{base}[[output_report]]\nid = 1\nfeature = true\n")).unwrap_err();
+        assert!(err.contains("output_report #1"), "{err}");
+        // `feature = false` says nothing the format does not already say.
+        assert!(HidMapping::from_toml(&format!("{base}[[output_report]]\nid = 1\nfeature = false\n")).is_ok());
     }
 }

@@ -4,7 +4,7 @@
 //!
 //! Pure: everything takes observed reports (and a clock value) as arguments.
 
-use crate::backend::{OutKind, OutReport, MAX_REPORT};
+use crate::backend::{OutReport, MAX_REPORT};
 use crate::field::{wrapped_delta, Endian};
 use crate::mapping::{Encoding, InputKind, InputMap, OutMap};
 use djcraft_midi::OutputState;
@@ -394,16 +394,14 @@ pub struct LedFinder {
     pub report: u8,
     /// Total report length.
     pub length: usize,
-    /// Send as a feature report.
-    pub feature: bool,
     pos: usize,
 }
 
 impl LedFinder {
     /// Start at the first data bit. `length` is capped to the report limit.
-    pub fn new(report: u8, length: usize, feature: bool) -> Self {
+    pub fn new(report: u8, length: usize) -> Self {
         let length = length.clamp(1, MAX_REPORT);
-        let mut f = Self { report, length, feature, pos: 0 };
+        let mut f = Self { report, length, pos: 0 };
         f.pos = f.first_bit();
         f
     }
@@ -453,11 +451,7 @@ impl LedFinder {
     }
 
     fn report_with(&self, data: Vec<u8>) -> OutReport {
-        OutReport {
-            kind: if self.feature { OutKind::Feature } else { OutKind::Output },
-            id: self.report,
-            data,
-        }
+        OutReport { id: self.report, data }
     }
 
     /// Report with only the candidate bit set.
@@ -638,7 +632,7 @@ mod tests {
 
     #[test]
     fn led_finder_walks_every_data_bit_and_builds_the_binding() {
-        let mut f = LedFinder::new(2, 3, false);
+        let mut f = LedFinder::new(2, 3);
         assert_eq!(f.candidate(), (1, 0)); // skips the id byte
         assert_eq!(f.lit_report().data, vec![2, 1, 0]);
         f.next();
@@ -653,11 +647,10 @@ mod tests {
         assert_eq!(f.candidate(), (2, 7));
         assert_eq!(f.dark_report().data, vec![2, 0, 0]);
         // Unnumbered report: bit 0 of byte 0 is a candidate and no id is written.
-        let f = LedFinder::new(0, 2, true);
+        let f = LedFinder::new(0, 2);
         assert_eq!(f.lit_report().data, vec![1, 0]);
-        assert_eq!(f.lit_report().kind, OutKind::Feature);
         // A length of zero or a huge one is clamped.
-        assert_eq!(LedFinder::new(0, 0, false).dark_report().data.len(), 1);
-        assert_eq!(LedFinder::new(0, usize::MAX, false).dark_report().data.len(), MAX_REPORT);
+        assert_eq!(LedFinder::new(0, 0).dark_report().data.len(), 1);
+        assert_eq!(LedFinder::new(0, usize::MAX).dark_report().data.len(), MAX_REPORT);
     }
 }

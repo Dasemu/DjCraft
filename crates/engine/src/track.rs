@@ -3,7 +3,7 @@
 use djcraft_analysis::{Key, TrackAnalysis, WaveformSummary};
 use djcraft_dsp::interp::SampleSource;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Rigid beat grid: constant BPM anchored at the first beat.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -89,6 +89,10 @@ pub struct Track {
     pub library_id: Option<i64>,
     /// Path on disk.
     pub path: String,
+    // ---- stems ----
+    /// Separated stems, set once by a background job after loading (see `stems.rs`).
+    /// Reading is a lock-free atomic load, so the audio thread may check it every block.
+    stems: OnceLock<crate::stems::Stems>,
 }
 
 impl Track {
@@ -118,6 +122,7 @@ impl Track {
             artist,
             library_id,
             path,
+            stems: OnceLock::new(),
         }
     }
 
@@ -134,6 +139,7 @@ impl Track {
             artist: String::new(),
             library_id: None,
             path: String::new(),
+            stems: OnceLock::new(),
         }
     }
 
@@ -146,6 +152,21 @@ impl Track {
     /// Duration in seconds.
     pub fn duration_secs(&self) -> f64 {
         self.frames() as f64 / self.sample_rate as f64
+    }
+
+    /// Separated stems, once available.
+    #[inline]
+    pub fn stems(&self) -> Option<&crate::stems::Stems> {
+        self.stems.get()
+    }
+
+    /// Attach stems (once). Fails when they do not match the track's length and rate
+    /// or the track already has stems (the rejected stems are dropped by the caller's thread).
+    pub fn set_stems(&self, stems: crate::stems::Stems) -> Result<(), &'static str> {
+        if stems.frames() != self.frames() || stems.sample_rate() != self.sample_rate {
+            return Err("stems do not match the track");
+        }
+        self.stems.set(stems).map_err(|_| "the track already has stems")
     }
 
     /// Shared pointer for handing to the engine.
@@ -168,16 +189,16 @@ impl SampleSource for Track {
 
 /// A view of a track that wraps reads into a loop region. Used by the time
 /// stretcher so grains read across a loop boundary come from inside the loop.
-pub struct LoopedSource<'a> {
+pub struct LoopedSource<'a, S: SampleSource + ?Sized = Track> {
     /// Underlying track.
-    pub track: &'a Track,
+    pub track: &'a S,
     /// Loop start frame (inclusive).
     pub start: f64,
     /// Loop end frame (exclusive).
     pub end: f64,
 }
 
-impl SampleSource for LoopedSource<'_> {
+impl<S: SampleSource + ?Sized> SampleSource for LoopedSource<'_, S> {
     #[inline]
     fn frames(&self) -> usize {
         self.track.frames()

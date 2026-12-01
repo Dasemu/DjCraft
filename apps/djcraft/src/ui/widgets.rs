@@ -16,7 +16,7 @@ pub fn knob(
     label: &str,
     size: f32,
 ) -> Response {
-    knob_colored(ui, value, min, max, default, label, size, theme::ACCENT, false)
+    knob_colored(ui, value, min, max, default, label, size, theme::tokens().accent, false)
 }
 
 /// Knob with custom colour; `bipolar` draws the arc from the centre.
@@ -67,7 +67,7 @@ pub fn knob_colored(
     let sweep = 1.5 * PI;
     let t = ((*value - min) / range).clamp(0.0, 1.0);
     // Background arc.
-    arc(painter, center, radius, start, start + sweep, Stroke::new(3.0_f32, theme::PANEL_LIGHT));
+    arc(painter, center, radius, start, start + sweep, Stroke::new(3.0_f32, theme::tokens().knob_track));
     // Value arc.
     if bipolar {
         let mid = start + sweep * 0.5;
@@ -81,21 +81,21 @@ pub fn knob_colored(
     painter.circle_filled(
         center,
         body_r,
-        if response.hovered() { Color32::from_rgb(0x3a, 0x3e, 0x48) } else { theme::PANEL_LIGHT },
+        if response.hovered() { theme::tokens().knob_hover } else { theme::tokens().knob_body },
     );
-    painter.circle_stroke(center, body_r, Stroke::new(1.0_f32, theme::BORDER));
+    painter.circle_stroke(center, body_r, Stroke::new(1.0_f32, theme::tokens().border));
     let angle = start + sweep * t;
     let dir = Vec2::new(angle.cos(), angle.sin());
     painter.line_segment(
         [center + dir * (body_r * 0.35), center + dir * (body_r - 1.0)],
-        Stroke::new(2.0_f32, Color32::WHITE),
+        Stroke::new(2.0_f32, theme::tokens().knob_pointer),
     );
     painter.text(
         Pos2::new(rect.center().x, rect.bottom() - 6.0),
         Align2::CENTER_CENTER,
         label,
-        FontId::proportional(10.0),
-        theme::DIM,
+        FontId::proportional(theme::tokens().font_small),
+        theme::tokens().dim,
     );
     if response.hovered() || response.dragged() {
         response = response.on_hover_text(format!("{label}: {value:.2}"));
@@ -119,11 +119,11 @@ fn arc(painter: &egui::Painter, center: Pos2, radius: f32, from: f32, to: f32, s
 
 fn level_color(t: f32) -> Color32 {
     if t > 0.93 {
-        theme::RED
+        theme::tokens().meter_high
     } else if t > 0.75 {
-        theme::YELLOW
+        theme::tokens().meter_mid
     } else {
-        theme::GREEN
+        theme::tokens().meter_low
     }
 }
 
@@ -137,7 +137,7 @@ fn db_to_meter(peak: f32) -> f32 {
 pub fn vu_vertical(ui: &mut Ui, left: f32, right: f32, size: Vec2) {
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(2), Color32::from_rgb(0x0c, 0x0d, 0x10));
+    painter.rect_filled(rect, CornerRadius::same(theme::tokens().radius_xs), theme::tokens().well);
     let w = (rect.width() - 3.0) / 2.0;
     for (i, lvl) in [left, right].iter().enumerate() {
         let x0 = rect.left() + 1.0 + i as f32 * (w + 1.0);
@@ -163,7 +163,7 @@ pub fn vu_vertical(ui: &mut Ui, left: f32, right: f32, size: Vec2) {
 pub fn vu_horizontal(ui: &mut Ui, left: f32, right: f32, width: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 14.0), Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(2), Color32::from_rgb(0x0c, 0x0d, 0x10));
+    painter.rect_filled(rect, CornerRadius::same(theme::tokens().radius_xs), theme::tokens().well);
     let h = (rect.height() - 3.0) / 2.0;
     for (i, lvl) in [left, right].iter().enumerate() {
         let y0 = rect.top() + 1.0 + i as f32 * (h + 1.0);
@@ -191,40 +191,43 @@ pub fn pad(ui: &mut Ui, label: &str, color: Color32, lit: bool, size: Vec2) -> R
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let painter = ui.painter();
     let pressed = response.is_pointer_button_down_on();
-    let fill = if lit || pressed {
-        color
-    } else {
-        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 40)
-    };
-    painter.rect_filled(rect, CornerRadius::same(4), fill);
+    let fill = if lit || pressed { color } else { theme::with_alpha(color, 40) };
+    painter.rect_filled(rect, CornerRadius::same(theme::tokens().radius_md), fill);
     painter.rect_stroke(
         rect,
-        CornerRadius::same(4),
-        Stroke::new(1.0_f32, if response.hovered() { Color32::WHITE } else { color }),
+        CornerRadius::same(theme::tokens().radius_md),
+        Stroke::new(1.0_f32, if response.hovered() { theme::tokens().focus_ring } else { color }),
         egui::StrokeKind::Inside,
     );
-    let text_color = if lit || pressed { Color32::BLACK } else { theme::TEXT };
-    painter.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(11.0), text_color);
+    let text_color = if lit || pressed { theme::readable_on(color) } else { theme::tokens().text };
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(theme::tokens().font_body),
+        text_color,
+    );
     response
 }
 
 /// Toggle-style button that lights up when active.
 pub fn toggle(ui: &mut Ui, label: &str, active: bool, color: Color32) -> Response {
-    let fill = if active { color } else { theme::PANEL_LIGHT };
-    let text = if active { Color32::BLACK } else { theme::TEXT };
+    let fill = if active { color } else { theme::tokens().panel_light };
+    let text = if active { theme::readable_on(color) } else { theme::tokens().text };
     ui.add(
-        egui::Button::new(egui::RichText::new(label).color(text).size(11.0))
+        egui::Button::new(egui::RichText::new(label).color(text).size(theme::tokens().font_body))
             .fill(fill)
-            .min_size(Vec2::new(0.0, 22.0)),
+            .min_size(Vec2::new(0.0, theme::tokens().control_height)),
     )
 }
 
 /// Momentary button sized for transport controls.
 pub fn big_button(ui: &mut Ui, label: &str, active: bool, color: Color32, size: Vec2) -> Response {
-    let fill = if active { color } else { theme::PANEL_LIGHT };
-    let text = if active { Color32::BLACK } else { theme::TEXT };
+    let fill = if active { color } else { theme::tokens().panel_light };
+    let text = if active { theme::readable_on(color) } else { theme::tokens().text };
     ui.add_sized(
         size,
-        egui::Button::new(egui::RichText::new(label).color(text).size(13.0).strong()).fill(fill),
+        egui::Button::new(egui::RichText::new(label).color(text).size(theme::tokens().font_label).strong())
+            .fill(fill),
     )
 }

@@ -16,7 +16,6 @@ djcraft-midi.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 toml.workspace = true
-hidapi.workspace = true
 crossbeam-channel.workspace = true
 parking_lot.workspace = true
 log.workspace = true

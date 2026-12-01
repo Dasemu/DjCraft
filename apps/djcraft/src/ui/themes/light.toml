@@ -1,0 +1,73 @@
+# Light theme for bright rooms. The waveform stays dark so its coloured bands keep their contrast.
+schema = "djcraft-theme"
+schema_version = 1
+name = "Light"
+base = "dark"
+mode = "light"
+
+[surface]
+background = "#eceef3"
+panel = "#ffffff"
+raised = "#e1e5ee"
+sunken = "#d9dde7"
+striped = "#f3f5f9"
+
+[line]
+border = "#8b91a1"
+control_edge = "#6b7280"
+
+[text]
+normal = "#1b1e26"
+muted = "#4a5060"
+strong = "#000000"
+on_accent = "#000000"
+on_danger = "#ffffff"
+
+[accent]
+solid = "#0b6bb8"
+
+[state]
+hover = "#d3d8e2"
+selected = "#b9dcf5"
+
+[status]
+good = "#1a7f37"
+warn = "#8a5a00"
+bad = "#c62828"
+
+[deck]
+a = "#0b6bb8"
+b = "#c2410c"
+c = "#1a7f37"
+d = "#9333ea"
+
+[pad]
+1 = "#d32f2f"
+2 = "#c25e00"
+3 = "#a67c00"
+4 = "#2e7d32"
+5 = "#00838f"
+6 = "#1565c0"
+7 = "#8e24aa"
+8 = "#c2185b"
+
+[wave]
+background = "#1d2028"
+low = "#3d7bff"
+loop = "#4cd964"
+
+[knob]
+body = "#e1e5ee"
+track = "#c3c9d6"
+hover = "#cfd5e1"
+pointer = "#1b1e26"
+
+[jog]
+rim = "#cfd4de"
+platter = "#e6e9f0"
+
+[focus]
+ring = "#1b1e26"
+
+[stroke]
+control = 1.0

@@ -19,6 +19,7 @@ pub mod bpm;
 pub mod decode;
 pub mod key;
 pub mod loudness;
+pub mod stems;
 pub mod stft;
 pub mod waveform;
 
