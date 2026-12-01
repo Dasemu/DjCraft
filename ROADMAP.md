@@ -26,6 +26,23 @@ Feature parity with commercial DJ suites is the goal; this is where 0.1.0 stands
 - Pad modes: roll, slicer, pitch play
 - Plugin FX: LV2/VST3/CLAP hosting
 
+## ArtCraft suite integration
+
+DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, in this order:
+
+- **Never-crash lints**: deny `clippy::unwrap_used`, `expect_used`, `panic`, `todo`, `unreachable`
+  in every production crate root and fix what they report
+- **Command registry**: every user-visible action becomes a registered command (id, label,
+  shortcut, params, `enabled`, `run`) that the UI, keyboard, MIDI and CLI all dispatch
+- **Automation interface**: JSON control channel and `djcraft-cli mcp` with confined file access
+  (`--automation-read-root` / `--automation-write-root`), on the suite's control protocol
+- **Shared libraries**: move audio decoding and waveform peaks onto `craft-audio`, and reuse
+  craft-libs UI components where they exist, instead of app-local copies
+- **Translations** through craft-i18n with English keys
+- **Theme tokens**: colours, sizes and fonts from tokens, so every suite theme applies
+- **Accessibility**: keyboard reach, roles and names for every control, contrast
+- **Web build** (`apps/djcraft-web`) once the engine has a Web Audio backend
+
 ## Non-goals
 
 - Proprietary content delivery or subscriptions. Streaming-service catalogues depend on the services'
