@@ -36,6 +36,7 @@ pub mod mixer;
 pub mod recorder;
 pub mod sampler;
 pub mod state;
+pub mod stems;
 pub mod track;
 
 pub use audio_io::{AudioConfig, AudioDeviceInfo, AudioStream};
@@ -44,4 +45,5 @@ pub use deck::{Deck, LoopState};
 pub use dvs::{DvsDeckConfig, DvsMode};
 pub use engine::{Engine, EngineHandle, EngineSnapshot, NUM_DECKS, NUM_FX_SLOTS, NUM_SAMPLER_PADS};
 pub use state::{DeckState, SharedState};
+pub use stems::{Stem, StemShortcut};
 pub use track::{BeatGrid, CuePoint, Track};

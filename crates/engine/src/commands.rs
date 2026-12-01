@@ -208,6 +208,16 @@ pub enum Command {
     /// Timecode, input routing and pitch settings for a deck.
     SetDvsConfig(DeckId, crate::dvs::DvsDeckConfig),
 
+    // ---- stems ----
+    /// Stem fader gain 0..1.
+    SetStemGain(DeckId, crate::stems::Stem, f32),
+    /// Mute a stem.
+    SetStemMute(DeckId, crate::stems::Stem, bool),
+    /// Solo a stem (any solo silences the stems that are not soloed).
+    SetStemSolo(DeckId, crate::stems::Stem, bool),
+    /// Acapella / instrumental toggles and reset.
+    StemShortcut(DeckId, crate::stems::StemShortcut),
+
     // ---- misc ------------------------------------------------------------
     /// Stop everything (panic button).
     StopAll,

@@ -132,8 +132,31 @@ pub fn translate(ev: &ControlEvent) -> Option<(&'static str, Value)> {
         Action::Automix => press("automix.toggle", json!({})),
         Action::AutomixSkip => press("automix.skip", json!({})),
         Action::DvsMode { deck: d } => press("deck.dvs_mode.cycle", json!({"deck": deck(d)})),
+        // ---- stems ----
+        Action::StemGain { deck: d, stem } => {
+            let stem = stem_id(stem);
+            if ev.relative {
+                let delta =
+                    if ev.value.is_finite() { (f64::from(ev.value) * 0.02).clamp(-1.0, 1.0) } else { 0.0 };
+                Some(("deck.stem.gain", json!({"deck": deck(d), "stem": stem, "delta": delta})))
+            } else {
+                Some(("deck.stem.gain", json!({"deck": deck(d), "stem": stem, "value": v})))
+            }
+        }
+        Action::StemMute { deck: d, stem } => {
+            press("deck.stem.mute", json!({"deck": deck(d), "stem": stem_id(stem)}))
+        }
+        Action::StemSolo { deck: d, stem } => {
+            press("deck.stem.solo", json!({"deck": deck(d), "stem": stem_id(stem)}))
+        }
+        Action::StemAcapella { deck: d } => press("deck.stem.acapella", json!({"deck": deck(d)})),
+        Action::StemInstrumental { deck: d } => press("deck.stem.instrumental", json!({"deck": deck(d)})),
         Action::Shift | Action::None => None,
     }
+}
+
+fn stem_id(i: usize) -> &'static str {
+    crate::stems::STEM_IDS.get(i).copied().unwrap_or("other")
 }
 
 fn eq(d: usize, band: &str, v: f64) -> Option<(&'static str, Value)> {

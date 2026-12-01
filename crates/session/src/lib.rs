@@ -23,6 +23,7 @@ pub mod queue;
 pub mod registry;
 pub mod render;
 pub mod state;
+pub mod stems;
 
 pub use access::FileAccess;
 pub use config::{AppConfig, Paths, TEMPO_RANGES};
@@ -138,6 +139,8 @@ pub struct Session {
     pub access: FileAccess,
     pub persist_config: bool,
     render: render::Render,
+    /// Stem separation jobs per deck.
+    pub stems: stems::StemJobs,
 }
 
 impl Session {
@@ -203,6 +206,7 @@ impl Session {
             access,
             persist_config,
             render: render::Render::default(),
+            stems: Default::default(),
         };
         session.push_initial_state();
         if let Some(e) = session.audio_error.clone() {
@@ -319,6 +323,7 @@ impl Session {
             for (s, fx) in deck.fx.iter().enumerate() {
                 self.push_fx(FxTarget::Deck(d), s, fx);
             }
+            stems::push_state(self, d);
             // An offline engine has a bounded command queue and no clock: apply as we go.
             self.settle();
         }
@@ -392,6 +397,7 @@ impl Session {
             self.handle_load_result(res);
         }
         self.poll_scanner();
+        stems::poll(self);
         self.engine.collect_garbage();
         self.mark_played_if_needed();
         self.tick_automix();
@@ -475,6 +481,7 @@ impl Session {
 
     /// Persist cues and settings and stop recording and streaming (on exit).
     pub fn shutdown(&mut self) {
+        stems::shutdown(self);
         self.save_all_cues();
         if self.engine.is_recording() {
             let _ = self.engine.stop_recording();
@@ -630,6 +637,7 @@ impl Session {
                         deck.duration_secs = track.duration_secs();
                         deck.library_id = track.library_id;
                         let lib_id = track.library_id;
+                        stems::on_track_loaded(self, d, &track);
                         self.send(Command::LoadTrack(d, track));
                         // Store fresh analysis and restore saved cues.
                         if let Some(id) = lib_id {

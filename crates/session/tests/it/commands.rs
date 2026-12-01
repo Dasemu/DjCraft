@@ -118,3 +118,43 @@ fn every_command_is_listed_with_a_unique_id() {
     assert_eq!(rec["enabled"], false);
     assert!(rec["disabled_reason"].is_string());
 }
+
+#[test]
+fn stems_separate_offline_and_the_presets_change_the_sound() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = loaded_session(dir.path());
+    let st = run(&mut s, "deck.stem.state", json!({"deck": 1}));
+    assert_eq!(st["available"], true, "an offline session separates on load: {st}");
+    assert_eq!(st["status"], "ready");
+
+    let render = |s: &mut djcraft_session::Session, name: &str| {
+        let path = dir.path().join(name);
+        run(s, "deck.play", json!({"deck": 1, "state": "pause"}));
+        run(s, "deck.seek", json!({"deck": 1, "seconds": 2.0}));
+        run(s, "render.start", json!({"path": path}));
+        run(s, "deck.play", json!({"deck": 1, "state": "play"}));
+        run(s, "session.advance", json!({"seconds": 1.0}));
+        run(s, "render.stop", json!({}));
+        let mut r = hound::WavReader::open(&path).unwrap();
+        r.samples::<f32>().map(|x| f64::from(x.unwrap()).powi(2)).sum::<f64>()
+    };
+    let full = render(&mut s, "full.wav");
+    // Acapella of a click track: the clicks are percussive, so far less is left.
+    let st = run(&mut s, "deck.stem.acapella", json!({"deck": 1}));
+    assert_eq!(st["acapella"], true);
+    assert_eq!(st["stems"]["drums"]["audible"], false);
+    let acapella = render(&mut s, "acapella.wav");
+    assert!(acapella < full * 0.3, "acapella energy {acapella} vs full {full}");
+    // Pressing it again returns to the full mix.
+    run(&mut s, "deck.stem.acapella", json!({"deck": 1}));
+    assert!(s.decks[0].stems.mute.iter().all(|m| !m));
+
+    // Gain, mute and solo reach the session state and the deck dump.
+    run(&mut s, "deck.stem.gain", json!({"deck": 1, "stem": "bass", "value": 0.25}));
+    run(&mut s, "deck.stem.gain", json!({"deck": 1, "stem": "bass", "delta": 0.5}));
+    run(&mut s, "deck.stem.solo", json!({"deck": 1, "stem": "vocals"}));
+    let deck = run(&mut s, "deck.state", json!({"deck": 1}));
+    assert!((deck["stems"]["stems"]["bass"]["gain"].as_f64().unwrap() - 0.75).abs() < 1e-6, "{deck}");
+    assert_eq!(deck["stems"]["stems"]["vocals"]["solo"], true);
+    assert_eq!(deck["stems"]["stems"]["other"]["audible"], false);
+}

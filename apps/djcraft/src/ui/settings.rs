@@ -178,6 +178,8 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
 
         ui.separator();
         save |= super::broadcast::settings_section(app, ui);
+        ui.separator();
+        save |= super::stems::settings_section(app, ui);
 
         ui.separator();
         ui.heading("Library");

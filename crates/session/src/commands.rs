@@ -92,6 +92,13 @@ fn load_outcome(s: &Session, d: usize) -> Result<Value, String> {
     Ok(json!({"deck": d + 1, "loading": deck.loading, "title": deck.title, "artist": deck.artist}))
 }
 
+const STEM: ParamSpec =
+    req("stem", ParamType::Choice(&crate::stems::STEM_IDS), "vocals, drums, bass or other");
+
+fn stem_arg(a: &crate::registry::Args) -> Result<djcraft_engine::Stem, String> {
+    djcraft_engine::Stem::parse(a.text("stem")?).ok_or_else(|| "unknown stem".to_string())
+}
+
 fn toggle_or(on: Option<bool>, current: bool) -> bool {
     on.unwrap_or(!current)
 }
@@ -1320,6 +1327,124 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, _| {
             let summary = s.finish_render()?.ok_or("no render is running")?;
             serde_json::to_value(summary).map_err(|e| e.to_string())
+        },
+    },    // ------------------------------------------------------------------ stems
+    CommandSpec {
+        id: "deck.stem.gain",
+        label: "Stem level",
+        help: "Set a stem's fader level (`value` 0–1) or move it by `delta`. Stems are a \
+               signal-processing approximation (docs/STEMS.md).",
+        params: &[
+            DECK,
+            STEM,
+            opt("value", UNIT, "level 0–1"),
+            opt("delta", ParamType::Number { min: -1.0, max: 1.0 }, "change of level"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let stem = stem_arg(a)?;
+            let current = s.decks[d].stems.gain[stem.index()];
+            let v = match (a.opt_number("value"), a.opt_number("delta")) {
+                (Some(v), _) => v as f32,
+                (None, Some(delta)) => current + delta as f32,
+                (None, None) => return Err("give `value` or `delta`".into()),
+            };
+            s.set_stem_gain(d, stem, v);
+            Ok(json!({"stem": stem.id(), "gain": s.decks[d].stems.gain[stem.index()]}))
+        },
+    },
+    CommandSpec {
+        id: "deck.stem.mute",
+        label: "Mute stem",
+        help: "Mute or unmute a stem (toggles unless `on` is given).",
+        params: &[DECK, STEM, ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let stem = stem_arg(a)?;
+            let on = toggle_or(a.opt_bool("on"), s.decks[d].stems.mute[stem.index()]);
+            s.set_stem_mute(d, stem, on);
+            Ok(json!({"stem": stem.id(), "mute": on}))
+        },
+    },
+    CommandSpec {
+        id: "deck.stem.solo",
+        label: "Solo stem",
+        help: "Solo a stem (toggles unless `on` is given); any solo silences the others.",
+        params: &[DECK, STEM, ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let stem = stem_arg(a)?;
+            let on = toggle_or(a.opt_bool("on"), s.decks[d].stems.solo[stem.index()]);
+            s.set_stem_solo(d, stem, on);
+            Ok(json!({"stem": stem.id(), "solo": on}))
+        },
+    },
+    CommandSpec {
+        id: "deck.stem.acapella",
+        label: "Acapella",
+        help: "Vocals only; again for the full mix.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            s.stem_shortcut(d, djcraft_engine::StemShortcut::Acapella);
+            Ok(crate::stems::inspect(s, d))
+        },
+    },
+    CommandSpec {
+        id: "deck.stem.instrumental",
+        label: "Instrumental",
+        help: "Everything but the vocals; again for the full mix.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            s.stem_shortcut(d, djcraft_engine::StemShortcut::Instrumental);
+            Ok(crate::stems::inspect(s, d))
+        },
+    },
+    CommandSpec {
+        id: "deck.stem.reset",
+        label: "Unmute all stems",
+        help: "Clear every stem mute and solo (fader levels stay).",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            s.stem_shortcut(d, djcraft_engine::StemShortcut::Reset);
+            Ok(crate::stems::inspect(s, d))
+        },
+    },
+    CommandSpec {
+        id: "deck.stem.state",
+        label: "Stem state",
+        help: "Separation status and the stem controls of a deck.",
+        params: &[DECK],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, a| Ok(crate::stems::inspect(s, a.deck("deck")?)),
+    },
+    CommandSpec {
+        id: "stems.enable",
+        label: "Stem separation",
+        help: "Separate loaded tracks into stems (toggles unless `on` is given); applies to the next load.",
+        params: &[ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let on = toggle_or(a.opt_bool("on"), s.config.stems.enabled);
+            s.config.stems.enabled = on;
+            s.save_config();
+            Ok(json!({"enabled": on}))
         },
     },
 ];

@@ -4,6 +4,7 @@
 //! folder scanned from the command line shows up in the app's library, and the other way round.
 
 mod automation;
+mod stems;
 
 use clap::{Parser, Subcommand};
 use djcraft_library::{Library, ScanEvent, Scanner, TrackQuery};
@@ -64,6 +65,18 @@ enum Cmd {
     },
     /// Print where DjCraft keeps its settings and library.
     Paths,
+    /// Split a file into vocals, drums, bass and other WAV files (signal-processing
+    /// approximation, not a trained separator).
+    Stems {
+        /// Audio file to separate.
+        file: PathBuf,
+        /// Folder for `<name>.<stem>.wav` (created if missing).
+        #[arg(long)]
+        out: PathBuf,
+        /// Do not print progress.
+        #[arg(long)]
+        quiet: bool,
+    },
     /// List the registered commands (ids, labels, parameters).
     Commands {
         /// Print JSON instead of text.
@@ -266,6 +279,7 @@ fn main() -> ExitCode {
             paths();
             Ok(())
         }
+        Cmd::Stems { file, out, quiet } => stems::run(file, out, *quiet).map(|_| ()),
         Cmd::Commands { json } => automation::list(*json),
         Cmd::Run { cmds, library, render, keep_going, read_roots, write_roots } => {
             automation::run(automation::RunOptions {

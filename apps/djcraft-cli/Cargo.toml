@@ -30,7 +30,7 @@ crossbeam-channel.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+hound.workspace = true
 
 [dev-dependencies]
-hound.workspace = true
 tempfile.workspace = true

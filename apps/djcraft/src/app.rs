@@ -488,6 +488,11 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         Action::PadMode { deck, mode } => ("pad_mode".into(), d(deck), None, Some(mode as f64 + 1.0)),
         Action::PadModeNext { deck } => ("pad_mode_next".into(), d(deck), None, None),
         Action::Pad { deck, index } => ("pad".into(), d(deck), i(index), None),
+        a @ (Action::StemGain { .. }
+        | Action::StemMute { .. }
+        | Action::StemSolo { .. }
+        | Action::StemAcapella { .. }
+        | Action::StemInstrumental { .. }) => crate::stems::action_fields(a),
         Action::None => ("none".into(), None, None, None),
     }
 }

@@ -48,6 +48,8 @@ pub struct AppConfig {
     pub dvs: crate::dvs::DvsSettings,
     /// Hosted CLAP effect plugins: folders and slot assignments.
     pub plugins: crate::plugins::PluginSettings,
+    /// Stems: separation on/off and the disk cache limit.
+    pub stems: crate::stems::StemSettings,
 }
 
 impl Default for AppConfig {
@@ -72,6 +74,7 @@ impl Default for AppConfig {
             automix: crate::automix::AutomixConfig::default(),
             dvs: crate::dvs::DvsSettings::default(),
             plugins: crate::plugins::PluginSettings::default(),
+            stems: crate::stems::StemSettings::default(),
         }
     }
 }

@@ -112,6 +112,8 @@ pub struct DeckState {
     pub loop_roll: AtomicBool,
     /// Key shift of the key cue mode is overriding the deck's own key shift.
     pub key_cue: AtomicBool,
+    /// Stems: availability, per-stem gain, mute and solo.
+    pub stems: crate::stems::StemState,
 }
 
 /// Value of [`DeckState::slice`] when there is no slice (no beat grid).

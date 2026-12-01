@@ -91,7 +91,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 ## Commands
 
-77 session commands (`djcraft-cli commands` prints the current list). The desktop app adds
+85 session commands (`djcraft-cli commands` prints the current list). The desktop app adds
 `ui.settings.toggle`, `ui.midi.toggle`, `ui.shortcuts.toggle`, `ui.about.toggle`,
 `ui.fullscreen.toggle` and `app.quit`.
 
@@ -181,3 +181,11 @@ then opened: another program racing to swap a link in between is out of scope.
 | `session.advance` | Render `seconds` of the mix (offline sessions), into the render file when one is open. | `seconds` number 0–3600 | changes |
 | `render.start` | Write what session.advance renders to a WAV file (offline sessions). | `path` path | files |
 | `render.stop` | Close the render file; returns its length and peak. | — | files |
+| `deck.stem.gain` | Set a stem's fader level (`value` 0–1) or move it by `delta`. Stems are a signal-processing approximation (docs/STEMS.md). | `deck` deck 1–4 or A–D; `stem` one of vocals, drums, bass, other; [`value` number 0–1]; [`delta` number -1–1] | changes |
+| `deck.stem.mute` | Mute or unmute a stem (toggles unless `on` is given). | `deck` deck 1–4 or A–D; `stem` one of vocals, drums, bass, other; [`on` boolean] | changes |
+| `deck.stem.solo` | Solo a stem (toggles unless `on` is given); any solo silences the others. | `deck` deck 1–4 or A–D; `stem` one of vocals, drums, bass, other; [`on` boolean] | changes |
+| `deck.stem.acapella` | Vocals only; again for the full mix. | `deck` deck 1–4 or A–D | changes |
+| `deck.stem.instrumental` | Everything but the vocals; again for the full mix. | `deck` deck 1–4 or A–D | changes |
+| `deck.stem.reset` | Clear every stem mute and solo (fader levels stay). | `deck` deck 1–4 or A–D | changes |
+| `deck.stem.state` | Separation status and the stem controls of a deck. | `deck` deck 1–4 or A–D | query |
+| `stems.enable` | Separate loaded tracks into stems (toggles unless `on` is given); applies to the next load. | [`on` boolean] | changes |

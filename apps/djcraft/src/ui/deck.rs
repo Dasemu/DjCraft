@@ -246,6 +246,11 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
                 ui.add_space(4.0);
                 super::fx::chain(app, ui, djcraft_engine::FxTarget::Deck(d), accent);
             }
+            // Stems: only when there is room left under the other rows.
+            if ui.available_height() >= super::stems::STRIP_HEIGHT_COMPACT {
+                ui.add_space(4.0);
+                super::stems::strip(app, ui, d, accent);
+            }
         });
 
         // Right: tempo slider.

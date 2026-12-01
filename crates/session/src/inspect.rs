@@ -77,6 +77,7 @@ pub fn deck(s: &Session, d: usize) -> Value {
         "pfl": st.pfl.load(Ordering::Relaxed),
         "crossfader_assign": assign_name(deck.xfader_assign),
         "fx": deck.fx.iter().map(fx_json).collect::<Vec<_>>(),
+        "stems": crate::stems::inspect(s, d),
         "peak": st.peak_l.get().max(st.peak_r.get()),
     })
 }

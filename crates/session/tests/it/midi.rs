@@ -62,6 +62,11 @@ fn all_actions() -> Vec<Action> {
         Action::PadMode { deck, mode: 1 },
         Action::PadModeNext { deck },
         Action::Pad { deck, index },
+        Action::StemGain { deck, stem: 0 },
+        Action::StemMute { deck, stem: 1 },
+        Action::StemSolo { deck, stem: 3 },
+        Action::StemAcapella { deck },
+        Action::StemInstrumental { deck },
     ]
 }
 

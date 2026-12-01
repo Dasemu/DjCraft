@@ -11,7 +11,7 @@ mod ui;
 mod ui_commands;
 
 // Session modules the window code uses by their old paths (`crate::config::…`).
-use djcraft_session::{automix, broadcast, config, dvs, plugins};
+use djcraft_session::{automix, broadcast, config, dvs, plugins, stems};
 
 /// Command-line options.
 #[derive(Debug, Default, Clone)]

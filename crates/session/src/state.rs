@@ -67,6 +67,8 @@ pub struct Deck {
     pub xfader_assign: i8,
     /// Pad modes, cue labels/colours, saved loops, grid editor.
     pub perf: PerfUi,
+    /// Stem gain, mute and solo.
+    pub stems: crate::stems::StemControls,
 }
 
 impl Deck {
@@ -100,6 +102,7 @@ impl Deck {
             zoom_secs: cfg.waveform_zoom_secs,
             xfader_assign: if idx.is_multiple_of(2) { -1 } else { 1 },
             perf: Default::default(),
+            stems: Default::default(),
         }
     }
 

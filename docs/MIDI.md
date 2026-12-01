@@ -73,6 +73,9 @@ value = 8                 # loop length in beats
 | `automix` | — | toggle automix on/off |
 | `automix_skip` | — | start the next automix transition now |
 | `dvs_mode` | `deck` | cycles the deck's timecode mode: internal → relative → through (see [DVS.md](DVS.md)) |
+| `stem_gain` | `deck`, `index` 1–4 (vocals, drums, bass, other) | absolute fader or `relative` encoder; see [STEMS.md](STEMS.md) |
+| `stem_mute`, `stem_solo` | `deck`, `index` 1–4 | toggles; also `stem_mute_vocals`, `stem_solo_drums`, … with the stem in the name |
+| `stem_acapella` (alias `acapella`), `stem_instrumental` (alias `instrumental`) | `deck` | toggle vocals only / everything but vocals; press again for the full mix |
 
 Encoders: `relative` expects two's complement (1…63 up, 65…127 down), `relativesigned` expects sign-bit
 encoding (0x01 up, 0x41 down). `jog` is `relative` scaled for platters.
