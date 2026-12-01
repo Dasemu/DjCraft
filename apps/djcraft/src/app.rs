@@ -218,6 +218,8 @@ pub struct DjCraftApp {
     pub broadcast: crate::broadcast::BroadcastUi,
     pub queue: crate::queue_ctl::QueueState,
     pub dvs: crate::dvs::DvsApp,
+    /// Hosted CLAP effect plugins.
+    pub plugins: crate::plugins::PluginsApp,
 }
 
 impl DjCraftApp {
@@ -305,6 +307,7 @@ impl DjCraftApp {
             broadcast: Default::default(),
             queue: crate::queue_ctl::QueueState::new(config.automix),
             dvs: crate::dvs::DvsApp::default(),
+            plugins: Default::default(),
             paths,
             config,
             engine,
@@ -424,6 +427,7 @@ impl DjCraftApp {
             self.send(Command::SamplerLoop(i, pad.looped));
         }
         crate::dvs::on_engine_started(self);
+        crate::plugins::on_engine_started(self);
     }
 
     fn push_fx(&self, target: FxTarget, slot: usize, fx: &FxUi) {
@@ -1312,6 +1316,7 @@ impl eframe::App for DjCraftApp {
         self.tick_automix();
         self.release_expired_jog_bend();
         crate::broadcast::tick(self);
+        crate::plugins::tick(self);
         self.perf_housekeeping();
         if self.browser.dirty {
             self.refresh_browser();
@@ -1335,6 +1340,7 @@ impl eframe::App for DjCraftApp {
             let _ = self.engine.stop_recording();
         }
         crate::broadcast::stop(self);
+        crate::plugins::on_exit(self);
         self.config.save(&self.paths);
     }
 }

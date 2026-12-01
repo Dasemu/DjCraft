@@ -5,6 +5,10 @@
 //! `stop_processing`, `reset` and `process` are audio-thread functions. [`Instance`] exposes both
 //! sets; the safe layer (`crate::effect`) calls the first only from its main-thread handle and the
 //! second only from the processor the engine owns.
+//!
+//! Adapted from SoundCraft's `crates/clap-host/src/ffi/instance.rs` (storytold/soundcraft at
+//! a67a0632809021f7745cd20ddfb0ef1389759717, Copyright (c) 2026 ArtCraft Team and the SoundCraft
+//! contributors, MIT OR Apache-2.0); see `../ffi.rs` for what changed.
 
 use super::bundle::Bundle;
 use super::events::{

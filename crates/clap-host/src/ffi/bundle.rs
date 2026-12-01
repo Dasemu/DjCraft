@@ -1,4 +1,8 @@
 //! Loaded CLAP binaries: the entry point, the plugin factory and instance creation.
+//!
+//! Adapted from SoundCraft's `crates/clap-host/src/ffi/bundle.rs` (storytold/soundcraft at
+//! a67a0632809021f7745cd20ddfb0ef1389759717, Copyright (c) 2026 ArtCraft Team and the SoundCraft
+//! contributors, MIT OR Apache-2.0); see `../ffi.rs` for what changed.
 
 use super::host::{
     host_get_extension, host_request_callback, host_request_process, host_request_restart, HostState,

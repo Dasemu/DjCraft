@@ -1,4 +1,8 @@
 //! Event lists and state streams handed to plugins.
+//!
+//! Adapted from SoundCraft's `crates/clap-host/src/ffi/events.rs` (storytold/soundcraft at
+//! a67a0632809021f7745cd20ddfb0ef1389759717, Copyright (c) 2026 ArtCraft Team and the SoundCraft
+//! contributors, MIT OR Apache-2.0); see `../ffi.rs` for what changed.
 
 use super::MAX_STATE_BYTES;
 use clap_sys::events::{

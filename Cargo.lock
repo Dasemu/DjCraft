@@ -991,6 +991,7 @@ dependencies = [
  "directories",
  "djcraft-analysis",
  "djcraft-broadcast",
+ "djcraft-clap-host",
  "djcraft-dsp",
  "djcraft-engine",
  "djcraft-library",

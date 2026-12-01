@@ -33,6 +33,9 @@ djcraft (app, egui) ──▶ djcraft-engine ──▶ djcraft-dsp
   move; the previous `Arc` is pushed to a garbage ring and dropped by the UI thread, so the audio thread never
   frees megabytes of memory.
 * **Effects** pre-allocate every algorithm in each `FxSlot`; switching effects is a field assignment.
+* **Hosted plugins** (CLAP, `djcraft-clap-host`) are created and activated on the UI thread, move into an
+  `FxSlot` inside `Command::FxLoadPlugin`, and leave through a plugin garbage queue to be destroyed on the UI
+  thread. See `docs/PLUGINS.md`.
 
 ## Deck signal path
 

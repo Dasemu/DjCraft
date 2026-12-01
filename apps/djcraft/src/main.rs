@@ -11,6 +11,7 @@ mod keyboard;
 mod loader;
 mod midi_feedback;
 mod performance;
+mod plugins;
 mod queue_ctl;
 mod ui;
 
