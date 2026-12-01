@@ -95,8 +95,9 @@ mod tests {
         assert_eq!(d.playlists.len(), 1);
         assert_eq!(d.playlists[0].name, "My Mix");
         assert_eq!(d.unresolved, 1);
-        let p: Vec<_> = d.playlists[0].paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
-        assert_eq!(p, ["/lists/sub/a.mp3", "/abs/b.flac", "C:/Music/c d.mp3"]);
+        // Compared as paths, not text: joining onto the playlist folder uses the platform's separator.
+        let expected = ["/lists/sub/a.mp3", "/abs/b.flac", "C:/Music/c d.mp3"].map(PathBuf::from);
+        assert_eq!(d.playlists[0].paths, expected);
         assert_eq!(d.tracks[0].artist, "Some Artist");
         assert_eq!(d.tracks[0].title, "Some Title");
         assert_eq!(d.tracks[0].duration_secs, Some(215.0));
