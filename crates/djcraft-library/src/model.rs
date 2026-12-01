@@ -1,0 +1,199 @@
+//! Library data types.
+
+use djcraft_analysis::Key;
+use serde::{Deserialize, Serialize};
+
+/// A track row in the library.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TrackRow {
+    /// Database id.
+    pub id: i64,
+    /// Absolute path.
+    pub path: String,
+    /// Title (falls back to file name).
+    pub title: String,
+    /// Artist.
+    pub artist: String,
+    /// Album.
+    pub album: String,
+    /// Genre.
+    pub genre: String,
+    /// Year.
+    pub year: Option<i32>,
+    /// Duration in seconds.
+    pub duration_secs: f64,
+    /// Detected or tagged BPM.
+    pub bpm: Option<f32>,
+    /// Musical key.
+    pub key: Option<Key>,
+    /// Auto gain in dB.
+    pub gain_db: f32,
+    /// First beat in seconds (beat grid anchor).
+    pub first_beat_secs: f64,
+    /// Rating 0–5.
+    pub rating: u8,
+    /// Play count.
+    pub play_count: u32,
+    /// Last played (unix seconds).
+    pub last_played: Option<i64>,
+    /// Added (unix seconds).
+    pub added: i64,
+    /// Whether analysis has run.
+    pub analyzed: bool,
+    /// File size in bytes.
+    pub file_size: u64,
+    /// File modification time (unix seconds) at scan.
+    pub mtime: i64,
+    /// Bitrate in kbps if known.
+    pub bitrate_kbps: Option<u32>,
+    /// Comment tag.
+    pub comment: String,
+    /// Colour tag 0xRRGGBB (0 = none).
+    pub color: u32,
+}
+
+impl TrackRow {
+    /// Key as a Camelot string, or empty.
+    pub fn camelot(&self) -> String {
+        self.key.map(|k| k.camelot()).unwrap_or_default()
+    }
+
+    /// "Artist - Title" display string.
+    pub fn display(&self) -> String {
+        if self.artist.is_empty() {
+            self.title.clone()
+        } else {
+            format!("{} - {}", self.artist, self.title)
+        }
+    }
+}
+
+/// Playlist.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Playlist {
+    /// Id.
+    pub id: i64,
+    /// Name.
+    pub name: String,
+    /// Number of tracks.
+    pub track_count: u32,
+}
+
+/// Sort column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SortBy {
+    /// Title A–Z.
+    Title,
+    /// Artist A–Z.
+    Artist,
+    /// Album.
+    Album,
+    /// BPM ascending.
+    Bpm,
+    /// Key (Camelot order).
+    Key,
+    /// Duration.
+    Duration,
+    /// Date added (newest first).
+    Added,
+    /// Rating (highest first).
+    Rating,
+    /// Play count.
+    PlayCount,
+    /// Genre.
+    Genre,
+}
+
+impl SortBy {
+    /// All options in UI order.
+    pub const ALL: [SortBy; 10] = [
+        SortBy::Title,
+        SortBy::Artist,
+        SortBy::Album,
+        SortBy::Genre,
+        SortBy::Bpm,
+        SortBy::Key,
+        SortBy::Duration,
+        SortBy::Added,
+        SortBy::Rating,
+        SortBy::PlayCount,
+    ];
+
+    /// Column label.
+    pub fn label(self) -> &'static str {
+        match self {
+            SortBy::Title => "Title",
+            SortBy::Artist => "Artist",
+            SortBy::Album => "Album",
+            SortBy::Bpm => "BPM",
+            SortBy::Key => "Key",
+            SortBy::Duration => "Time",
+            SortBy::Added => "Added",
+            SortBy::Rating => "Rating",
+            SortBy::PlayCount => "Plays",
+            SortBy::Genre => "Genre",
+        }
+    }
+
+    pub(crate) fn sql(self) -> &'static str {
+        match self {
+            SortBy::Title => "title COLLATE NOCASE ASC",
+            SortBy::Artist => "artist COLLATE NOCASE ASC, title COLLATE NOCASE ASC",
+            SortBy::Album => "album COLLATE NOCASE ASC, title COLLATE NOCASE ASC",
+            SortBy::Bpm => "bpm IS NULL, bpm ASC",
+            SortBy::Key => "key_camelot_num IS NULL, key_camelot_num ASC, key_minor ASC",
+            SortBy::Duration => "duration ASC",
+            SortBy::Added => "added DESC",
+            SortBy::Rating => "rating DESC, title COLLATE NOCASE ASC",
+            SortBy::PlayCount => "play_count DESC",
+            SortBy::Genre => "genre COLLATE NOCASE ASC, title COLLATE NOCASE ASC",
+        }
+    }
+}
+
+/// Track search/filter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TrackQuery {
+    /// Free text matched against title/artist/album/genre/comment.
+    pub text: String,
+    /// Restrict to a playlist.
+    pub playlist: Option<i64>,
+    /// Restrict to a folder prefix.
+    pub folder: Option<String>,
+    /// BPM range (inclusive).
+    pub bpm_range: Option<(f32, f32)>,
+    /// Only keys compatible with this one.
+    pub compatible_key: Option<Key>,
+    /// Sort column.
+    pub sort: SortBy,
+    /// Reverse the sort.
+    pub descending: bool,
+    /// Max rows.
+    pub limit: usize,
+}
+
+impl Default for TrackQuery {
+    fn default() -> Self {
+        Self {
+            text: String::new(),
+            playlist: None,
+            folder: None,
+            bpm_range: None,
+            compatible_key: None,
+            sort: SortBy::Artist,
+            descending: false,
+            limit: 5000,
+        }
+    }
+}
+
+/// Stored cue points for a track.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StoredCues {
+    /// Main cue (seconds).
+    pub cue_secs: Option<f64>,
+    /// Hot cues (seconds), `None` = empty slot.
+    pub hot_cues: Vec<Option<f64>>,
+    /// Saved loop (start, end) in seconds.
+    pub saved_loop: Option<(f64, f64)>,
+}

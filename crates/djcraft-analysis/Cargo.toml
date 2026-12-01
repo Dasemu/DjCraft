@@ -1,0 +1,25 @@
+[package]
+name = "djcraft-analysis"
+description = "Offline track analysis for DjCraft: decoding, BPM/beatgrid, musical key, waveform, loudness"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+djcraft-dsp.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+log.workspace = true
+serde.workspace = true
+rustfft.workspace = true
+realfft.workspace = true
+rubato.workspace = true
+symphonia.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+hound.workspace = true
+tempfile.workspace = true

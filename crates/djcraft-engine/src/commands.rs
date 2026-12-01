@@ -1,0 +1,165 @@
+//! Messages from the UI/controller side to the audio thread.
+
+use crate::track::Track;
+use djcraft_dsp::effects::FxKind;
+use djcraft_dsp::util::CrossfaderCurve;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// Deck index (0-based). The engine has [`crate::engine::NUM_DECKS`] decks.
+pub type DeckId = usize;
+
+/// Where an effect slot lives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FxTarget {
+    /// Per-deck effect chain.
+    Deck(DeckId),
+    /// Master bus effect chain.
+    Master,
+}
+
+/// Commands understood by the engine. All variants are `Send` and cheap to move.
+#[derive(Debug)]
+pub enum Command {
+    // ---- transport -------------------------------------------------------
+    /// Load a track into a deck (replaces the current one, stops playback).
+    LoadTrack(DeckId, Arc<Track>),
+    /// Remove the track from a deck.
+    Eject(DeckId),
+    /// Start playback.
+    Play(DeckId),
+    /// Pause playback (keeps position).
+    Pause(DeckId),
+    /// Toggle play/pause.
+    TogglePlay(DeckId),
+    /// Jump to the main cue point and stop (or set the cue when paused elsewhere).
+    Cue(DeckId),
+    /// "Cue" button pressed while paused: preview from cue while held.
+    CuePreview(DeckId, bool),
+    /// Jump to the main cue point and start playing (CUP / stutter).
+    CuePlay(DeckId),
+    /// Seek to an absolute frame.
+    Seek(DeckId, f64),
+    /// Seek to a fraction of the track (0.0..1.0).
+    SeekFraction(DeckId, f64),
+    /// Nudge position by frames (beat jump etc.).
+    SeekRelative(DeckId, f64),
+    /// Beat jump by N beats (negative = backwards).
+    BeatJump(DeckId, i32),
+
+    // ---- tempo / pitch ---------------------------------------------------
+    /// Set the tempo slider as a ratio (1.0 = original speed).
+    SetTempo(DeckId, f64),
+    /// Reset tempo to 1.0.
+    ResetTempo(DeckId),
+    /// Enable/disable key lock (master tempo).
+    SetKeyLock(DeckId, bool),
+    /// Pitch (key) shift in semitones, independent of tempo when key lock is on.
+    SetPitchSemitones(DeckId, f32),
+    /// Temporary tempo bend (pitch bend +/−), as a ratio multiplier; 1.0 = none.
+    SetBend(DeckId, f64),
+    /// Scratch mode: `true` when the jog wheel is touched (platter stopped).
+    SetScratching(DeckId, bool),
+    /// Scratch velocity (frames per output frame) while scratching.
+    ScratchVelocity(DeckId, f64),
+    /// Reverse playback.
+    SetReverse(DeckId, bool),
+    /// Slip mode: the hidden playhead keeps running during loops/scratch.
+    SetSlip(DeckId, bool),
+    /// Sync this deck's tempo (and phase) to the master deck.
+    Sync(DeckId),
+    /// Make this deck the sync master.
+    SetMaster(DeckId),
+    /// Align phase to the master deck without changing tempo.
+    PhaseAlign(DeckId),
+    /// Override the deck BPM (manual tap / edit).
+    SetBpm(DeckId, f64),
+    /// Move the beat grid anchor to the current position.
+    SetGridAnchorHere(DeckId),
+
+    // ---- cues / loops ----------------------------------------------------
+    /// Set the main cue point at the current position.
+    SetCueHere(DeckId),
+    /// Set hot cue `n` at the current position (if empty) or jump to it.
+    HotCue(DeckId, usize),
+    /// Delete hot cue `n`.
+    DeleteHotCue(DeckId, usize),
+    /// Set hot cue `n` to a specific frame (e.g. loading from the library).
+    SetHotCue(DeckId, usize, f64),
+    /// Set the main cue point to a frame.
+    SetCue(DeckId, f64),
+    /// Loop in at the current position.
+    LoopIn(DeckId),
+    /// Loop out at the current position and activate the loop.
+    LoopOut(DeckId),
+    /// Toggle an auto loop of `beats` beats (quantised to the grid).
+    AutoLoop(DeckId, f64),
+    /// Halve the current loop.
+    LoopHalve(DeckId),
+    /// Double the current loop.
+    LoopDouble(DeckId),
+    /// Exit the loop (or re-enter the last loop when inactive).
+    Reloop(DeckId),
+    /// Exit loop.
+    LoopExit(DeckId),
+    /// Enable/disable quantise for cues and loops.
+    SetQuantize(DeckId, bool),
+
+    // ---- mixer -----------------------------------------------------------
+    /// Channel trim/gain in dB.
+    SetGain(DeckId, f32),
+    /// Channel fader 0..1.
+    SetVolume(DeckId, f32),
+    /// 3-band EQ in dB (low, mid, high).
+    SetEq(DeckId, f32, f32, f32),
+    /// DJ filter knob −1..1.
+    SetFilter(DeckId, f32),
+    /// Headphone cue (PFL) on/off.
+    SetPfl(DeckId, bool),
+    /// Crossfader position 0..1.
+    SetCrossfader(f32),
+    /// Crossfader curve.
+    SetCrossfaderCurve(CrossfaderCurve),
+    /// Which side of the crossfader a deck is assigned to (−1 left, 0 thru, 1 right).
+    SetCrossfaderAssign(DeckId, i8),
+    /// Master volume 0..1.
+    SetMasterVolume(f32),
+    /// Headphone volume 0..1.
+    SetHeadphoneVolume(f32),
+    /// Headphone cue/master mix 0..1 (0 = cue only, 1 = master only).
+    SetHeadphoneMix(f32),
+    /// Enable/disable master limiter.
+    SetLimiter(bool),
+
+    // ---- effects ---------------------------------------------------------
+    /// Select the algorithm in a slot.
+    FxSelect(FxTarget, usize, FxKind),
+    /// Enable/disable a slot.
+    FxEnable(FxTarget, usize, bool),
+    /// Set a slot's macro parameter.
+    FxParam(FxTarget, usize, usize, f32),
+    /// Set a slot's dry/wet.
+    FxMix(FxTarget, usize, f32),
+
+    // ---- sampler ---------------------------------------------------------
+    /// Load a sample into a pad.
+    SamplerLoad(usize, Arc<Track>),
+    /// Trigger a pad (retrigger from start).
+    SamplerTrigger(usize),
+    /// Stop a pad.
+    SamplerStop(usize),
+    /// Pad volume 0..1.
+    SamplerVolume(usize, f32),
+    /// Pad loop on/off.
+    SamplerLoop(usize, bool),
+    /// Sampler master volume.
+    SamplerMasterVolume(f32),
+
+    // ---- recording -------------------------------------------------------
+    /// Start/stop tapping the master bus into the recorder ring.
+    SetRecording(bool),
+
+    // ---- misc ------------------------------------------------------------
+    /// Stop everything (panic button).
+    StopAll,
+}

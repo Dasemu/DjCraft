@@ -1,0 +1,68 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/djcraft-dsp",
+    "crates/djcraft-analysis",
+    "crates/djcraft-engine",
+    "crates/djcraft-library",
+    "crates/djcraft-midi",
+    "crates/djcraft-app",
+]
+default-members = ["crates/djcraft-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Dasemu/DjCraft"
+authors = ["DjCraft contributors"]
+
+[workspace.dependencies]
+djcraft-dsp = { path = "crates/djcraft-dsp" }
+djcraft-analysis = { path = "crates/djcraft-analysis" }
+djcraft-engine = { path = "crates/djcraft-engine" }
+djcraft-library = { path = "crates/djcraft-library" }
+djcraft-midi = { path = "crates/djcraft-midi" }
+
+anyhow = "1"
+thiserror = "2"
+log = "0.4"
+env_logger = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+rtrb = "0.3"
+rayon = "1.10"
+rustfft = "6"
+realfft = "3"
+rubato = "0.16"
+symphonia = { version = "0.5", features = ["all"] }
+cpal = "0.15"
+hound = "3.5"
+midir = "0.10"
+rusqlite = { version = "0.32", features = ["bundled"] }
+lofty = "0.21"
+walkdir = "2"
+directories = "5"
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "persistence"] }
+egui = "0.31"
+rfd = "0.15"
+chrono = { version = "0.4", features = ["serde"] }
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
