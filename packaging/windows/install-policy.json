@@ -1,0 +1,141 @@
+{
+  "id": "djcraft",
+  "name": "DjCraft",
+  "upgradeCode": "D1DA8CFE-811C-4A3F-83F2-BF24CC3DD38A",
+  "sources": [
+    "djcraft.wxs"
+  ],
+  "icon": "assets/app-icon/djcraft.ico",
+  "localization": [],
+  "extensions": [
+    "UI"
+  ],
+  "payloads": [
+    "NOTICE",
+    "djcraft-cli.exe",
+    "djcraft.exe"
+  ],
+  "registry": [
+    [
+      "-1",
+      "Software\\Classes\\DjCraft.Audio\\shell\\open\\command",
+      "",
+      "\"[#DjcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.mp3\\OpenWithProgids",
+      "DjCraft.Audio",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.flac\\OpenWithProgids",
+      "DjCraft.Audio",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.wav\\OpenWithProgids",
+      "DjCraft.Audio",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.ogg\\OpenWithProgids",
+      "DjCraft.Audio",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.m4a\\OpenWithProgids",
+      "DjCraft.Audio",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.aac\\OpenWithProgids",
+      "DjCraft.Audio",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.aif\\OpenWithProgids",
+      "DjCraft.Audio",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.aiff\\OpenWithProgids",
+      "DjCraft.Audio",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe",
+      "FriendlyAppName",
+      "DjCraft"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\shell\\open\\command",
+      "",
+      "\"[#DjcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\SupportedTypes",
+      ".mp3",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\SupportedTypes",
+      ".flac",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\SupportedTypes",
+      ".wav",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\SupportedTypes",
+      ".ogg",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\SupportedTypes",
+      ".m4a",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\SupportedTypes",
+      ".aac",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\SupportedTypes",
+      ".aif",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\djcraft.exe\\SupportedTypes",
+      ".aiff",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\djcraft.exe",
+      "",
+      "[#DjcraftExe]"
+    ]
+  ],
+  "mode": "dualScope"
+}

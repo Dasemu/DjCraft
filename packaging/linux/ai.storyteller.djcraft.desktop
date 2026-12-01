@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=DjCraft
+GenericName=DJ Software
+Comment=Mix music on decks with tempo sync, key lock and controller support
+Exec=djcraft %F
+TryExec=djcraft
+Icon=ai.storyteller.djcraft
+Terminal=false
+StartupNotify=true
+StartupWMClass=ai.storyteller.djcraft
+Categories=AudioVideo;Audio;Mixer;
+# Audio files: offered under "Open with" (each file goes onto the next deck). DjCraft never asks
+# to become the default player; the desktop's own default stays as it is.
+MimeType=audio/mpeg;audio/flac;audio/x-flac;audio/x-wav;audio/wav;audio/vnd.wave;audio/ogg;audio/x-vorbis+ogg;audio/mp4;audio/x-m4a;audio/aac;audio/x-aiff;audio/aiff;
+Keywords=DJ;mix;music;decks;turntable;crossfader;

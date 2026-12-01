@@ -1,5 +1,7 @@
 /target
 /target-*
+# Release packages written by packaging/ (docs/releasing.md)
+/dist/
 **/*.rs.bk
 *.pdb
 *.wav.tmp

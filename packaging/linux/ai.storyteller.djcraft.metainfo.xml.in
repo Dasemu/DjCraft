@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata (software centres). Template: packaging/linux/package.sh substitutes
+     @VERSION@ and @DATE@ from Cargo.toml and the build date. -->
+<component type="desktop-application">
+  <id>ai.storyteller.djcraft</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>DjCraft</name>
+  <summary>Mix music on decks with tempo sync and key lock</summary>
+  <developer id="ai.storyteller">
+    <name>DjCraft contributors</name>
+  </developer>
+  <description>
+    <p>
+      DjCraft is open-source DJ software. Load tracks onto up to four decks, match their tempo
+      and phase, and mix them with EQs, filters, effects and a crossfader.
+    </p>
+    <ul>
+      <li>Tempo, beat grid, key and loudness analysis of every track</li>
+      <li>Sync, key lock (time-stretching without pitch change), loops, cues and a sampler</li>
+      <li>A music library that scans folders and reads tags</li>
+      <li>MIDI controller support with editable mappings and MIDI learn</li>
+      <li>A command-line tool, djcraft-cli, that analyses tracks and manages the same library</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">ai.storyteller.djcraft.desktop</launchable>
+  <icon type="stock">ai.storyteller.djcraft</icon>
+  <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, where the release builds): no
+       vcs-browser. -->
+  <url type="homepage">https://github.com/Dasemu/DjCraft</url>
+  <url type="bugtracker">https://github.com/Dasemu/DjCraft/issues</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <keywords>
+    <keyword>dj</keyword>
+    <keyword>mix</keyword>
+    <keyword>decks</keyword>
+    <keyword>music</keyword>
+  </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Two decks with waveforms, the mixer and the track library</caption>
+      <image type="source" width="1600" height="920">https://raw.githubusercontent.com/Dasemu/DjCraft/main/docs/images/djcraft.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#9bdcfb</color>
+    <color type="primary" scheme_preference="dark">#1b1d23</color>
+  </branding>
+  <requires>
+    <display_length compare="ge">1024</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <provides>
+    <binary>djcraft</binary>
+    <binary>djcraft-cli</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

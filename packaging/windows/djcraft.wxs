@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DjCraft MSI (WiX v5), built by package.ps1. Adapted from storytold/soundcraft
+     packaging/windows/soundcraft.wxs (MIT OR Apache-2.0) with DjCraft's own UpgradeCode and
+     component GUIDs: never copy them into another product. install-policy.json records the
+     identity and registrations that storytold/craft-common-actions windows-install-policy checks. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="DjCraft" Manufacturer="DjCraft contributors" Version="$(var.Version)" UpgradeCode="D1DA8CFE-811C-4A3F-83F2-BF24CC3DD38A" Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="DjCraft DJ software" Manufacturer="DjCraft contributors" />
+    <?include $(sys.SOURCEFILEDIR)install-policy.wxi?>
+    <!-- Same-version upgrades let successive pre-releases of one X.Y.Z replace each other
+         (MSI versions are numeric, so 1.2.3-rc.1 and 1.2.3-rc.2 are both 1.2.3). -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of DjCraft is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="DjcraftIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="DjcraftIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Dasemu/DjCraft" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/Dasemu/DjCraft/releases" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Dasemu/DjCraft/issues" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="CraftSuiteFolder" Name="ArtCraft">
+        <Directory Id="INSTALLFOLDER" Name="DjCraft" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="DjCraft" Level="1">
+      <ComponentGroupRef Id="DjcraftFiles" />
+    </Feature>
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UI>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" Condition="NOT Installed" />
+    </UI>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="DjcraftFiles" Directory="INSTALLFOLDER">
+      <Component Id="DjcraftNotice">
+        <File Id="DjcraftNoticeFile" Source="$(var.BinDir)\NOTICE" KeyPath="yes" />
+      </Component>
+      <Component Id="DjcraftApp" Guid="FD766B76-0466-4553-A1D8-964656673B97">
+        <File Id="DjcraftExe" Source="$(var.BinDir)\djcraft.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="DjCraft" Description="DjCraft DJ software" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="DjcraftIcon.ico" IconIndex="0" />
+        </File>
+
+        <!-- Audio files: offered under "Open with" (each file goes onto the next deck), never
+             registered as the default program for a type. -->
+        <ProgId Id="DjCraft.Audio" Description="Audio File" Icon="DjcraftExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\DjCraft.Audio\shell\open\command" Value="&quot;[#DjcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.mp3\OpenWithProgids" Name="DjCraft.Audio" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.flac\OpenWithProgids" Name="DjCraft.Audio" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.wav\OpenWithProgids" Name="DjCraft.Audio" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.ogg\OpenWithProgids" Name="DjCraft.Audio" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.m4a\OpenWithProgids" Name="DjCraft.Audio" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.aac\OpenWithProgids" Name="DjCraft.Audio" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.aif\OpenWithProgids" Name="DjCraft.Audio" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.aiff\OpenWithProgids" Name="DjCraft.Audio" Value="" Type="string" />
+
+        <!-- "Open with" app list and the Run dialog (Win+R "djcraft"). -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe" Name="FriendlyAppName" Value="DjCraft" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\shell\open\command" Value="&quot;[#DjcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\SupportedTypes" Name=".mp3" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\SupportedTypes" Name=".flac" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\SupportedTypes" Name=".wav" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\SupportedTypes" Name=".ogg" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\SupportedTypes" Name=".m4a" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\SupportedTypes" Name=".aac" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\SupportedTypes" Name=".aif" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\djcraft.exe\SupportedTypes" Name=".aiff" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\djcraft.exe" Value="[#DjcraftExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\DjCraft" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <Component Id="DjcraftCli" Guid="E0D59A99-3B27-41CD-A160-6CEDCF375F5E">
+        <File Id="DjcraftCliExe" Source="$(var.BinDir)\djcraft-cli.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
