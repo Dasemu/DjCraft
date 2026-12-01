@@ -102,6 +102,10 @@ pub enum Action {
     Record,
     /// Shift modifier.
     Shift,
+    /// Toggle automix on/off.
+    Automix,
+    /// Start the next automix transition now.
+    AutomixSkip,
     /// Mapping has no action (placeholder).
     None,
 }
@@ -192,6 +196,8 @@ impl Action {
             "browse_down" => Action::BrowseDown,
             "record" => Action::Record,
             "shift" => Action::Shift,
+            "automix" => Action::Automix,
+            "automix_skip" => Action::AutomixSkip,
             "none" => Action::None,
             _ => return None,
         })

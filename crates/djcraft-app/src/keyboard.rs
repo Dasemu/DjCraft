@@ -90,6 +90,7 @@ pub fn handle(app: &mut DjCraftApp, ctx: &egui::Context) {
                 Key::R => app.load_selected_to_deck(1),
                 Key::Comma => app.show_settings = !app.show_settings,
                 Key::M => app.show_midi = !app.show_midi,
+                Key::Enter => app.queue_add_selected(),
                 Key::Q => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 _ => {}
             }

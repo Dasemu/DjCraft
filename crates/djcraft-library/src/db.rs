@@ -72,6 +72,10 @@ CREATE TABLE IF NOT EXISTS cues (
     track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS queue (
+    position INTEGER PRIMARY KEY,
+    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY,
     track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
@@ -89,7 +93,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 /// The library database.
 pub struct Library {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 fn now() -> i64 {

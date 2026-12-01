@@ -6,6 +6,7 @@
 
 pub mod db;
 pub mod model;
+pub mod queue;
 pub mod scanner;
 pub mod tags;
 

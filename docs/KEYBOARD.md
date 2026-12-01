@@ -24,6 +24,7 @@ decks C (left keys) and D (right keys).
 | Play / pause focused deck | `Space` |
 | Focus next deck | `Tab` |
 | Load selected track to focused deck | `Enter` |
+| Add selected track to the queue | `Ctrl+Enter` |
 | Browse library | `↑` `↓` `PgUp` `PgDn` |
 | Clear search | `Esc` |
 | Crossfader | `←` `→` |
@@ -41,4 +42,4 @@ decks C (left keys) and D (right keys).
 * **Hot cue pads**: click to set/jump, right-click or `Shift`+click to delete.
 * **Sync**: right-click to make the deck the master.
 * **Library rows**: double-click to load on the focused deck, drag onto any deck or sampler pad,
-  right-click for load-to-deck / playlist / rating.
+  right-click for load-to-deck / queue / playlist / rating.

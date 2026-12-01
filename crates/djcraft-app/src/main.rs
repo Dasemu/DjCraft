@@ -3,9 +3,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod automix;
 mod config;
 mod keyboard;
 mod loader;
+mod queue_ctl;
 mod ui;
 
 /// Command-line options.

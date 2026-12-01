@@ -35,6 +35,8 @@ pub struct AppConfig {
     pub ui_scale: f32,
     /// Master limiter.
     pub limiter: bool,
+    /// Automix / queue settings.
+    pub automix: crate::automix::AutomixConfig,
 }
 
 impl Default for AppConfig {
@@ -53,6 +55,7 @@ impl Default for AppConfig {
             auto_gain: true,
             ui_scale: 1.0,
             limiter: true,
+            automix: crate::automix::AutomixConfig::default(),
         }
     }
 }
