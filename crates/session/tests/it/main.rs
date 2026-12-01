@@ -3,8 +3,10 @@
 mod access;
 mod commands;
 mod control;
+mod docs;
 mod hostile;
 mod midi;
+mod panels;
 mod plugins;
 mod video;
 

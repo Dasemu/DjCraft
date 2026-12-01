@@ -85,3 +85,11 @@ fn executes_commands_with_the_token_and_refuses_without() {
     assert_eq!(r["ok"], false);
     assert!((s.mixer.crossfader - 0.2).abs() < 1e-6, "unauthenticated request ran");
 }
+
+#[test]
+fn the_channel_listens_on_loopback_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = ControlServer::start(0, &dir.path().join("token")).unwrap();
+    assert!(server.addr.is_ipv4() && server.addr.ip().is_loopback(), "{}", server.addr);
+    assert_eq!(server.addr.port(), server.port);
+}

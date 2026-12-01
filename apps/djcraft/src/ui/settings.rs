@@ -1,10 +1,11 @@
 //! Settings, MIDI mapping, shortcuts and about windows.
 
+use super::dispatch::set_setting;
 use super::theme;
 use crate::app::{deck_letter, DjCraftApp};
 use crate::config::TEMPO_RANGES;
-use djcraft_midi::Action;
 use egui::RichText;
+use serde_json::{json, Value};
 
 pub fn windows(app: &mut DjCraftApp, ctx: &egui::Context) {
     if app.show_settings {
@@ -23,8 +24,6 @@ pub fn windows(app: &mut DjCraftApp, ctx: &egui::Context) {
 
 fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let mut open = app.show_settings;
-    let mut restart_audio = false;
-    let mut save = false;
     egui::Window::new("Settings").open(&mut open).default_width(520.0).collapsible(false).show(ctx, |ui| {
         ui.heading("Audio");
         egui::Grid::new("audio_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
@@ -32,8 +31,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             let current = app.config.audio.device.clone().unwrap_or_else(|| "System default".into());
             egui::ComboBox::from_id_salt("device").selected_text(&current).width(300.0).show_ui(ui, |ui| {
                 if ui.selectable_label(app.config.audio.device.is_none(), "System default").clicked() {
-                    app.config.audio.device = None;
-                    restart_audio = true;
+                    set_setting(app, "audio.device", Value::Null);
                 }
                 let devices = app.audio_devices.clone();
                 for d in devices {
@@ -42,8 +40,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         .selectable_label(app.config.audio.device.as_deref() == Some(&d.name), label)
                         .clicked()
                     {
-                        app.config.audio.device = Some(d.name.clone());
-                        restart_audio = true;
+                        set_setting(app, "audio.device", d.name.clone());
                     }
                 }
             });
@@ -57,8 +54,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 }
             });
             if sr != app.config.audio.sample_rate {
-                app.config.audio.sample_rate = sr;
-                restart_audio = true;
+                set_setting(app, "audio.sample_rate", sr);
             }
             ui.end_row();
 
@@ -81,20 +77,14 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 });
             let new = if buf == 0 { None } else { Some(buf) };
             if new != app.config.audio.buffer_frames {
-                app.config.audio.buffer_frames = new;
-                restart_audio = true;
+                set_setting(app, "audio.buffer_frames", buf);
             }
             ui.end_row();
 
             ui.label("Headphones");
-            if ui
-                .checkbox(
-                    &mut app.config.audio.headphone_channels,
-                    "Use channels 3/4 for headphone cue when available",
-                )
-                .changed()
-            {
-                restart_audio = true;
+            let mut phones = app.config.audio.headphone_channels;
+            if ui.checkbox(&mut phones, "Use channels 3/4 for headphone cue when available").changed() {
+                set_setting(app, "audio.headphone_channels", phones);
             }
             ui.end_row();
 
@@ -115,7 +105,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.end_row();
         });
         if ui.button("Apply audio settings / reconnect").clicked() {
-            restart_audio = true;
+            app.run("audio.restart", json!({}));
         }
         super::dvs::settings_section(app, ui);
         super::plugins::settings_section(app, ui);
@@ -130,46 +120,47 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         .selectable_label((app.config.tempo_range - r).abs() < 1e-6, format!("±{r}%"))
                         .clicked()
                     {
-                        app.config.tempo_range = r;
-                        save = true;
-                        for d in 0..djcraft_engine::NUM_DECKS {
-                            let v = app.decks[d].tempo_slider;
-                            app.set_tempo_slider(d, v);
-                        }
+                        set_setting(app, "tempo_range", r);
                     }
                 }
             });
             ui.end_row();
             ui.label("Defaults");
             ui.vertical(|ui| {
-                save |= ui.checkbox(&mut app.config.keylock_default, "Key lock on by default").changed();
-                save |= ui.checkbox(&mut app.config.quantize_default, "Quantise on by default").changed();
-                save |=
-                    ui.checkbox(&mut app.config.auto_gain, "Auto gain (loudness match) on load").changed();
-                if ui.checkbox(&mut app.config.limiter, "Master limiter").changed() {
-                    save = true;
-                    app.send(djcraft_engine::Command::SetLimiter(app.config.limiter));
+                for (key, label) in [
+                    ("keylock_default", "Key lock on by default"),
+                    ("quantize_default", "Quantise on by default"),
+                    ("auto_gain", "Auto gain (loudness match) on load"),
+                    ("limiter", "Master limiter"),
+                ] {
+                    let mut on = match key {
+                        "keylock_default" => app.config.keylock_default,
+                        "quantize_default" => app.config.quantize_default,
+                        "auto_gain" => app.config.auto_gain,
+                        _ => app.config.limiter,
+                    };
+                    if ui.checkbox(&mut on, label).changed() {
+                        set_setting(app, key, on);
+                    }
                 }
             });
             ui.end_row();
             ui.label("UI scale");
             let mut scale = app.config.ui_scale;
             if ui.add(egui::Slider::new(&mut scale, 0.8..=1.6).step_by(0.1)).changed() {
-                app.config.ui_scale = scale;
-                ctx.set_zoom_factor(scale);
-                save = true;
+                // The zoom follows the setting every frame (see `ui::draw`).
+                set_setting(app, "ui_scale", scale);
             }
             ui.end_row();
             // Theme picker (see theme_picker.rs).
-            save |= super::theme_picker::rows(app, ui);
+            super::theme_picker::rows(app, ui);
             ui.label("Recordings folder");
             ui.horizontal(|ui| {
                 let dir = app.config.recordings_dir.clone().unwrap_or_else(|| app.paths.recordings_dir());
                 ui.label(RichText::new(dir.display().to_string()).small());
                 if ui.button("Change…").clicked() {
                     if let Some(d) = rfd::FileDialog::new().pick_folder() {
-                        app.config.recordings_dir = Some(d);
-                        save = true;
+                        set_setting(app, "recordings_dir", super::dispatch::path_arg(&d));
                     }
                 }
             });
@@ -177,20 +168,20 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         });
 
         ui.separator();
-        save |= super::broadcast::settings_section(app, ui);
+        super::broadcast::settings_section(app, ui);
         ui.separator();
-        save |= super::stems::settings_section(app, ui);
+        super::stems::settings_section(app, ui);
 
         ui.separator();
         ui.heading("Library");
         ui.horizontal(|ui| {
             if ui.button("Add music folder…").clicked() {
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                    app.add_library_folder(dir);
+                    app.run("library.scan", json!({"path": super::dispatch::path_arg(&dir)}));
                 }
             }
             if ui.button("Rescan & analyse").clicked() {
-                app.rescan_all();
+                app.run("library.scan", json!({}));
             }
             ui.label(
                 RichText::new(format!("Database: {}", app.paths.library_db().display()))
@@ -201,7 +192,7 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         ui.separator();
         ui.horizontal(|ui| {
             if ui.button("About DjCraft").clicked() {
-                app.show_about = true;
+                app.run("ui.about.toggle", json!({"show": true}));
             }
             ui.label(
                 RichText::new(format!("Config: {}", app.paths.config_file().display()))
@@ -210,12 +201,8 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             );
         });
     });
-    app.show_settings = open;
-    if restart_audio {
-        app.config.save(&app.paths);
-        app.restart_audio();
-    } else if save {
-        app.config.save(&app.paths);
+    if !open {
+        app.run("ui.settings.toggle", json!({"show": false}));
     }
 }
 
@@ -227,32 +214,28 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.horizontal(|ui| {
                 ui.label("Device");
                 let current = app.config.midi_device.clone().unwrap_or_else(|| "None".into());
-                let mut changed = false;
+                let mut chosen: Option<Option<String>> = None;
                 egui::ComboBox::from_id_salt("midi_dev").selected_text(&current).width(260.0).show_ui(
                     ui,
                     |ui| {
                         if ui.selectable_label(app.config.midi_device.is_none(), "None").clicked() {
-                            app.config.midi_device = None;
-                            changed = true;
+                            chosen = Some(None);
                         }
-                        let devs = app.midi.devices.clone();
-                        for d in devs {
+                        for d in &app.midi.devices {
                             if ui
-                                .selectable_label(app.config.midi_device.as_deref() == Some(&d), &d)
+                                .selectable_label(app.config.midi_device.as_deref() == Some(d.as_str()), d)
                                 .clicked()
                             {
-                                app.config.midi_device = Some(d.clone());
-                                changed = true;
+                                chosen = Some(Some(d.clone()));
                             }
                         }
                     },
                 );
                 if ui.button("⟳").on_hover_text("Refresh device list").clicked() {
-                    app.midi.devices = djcraft_midi::list_inputs();
+                    app.run("midi.devices.refresh", json!({}));
                 }
-                if changed {
-                    app.config.save(&app.paths);
-                    app.connect_midi();
+                if let Some(name) = chosen {
+                    app.run("midi.device.set", json!({"name": name}));
                 }
                 match (&app.midi.conn, &app.midi.error) {
                     (Some(c), _) => {
@@ -284,13 +267,11 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         .color(theme::tokens().dim),
                 );
                 if ui.button("Save").clicked() {
-                    app.save_midi_mapping();
+                    app.run("midi.mapping.save", json!({}));
                 }
                 if ui.button("Load…").clicked() {
                     if let Some(p) = rfd::FileDialog::new().add_filter("TOML", &["toml"]).pick_file() {
-                        app.config.midi_mapping = Some(p);
-                        app.config.save(&app.paths);
-                        app.load_midi_mapping();
+                        app.run("midi.mapping.load", json!({"path": super::dispatch::path_arg(&p)}));
                     }
                 }
                 if ui.button("Export…").clicked() {
@@ -299,12 +280,11 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         .set_file_name("djcraft-mapping.toml")
                         .save_file()
                     {
-                        let _ = app.midi.mapping.save(&p);
+                        app.run("midi.mapping.export", json!({"path": super::dispatch::path_arg(&p)}));
                     }
                 }
                 if ui.button("Reset to default").clicked() {
-                    app.midi.mapping = djcraft_midi::mapping::default_mapping();
-                    app.midi.dispatcher = djcraft_midi::Dispatcher::new(&app.midi.mapping);
+                    app.run("midi.mapping.reset", json!({}));
                 }
             });
             ui.separator();
@@ -319,83 +299,38 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.horizontal(|ui| {
                 ui.label("Deck");
                 for d in 0..app.visible_decks() {
-                    ui.selectable_value(&mut app.midi.learn_deck, d, deck_letter(d).to_string());
+                    if ui.selectable_label(app.midi.learn_deck == d, deck_letter(d).to_string()).clicked() {
+                        app.run("midi.learn.deck", json!({"deck": d + 1}));
+                    }
                 }
                 if app.midi.learn.is_some() {
                     ui.label(RichText::new("Waiting for MIDI…").color(theme::tokens().warn));
                     if ui.button("Cancel").clicked() {
-                        app.midi.learn = None;
+                        app.run("midi.learn.cancel", json!({}));
                     }
                 }
             });
             let deck = app.midi.learn_deck;
-            let learnables: Vec<(&str, Action)> = vec![
-                ("Play", Action::Play { deck }),
-                ("Cue", Action::Cue { deck }),
-                ("Sync", Action::Sync { deck }),
-                ("Key lock", Action::KeyLock { deck }),
-                ("Slip", Action::Slip { deck }),
-                ("Loop in", Action::LoopIn { deck }),
-                ("Loop out", Action::LoopOut { deck }),
-                ("Reloop", Action::Reloop { deck }),
-                ("Loop ½", Action::LoopHalve { deck }),
-                ("Loop ×2", Action::LoopDouble { deck }),
-                ("Auto loop 4", Action::AutoLoop { deck, beats: 4.0 }),
-                ("Beat jump −4", Action::BeatJump { deck, beats: -4 }),
-                ("Beat jump +4", Action::BeatJump { deck, beats: 4 }),
-                ("Tempo fader", Action::Tempo { deck }),
-                ("Bend −", Action::BendDown { deck }),
-                ("Bend +", Action::BendUp { deck }),
-                ("Jog", Action::Jog { deck }),
-                ("Jog touch", Action::JogTouch { deck }),
-                ("Volume", Action::Volume { deck }),
-                ("Gain", Action::Gain { deck }),
-                ("EQ high", Action::EqHigh { deck }),
-                ("EQ mid", Action::EqMid { deck }),
-                ("EQ low", Action::EqLow { deck }),
-                ("Filter", Action::Filter { deck }),
-                ("PFL", Action::Pfl { deck }),
-                ("Load", Action::LoadTrack { deck }),
-                ("FX1 on", Action::FxEnable { deck, slot: 0 }),
-                ("FX1 param 1", Action::FxParam { deck, slot: 0, index: 0 }),
-                ("FX1 mix", Action::FxMix { deck, slot: 0 }),
-                ("Crossfader", Action::Crossfader),
-                ("Master vol", Action::MasterVolume),
-                ("Phones vol", Action::HeadphoneVolume),
-                ("Browse", Action::BrowseScroll),
-                ("Record", Action::Record),
-                ("Broadcast", Action::Broadcast),
-                ("DVS mode", Action::DvsMode { deck }),
-                // Video decks.
-                ("Video fader", Action::VideoCrossfader),
-                ("Video transition", Action::VideoTransition),
-                ("Video output", Action::VideoOutput),
-                ("Video link", Action::VideoLink),
-                ("Shift", Action::Shift),
-            ];
             egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    for (label, action) in &learnables {
-                        let active = app.midi.learn == Some(*action);
-                        if ui.selectable_label(active, *label).clicked() {
-                            app.midi.learn = if active { None } else { Some(*action) };
-                            app.midi.feedback.learn = None;
-                        }
-                    }
-                    for i in 0..8 {
-                        let a = Action::HotCue { deck, index: i };
-                        let active = app.midi.learn == Some(a);
-                        if ui.selectable_label(active, format!("Hot cue {}", i + 1)).clicked() {
-                            app.midi.learn = if active { None } else { Some(a) };
-                            app.midi.feedback.learn = None;
-                        }
-                    }
-                    for i in 0..8 {
-                        let a = Action::SamplerPad { index: i };
-                        let active = app.midi.learn == Some(a);
-                        if ui.selectable_label(active, format!("Pad {}", i + 1)).clicked() {
-                            app.midi.learn = if active { None } else { Some(a) };
-                            app.midi.feedback.learn = None;
+                    for l in crate::window_commands::LEARNABLES {
+                        let pads = if l.indexed { 1..=8usize } else { 1..=1 };
+                        for n in pads {
+                            let action = (l.make)(deck, n - 1);
+                            let active = app.midi.learn == Some(action);
+                            let label =
+                                if l.indexed { format!("{} {n}", l.label) } else { l.label.to_string() };
+                            if ui.selectable_label(active, label).clicked() {
+                                if active {
+                                    app.run("midi.learn.cancel", json!({}));
+                                } else {
+                                    let mut p = json!({"action": l.id, "deck": deck + 1});
+                                    if l.indexed {
+                                        p["index"] = json!(n);
+                                    }
+                                    app.run("midi.learn", p);
+                                }
+                            }
                         }
                     }
                 });
@@ -428,14 +363,15 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         });
                     }
                     if let Some(i) = remove {
-                        app.midi.mapping.controls.remove(i);
-                        app.midi.dispatcher = djcraft_midi::Dispatcher::new(&app.midi.mapping);
+                        app.run("midi.binding.remove", json!({"index": i + 1}));
                     }
                 });
             });
         },
     );
-    app.show_midi = open;
+    if !open {
+        app.run("ui.midi.toggle", json!({"show": false}));
+    }
 }
 
 fn shortcuts_window(app: &mut DjCraftApp, ctx: &egui::Context) {
@@ -490,7 +426,9 @@ fn shortcuts_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             }
         });
     });
-    app.show_shortcuts = open;
+    if !open {
+        app.run("ui.shortcuts.toggle", json!({"show": false}));
+    }
 }
 
 fn about_window(app: &mut DjCraftApp, ctx: &egui::Context) {
@@ -505,5 +443,7 @@ fn about_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         ui.hyperlink_to("github.com/Dasemu/DjCraft", "https://github.com/Dasemu/DjCraft");
         ui.label(RichText::new("MIT OR Apache-2.0").small().color(theme::tokens().dim));
     });
-    app.show_about = open;
+    if !open {
+        app.run("ui.about.toggle", json!({"show": false}));
+    }
 }

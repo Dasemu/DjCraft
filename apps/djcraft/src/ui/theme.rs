@@ -106,8 +106,8 @@ define_tokens! {
         panel_light: "surface.raised" = "#262931", "Raised controls: buttons, knob faces, fader handles.";
         well: "surface.sunken" = "#0c0d10", "Recessed tracks: meters, faders, text inputs.";
         striped: "surface.striped" = "#1f2128", "Alternate list rows.";
-        border: "line.border" = "#333742", "Panel and handle borders.";
-        control_edge: "line.control_edge" = "#333742", "Edge of buttons and other controls (drawn when `stroke.control` is above 0).";
+        border: "line.border" = "#60687c", "Panel and handle borders.";
+        control_edge: "line.control_edge" = "#60687c", "Edge of buttons and other controls (drawn when `stroke.control` is above 0).";
         text: "text.normal" = "#e6e8ee", "Body text.";
         dim: "text.muted" = "#8a909e", "Secondary text and labels.";
         text_strong: "text.strong" = "#ffffff", "Text on neutral raised fills that must stand out.";
@@ -118,7 +118,7 @@ define_tokens! {
         selected: "state.selected" = "#1f4e6b", "Selected text and row fill.";
         good: "status.good" = "#4cd964", "Good or active: loop, live, signal present.";
         warn: "status.warn" = "#f5c12f", "Warning, cue, hint.";
-        bad: "status.bad" = "#e53935", "Error, recording, signal lost.";
+        bad: "status.bad" = "#f63d39", "Error, recording, signal lost.";
         deck_a: "deck.a" = "#2fb7f5", "Deck A accent.";
         deck_b: "deck.b" = "#ff7a2f", "Deck B accent.";
         deck_c: "deck.c" = "#5fd97a", "Deck C accent.";
@@ -129,7 +129,7 @@ define_tokens! {
         pad_4: "pad.4" = "#43a047", "Hot cue pad 4.";
         pad_5: "pad.5" = "#00acc1", "Hot cue pad 5.";
         pad_6: "pad.6" = "#1e88e5", "Hot cue pad 6.";
-        pad_7: "pad.7" = "#8e24aa", "Hot cue pad 7.";
+        pad_7: "pad.7" = "#a62ac6", "Hot cue pad 7.";
         pad_8: "pad.8" = "#ec407a", "Hot cue pad 8.";
         wave_bg: "wave.background" = "#0b0c10", "Waveform background.";
         wave_low: "wave.low" = "#2a5cd6", "Waveform low band.";

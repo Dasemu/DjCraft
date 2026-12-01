@@ -10,7 +10,7 @@ use crossbeam_channel::{Receiver, Sender};
 use djcraft_analysis::{Key, WaveformSummary};
 use djcraft_dsp::effects::FxKind;
 use djcraft_engine::NUM_FX_SLOTS;
-use djcraft_library::{Playlist, ScanEvent, Scanner, TrackQuery, TrackRow};
+use djcraft_library::{Playlist, ScanEvent, Scanner, SmartPlaylist, TrackQuery, TrackRow};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -59,7 +59,6 @@ pub struct Deck {
     pub slip: bool,
     pub quantize: bool,
     pub played_marked: bool,
-    pub jog_last_angle: Option<f32>,
     pub jog_last_time: Option<Instant>,
     pub bend_dir: i8,
     pub show_fx: bool,
@@ -95,7 +94,6 @@ impl Deck {
             slip: false,
             quantize: cfg.quantize_default,
             played_marked: false,
-            jog_last_angle: None,
             jog_last_time: None,
             bend_dir: 0,
             show_fx: true,
@@ -159,13 +157,14 @@ pub struct Browser {
     pub scanner: Option<Scanner>,
     pub scan_rx: Receiver<ScanEvent>,
     pub scan_tx: Sender<ScanEvent>,
-    pub new_playlist_name: String,
+    /// Saved smart playlists, and the one feeding the track table (only while no normal playlist
+    /// is selected).
+    pub smart_lists: Vec<SmartPlaylist>,
+    pub smart_selected: Option<i64>,
     pub tab: SidebarTab,
     pub track_count: u64,
     pub analyzed_since_refresh: usize,
     pub history: Vec<TrackRow>,
-    pub editing_playlist: Option<i64>,
-    pub rename_buf: String,
 }
 
 impl Browser {
@@ -182,13 +181,12 @@ impl Browser {
             scanner: None,
             scan_rx,
             scan_tx,
-            new_playlist_name: String::new(),
+            smart_lists: Vec::new(),
+            smart_selected: None,
             tab: SidebarTab::Playlists,
             track_count,
             analyzed_since_refresh: 0,
             history: Vec::new(),
-            editing_playlist: None,
-            rename_buf: String::new(),
         }
     }
 }

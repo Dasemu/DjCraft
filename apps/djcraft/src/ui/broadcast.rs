@@ -98,19 +98,21 @@ pub fn live_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         .on_hover_text(tip)
         .clicked()
     {
-        crate::broadcast::toggle(app);
+        app.run("broadcast.toggle", serde_json::json!({}));
     }
 }
 
-/// "Broadcast" section of the Settings window. Returns `true` when the config changed.
-pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
+/// "Broadcast" section of the Settings window.
+pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let mut changed = false;
+    let before = app.config.broadcast.clone();
+    let mut edited = before.clone();
     let live = app.broadcast.broadcaster.is_some();
     let title = if live { "Broadcast (live)" } else { "Broadcast" };
     let header = egui::CollapsingHeader::new(RichText::new(title).heading()).id_salt("bc_section");
     header.default_open(live).show(ui, |ui| {
         ui.add_enabled_ui(!live, |ui| {
-            let cfg = &mut app.config.broadcast;
+            let cfg = &mut edited;
             egui::Grid::new("broadcast_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                 ui.label("Server type");
                 ui.horizontal(|ui| {
@@ -204,5 +206,7 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
             );
         }
     });
-    changed
+    if changed {
+        super::dispatch::set_changed(app, "broadcast", &before, &edited);
+    }
 }

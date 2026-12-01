@@ -122,8 +122,6 @@ pub struct DvsApp {
     pub devices: Vec<AudioDeviceInfo>,
     /// Devices have been enumerated at least once.
     pub devices_scanned: bool,
-    /// Deck whose settings/scope are shown in Settings.
-    pub selected_deck: usize,
 }
 
 /// Push the DVS settings to a fresh engine and (re)open the input stream.

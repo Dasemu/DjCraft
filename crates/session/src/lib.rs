@@ -14,14 +14,17 @@ pub mod commands;
 pub mod config;
 pub mod control;
 pub mod dvs;
+pub mod import;
 pub mod inspect;
 pub mod loader;
 pub mod midi_bridge;
+pub mod panel_commands;
 pub mod performance;
 pub mod plugins;
 pub mod queue;
 pub mod registry;
 pub mod render;
+pub mod settings;
 pub mod state;
 pub mod stems;
 pub mod video;
@@ -139,6 +142,8 @@ pub struct Session {
     pub plugins: plugins::PluginsApp,
     /// Video decks: per-deck movie players and the video mixer (`video.*` commands).
     pub video: video::VideoState,
+    /// Library imports running in the background (live sessions).
+    pub imports: import::ImportJobs,
     pub access: FileAccess,
     pub persist_config: bool,
     render: render::Render,
@@ -198,6 +203,7 @@ impl Session {
             dvs: dvs::DvsApp::default(),
             plugins: Default::default(),
             video: Default::default(),
+            imports: Default::default(),
             paths,
             config,
             engine,
@@ -284,11 +290,15 @@ impl Session {
         if was_live {
             broadcast::start(self);
         }
+        // The decks' files were let in when they were loaded; restarting the audio does not
+        // ask again (a confined session would otherwise drop the operator's own tracks).
+        let access = std::mem::take(&mut self.access);
         for d in 0..NUM_DECKS {
             if let Some(path) = self.decks[d].path.clone() {
                 self.load_path_to_deck(d, &path);
             }
         }
+        self.access = access;
         if self.audio_mode != AudioMode::Offline {
             self.audio_devices = djcraft_engine::audio_io::list_output_devices();
         }
@@ -401,6 +411,7 @@ impl Session {
             self.handle_load_result(res);
         }
         self.poll_scanner();
+        import::poll(self);
         stems::poll(self);
         self.engine.collect_garbage();
         self.mark_played_if_needed();
@@ -749,6 +760,33 @@ impl Session {
         self.browser.roots = lib.roots().unwrap_or_default();
         self.browser.track_count = lib.track_count().unwrap_or(0);
         self.browser.history = lib.history(200).unwrap_or_default();
+        // A smart playlist feeds the table instead of the query while it is selected (the
+        // search words still filter its tracks).
+        if self.browser.query.playlist.is_some() {
+            self.browser.smart_selected = None;
+        }
+        self.browser.smart_lists = lib.smart_playlists().unwrap_or_default();
+        if self.browser.tab == SidebarTab::Playlists && self.browser.query.playlist.is_none() {
+            if let Some(id) = self.browser.smart_selected {
+                match self.browser.smart_lists.iter().find(|sp| sp.id == id) {
+                    Some(sp) => {
+                        let mut rows = lib.evaluate(sp).unwrap_or_default();
+                        let words: Vec<String> =
+                            self.browser.query.text.split_whitespace().map(|w| w.to_lowercase()).collect();
+                        if !words.is_empty() {
+                            rows.retain(|r| {
+                                let hay =
+                                    format!("{} {} {} {} {}", r.title, r.artist, r.album, r.genre, r.comment)
+                                        .to_lowercase();
+                                words.iter().all(|w| hay.contains(w))
+                            });
+                        }
+                        self.browser.rows = rows;
+                    }
+                    None => self.browser.smart_selected = None,
+                }
+            }
+        }
         drop(lib);
         if let Some(sel) = self.browser.selected {
             if sel >= self.browser.rows.len() {

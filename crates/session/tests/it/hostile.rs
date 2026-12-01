@@ -47,7 +47,7 @@ fn every_command_survives_hostile_parameters() {
     let mut s = session(FileAccess::Confined(roots));
     let whole: [Value; 6] =
         [json!(null), json!([1, 2]), json!("deck"), json!(42), json!({"zz": 1}), json!({})];
-    for spec in commands::COMMANDS {
+    for spec in commands::all() {
         for p in &whole {
             let _ = commands::execute(&mut s, spec.id, p);
         }

@@ -18,12 +18,25 @@ pub enum FileAccess {
     Unconfined,
     /// Only inside these roots (automation entry points).
     Confined(Roots),
+    /// No file at all: every path is refused with this explanation. The desktop app's control
+    /// channel uses it while no `--automation-*-root` was given.
+    Refused(String),
 }
 
 impl FileAccess {
+    /// Confine to these read and write roots (every folder must exist). A side given no folder
+    /// refuses all paths of its kind.
+    pub fn roots(read: &[PathBuf], write: &[PathBuf]) -> Result<FileAccess, String> {
+        Roots::new(read, write).map(FileAccess::Confined).map_err(|e| e.to_string())
+    }
     /// Whether paths are confined to roots.
     pub fn is_confined(&self) -> bool {
-        matches!(self, FileAccess::Confined(_))
+        matches!(self, FileAccess::Confined(_) | FileAccess::Refused(_))
+    }
+
+    /// Whether every path is refused (see [`FileAccess::Refused`]).
+    pub fn is_refused(&self) -> bool {
+        matches!(self, FileAccess::Refused(_))
     }
 
     /// The path to read, or why it may not be read.
@@ -48,6 +61,7 @@ impl FileAccess {
             FileAccess::Confined(roots) => {
                 roots.check(path, access).map_err(|e| format!("automation path rejected: {e}"))
             }
+            FileAccess::Refused(why) => Err(format!("automation path rejected: {why}")),
         }
     }
 
@@ -56,6 +70,7 @@ impl FileAccess {
         match self {
             FileAccess::Unconfined => "file access is not confined".into(),
             FileAccess::Confined(roots) => roots.describe(),
+            FileAccess::Refused(why) => why.clone(),
         }
     }
 }

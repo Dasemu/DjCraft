@@ -2,8 +2,8 @@
 
 use super::{deck_color, theme, widgets};
 use crate::app::{eq_to_knob, knob_to_eq, DjCraftApp};
-use djcraft_engine::Command;
 use egui::{Align, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use serde_json::json;
 use std::sync::atomic::Ordering;
 
 pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, height: f32) {
@@ -34,10 +34,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, height: f32) {
                     .selectable_label(app.config.crossfader_curve == key, RichText::new(label).small())
                     .clicked()
                 {
-                    app.config.crossfader_curve = key.into();
-                    app.config.save(&app.paths);
-                    let c = app.config.crossfader_curve();
-                    app.send(Command::SetCrossfaderCurve(c));
+                    app.run("mixer.crossfader_curve.set", json!({"curve": key}));
                 }
             }
         });
@@ -50,26 +47,27 @@ fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
     ui.label(RichText::new(format!("{}", crate::app::deck_letter(d))).strong().color(accent));
     let mut gain = app.decks[d].gain_db;
     if widgets::knob_colored(ui, &mut gain, -24.0, 12.0, 0.0, "Gain", knob, accent, true).changed() {
-        app.set_gain(d, gain);
+        app.run("deck.gain.set", json!({"deck": d + 1, "db": gain}));
     }
     for (band, label) in ["Hi", "Mid", "Low"].iter().enumerate().map(|(i, l)| (2 - i, l)) {
         let mut k = eq_to_knob(app.decks[d].eq[band]);
         if widgets::knob_colored(ui, &mut k, 0.0, 1.0, 0.5, label, knob, accent, true).changed() {
-            app.set_eq(d, band, knob_to_eq(k));
+            let band = ["low", "mid", "high"][band];
+            app.run("mixer.channel.eq.set", json!({"deck": d + 1, "band": band, "db": knob_to_eq(k)}));
         }
     }
     let mut filter = app.decks[d].filter;
     if widgets::knob_colored(ui, &mut filter, -1.0, 1.0, 0.0, "Filter", knob, theme::tokens().filter, true)
         .changed()
     {
-        app.set_filter(d, filter);
+        app.run("mixer.channel.filter.set", json!({"deck": d + 1, "value": filter}));
     }
     // PFL.
     let shared = app.engine.shared().clone();
     let st = &shared.decks[d];
     let pfl = st.pfl.load(Ordering::Relaxed);
     if widgets::toggle(ui, "🎧", pfl, theme::tokens().good).on_hover_text("Headphone cue").clicked() {
-        app.send(Command::SetPfl(d, !pfl));
+        app.run("mixer.channel.pfl", json!({"deck": d + 1, "on": !pfl}));
     }
     // Fader + meter.
     ui.horizontal(|ui| {
@@ -94,11 +92,11 @@ fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
         if response.dragged() || response.clicked() {
             if let Some(p) = response.interact_pointer_pos() {
                 let t = ((track.bottom() - p.y) / track.height()).clamp(0.0, 1.0);
-                app.set_volume(d, t);
+                app.run("mixer.channel.volume.set", json!({"deck": d + 1, "value": t}));
             }
         }
         if response.double_clicked() {
-            app.set_volume(d, 1.0);
+            app.run("mixer.channel.volume.set", json!({"deck": d + 1, "value": 1.0}));
         }
         let (l, r) = (st.peak_l.get(), st.peak_r.get());
         widgets::vu_vertical(ui, l, r, Vec2::new(12.0, fader_h));
@@ -106,10 +104,9 @@ fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
     // Crossfader assignment.
     let assign = app.decks[d].xfader_assign;
     ui.horizontal(|ui| {
-        for (label, side) in [("A", -1i8), ("—", 0), ("B", 1)] {
+        for (label, side, name) in [("A", -1i8, "left"), ("—", 0, "thru"), ("B", 1, "right")] {
             if ui.selectable_label(assign == side, RichText::new(label).small()).clicked() {
-                app.decks[d].xfader_assign = side;
-                app.send(Command::SetCrossfaderAssign(d, side));
+                app.run("mixer.channel.crossfader_assign", json!({"deck": d + 1, "side": name}));
             }
         }
     });
@@ -151,10 +148,10 @@ fn crossfader(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     if response.dragged() || response.clicked() {
         if let Some(p) = response.interact_pointer_pos() {
             let t = ((p.x - track.left()) / track.width()).clamp(0.0, 1.0);
-            app.set_crossfader(t);
+            app.run("mixer.crossfader.set", json!({"value": t}));
         }
     }
     if response.double_clicked() {
-        app.set_crossfader(0.5);
+        app.run("mixer.crossfader.set", json!({"value": 0.5}));
     }
 }

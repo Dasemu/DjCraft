@@ -3,8 +3,9 @@
 use super::theme::hot_cue_colors;
 use super::{theme, widgets};
 use crate::app::DjCraftApp;
-use djcraft_engine::{Command, NUM_SAMPLER_PADS};
+use djcraft_engine::NUM_SAMPLER_PADS;
 use egui::{RichText, Vec2};
+use serde_json::json;
 use std::sync::atomic::Ordering;
 
 pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
@@ -12,8 +13,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         ui.label(RichText::new("SAMPLER").strong().color(theme::tokens().accent));
         let mut v = app.mixer.sampler_vol;
         if widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, "Vol", 26.0).changed() {
-            app.mixer.sampler_vol = v;
-            app.send(Command::SamplerMasterVolume(v));
+            app.run("sampler.volume.set", json!({"value": v}));
         }
         ui.label(
             RichText::new("Click a pad to play · right-click to load/stop · drag a library track onto a pad")
@@ -45,39 +45,40 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             let r = widgets::pad(ui, &name, color, playing, Vec2::new(w, 36.0));
             if r.clicked() {
                 if loaded {
-                    app.send(Command::SamplerTrigger(i));
+                    app.run("sampler.pad.trigger", json!({"pad": i + 1}));
                 } else if let Some(p) = rfd::FileDialog::new()
                     .add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a", "aif", "aiff"])
                     .pick_file()
                 {
-                    app.load_sample(i, &p);
+                    app.run("sampler.pad.load", json!({"pad": i + 1, "path": super::dispatch::path_arg(&p)}));
                 }
             }
             r.context_menu(|ui| {
                 if ui.button("Load sample…").clicked() {
                     if let Some(p) = rfd::FileDialog::new().pick_file() {
-                        app.load_sample(i, &p);
+                        app.run(
+                            "sampler.pad.load",
+                            json!({"pad": i + 1, "path": super::dispatch::path_arg(&p)}),
+                        );
                     }
                     ui.close_menu();
                 }
                 if ui.button("Stop").clicked() {
-                    app.send(Command::SamplerStop(i));
+                    app.run("sampler.pad.stop", json!({"pad": i + 1}));
                     ui.close_menu();
                 }
                 let mut looped = app.pads[i].looped;
                 if ui.checkbox(&mut looped, "Loop").changed() {
-                    app.pads[i].looped = looped;
-                    app.send(Command::SamplerLoop(i, looped));
+                    app.run("sampler.pad.loop", json!({"pad": i + 1, "on": looped}));
                 }
                 let mut vol = app.pads[i].volume;
                 if ui.add(egui::Slider::new(&mut vol, 0.0..=1.0).text("Volume")).changed() {
-                    app.pads[i].volume = vol;
-                    app.send(Command::SamplerVolume(i, vol));
+                    app.run("sampler.pad.volume", json!({"pad": i + 1, "value": vol}));
                 }
             });
             if let Some(id) = r.dnd_release_payload::<i64>() {
                 if let Some(row) = app.browser.rows.iter().find(|t| t.id == *id).cloned() {
-                    app.load_sample(i, std::path::Path::new(&row.path));
+                    app.run("sampler.pad.load", json!({"pad": i + 1, "path": row.path}));
                 }
             }
             if (i + 1) % cols == 0 {

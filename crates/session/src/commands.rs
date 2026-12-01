@@ -18,16 +18,29 @@ use djcraft_library::import::ImportKind;
 use serde_json::{json, Value};
 use std::time::Duration;
 
+/// Every session command: this table and the panel commands ([`crate::panel_commands`]).
+pub fn all() -> impl Iterator<Item = &'static CommandSpec<Session>> {
+    COMMANDS.iter().chain(crate::panel_commands::COMMANDS.iter())
+}
+
+/// A session command by id.
+pub fn find(id: &str) -> Option<&'static CommandSpec<Session>> {
+    all().find(|c| c.id == id)
+}
+
 /// Run a session command (checked parameters; never panics on bad input).
 pub fn execute(s: &mut Session, id: &str, params: &Value) -> Result<Value, crate::CommandError> {
-    let out = crate::registry::execute(COMMANDS, s, id, params);
+    let out = match find(id) {
+        Some(spec) => crate::registry::execute_spec(spec, s, params),
+        None => Err(crate::CommandError::Unknown(id.chars().take(128).collect())),
+    };
     s.settle();
     out
 }
 
 /// Every session command, described for listings (with `enabled` evaluated now).
 pub fn list(s: &Session) -> Vec<Value> {
-    COMMANDS.iter().map(|c| c.describe(s)).collect()
+    all().map(|c| c.describe(s)).collect()
 }
 
 const DECK: ParamSpec = req("deck", ParamType::Deck, "the deck");
@@ -850,6 +863,10 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Files,
         enabled: always,
         run: |s, a| {
+            // A scan loads plugin code from folders no path check covers: not without roots.
+            if s.access.is_refused() {
+                return Err(format!("automation path rejected: {}", s.access.describe()));
+            }
             if let Some(p) = a.opt_path("path") {
                 crate::plugins::add_folder(s, p)?;
             }
@@ -1088,7 +1105,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     CommandSpec {
         id: "library.import",
         label: "Import library",
-        help: "Import tracks, playlists and cues from a Rekordbox XML, iTunes XML, M3U playlist or Serato folder.",
+        help: "Import tracks, playlists and cues from a Rekordbox XML, iTunes XML, M3U playlist or Serato folder (a live session imports in the background and reports in the status line).",
         params: &[
             req("kind", ParamType::Choice(&IMPORT_KINDS), "what to import"),
             req("path", ParamType::Path, "file or folder to import"),
@@ -1103,6 +1120,11 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 _ => ImportKind::SeratoFolder,
             };
             let path = s.access.read(&a.path("path")?)?;
+            if !s.is_offline() {
+                // A live session imports in the background and says so in the status line.
+                let pending = crate::import::start(s, kind, path);
+                return Ok(json!({"started": true, "pending": pending}));
+            }
             let r = djcraft_library::import::run_import(&s.library, kind, &path).map_err(|e| e.to_string())?;
             s.browser.dirty = true;
             s.refresh_browser();

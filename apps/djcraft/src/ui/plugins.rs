@@ -4,11 +4,11 @@
 
 use super::{theme, widgets};
 use crate::app::DjCraftApp;
-use crate::plugins;
 use djcraft_clap_host::{ParamInfo, PluginDescriptor};
 use djcraft_dsp::plugin::PluginFault;
 use djcraft_engine::FxTarget;
 use egui::{Color32, RichText};
+use serde_json::json;
 
 /// Parameters shown as knobs in the slot; the rest are in the "More" menu.
 const KNOBS: usize = 2;
@@ -134,10 +134,9 @@ pub fn slot_panel(
             }
         }
     }
+    let tgt = super::dispatch::fx_target(target);
     if retry {
-        if let Err(e) = plugins::retry(app, target, slot) {
-            app.set_status(e);
-        }
+        app.run("fx.plugin.retry", json!({"target": tgt, "slot": slot + 1}));
     }
 
     let mut changes: Vec<(u32, f64)> = Vec::new();
@@ -186,12 +185,10 @@ pub fn slot_panel(
         }
     });
     for (id, v) in changes {
-        if let Err(e) = plugins::set_param(app, target, slot, id, v) {
-            app.set_status(e);
-        }
+        app.run("fx.plugin.param.set", json!({"target": tgt, "slot": slot + 1, "param": id, "value": v}));
     }
     if let Some(m) = new_mix {
-        app.set_fx(target, slot, |f| f.mix = m);
+        app.run("fx.slot.mix.set", json!({"target": tgt, "slot": slot + 1, "value": m}));
     }
 }
 
@@ -230,16 +227,13 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         });
     }
     if let Some(i) = remove {
-        plugins::remove_folder(app, i);
+        app.run("fx.plugin.folder.remove", json!({"index": i + 1}));
     }
     let mut rescan = false;
     ui.horizontal(|ui| {
         if ui.button("Add folder…").clicked() {
             if let Some(d) = rfd::FileDialog::new().pick_folder() {
-                match plugins::add_folder(app, d) {
-                    Ok(()) => plugins::rescan(app, false),
-                    Err(e) => app.set_status(format!("Plugin folder not added: {e}")),
-                }
+                app.run("fx.plugin.scan", json!({"path": super::dispatch::path_arg(&d)}));
             }
         }
         if ui.button("Rescan").on_hover_text("Load every plugin again, including ones that failed").clicked()
@@ -248,7 +242,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
     });
     if rescan {
-        plugins::rescan(app, true);
+        app.run("fx.plugin.scan", json!({"force": true}));
         let msg = format!(
             "Plugin scan: {} found, {} failed",
             app.plugins.report.plugins.len(),
