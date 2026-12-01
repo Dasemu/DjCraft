@@ -211,19 +211,15 @@ impl AudioStream {
         let engine = make_engine(sample_rate, channels);
         let errors = Arc::new(AtomicU64::new(0));
 
-        let stream = match Self::build(&neg, engine, errors.clone()) {
-            Ok(s) => s,
-            Err(e) if cfg.buffer_frames.is_some() => {
-                // Fall back to the default buffer size with a fresh engine.
-                log::warn!("fixed buffer size rejected ({e}); retrying with default");
-                let mut relaxed = neg;
-                relaxed.config.buffer_size = BufferSize::Default;
-                let (engine2, _) = Engine::new(sample_rate);
-                drop(engine2);
-                return Err(AudioError::Stream(format!("could not open stream with fixed buffer: {e}")));
+        // The engine is moved into the callback, so a failed build cannot be retried
+        // with the same engine; the caller may retry with `buffer_frames = None`.
+        let stream = Self::build(&neg, engine, errors.clone()).map_err(|e| {
+            if cfg.buffer_frames.is_some() {
+                AudioError::Stream(format!("could not open stream with fixed buffer: {e}"))
+            } else {
+                e
             }
-            Err(e) => return Err(e),
-        };
+        })?;
         stream.play().map_err(|e| AudioError::Stream(e.to_string()))?;
         Ok(AudioStream {
             _stream: Backend::Cpal(stream),

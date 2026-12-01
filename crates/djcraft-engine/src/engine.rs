@@ -475,11 +475,11 @@ impl Engine {
         for (i, deck) in self.decks.iter().enumerate() {
             deck.publish(&st.decks[i]);
         }
-        for i in 0..NUM_SAMPLER_PADS {
+        for (i, pad) in st.pads.iter().enumerate() {
             let (loaded, playing, progress) = self.sampler.pad_status(i);
-            st.pads[i].loaded.store(loaded, Ordering::Relaxed);
-            st.pads[i].playing.store(playing, Ordering::Relaxed);
-            st.pads[i].progress.set(progress);
+            pad.loaded.store(loaded, Ordering::Relaxed);
+            pad.playing.store(playing, Ordering::Relaxed);
+            pad.progress.set(progress);
         }
         let hold = self.mixer.master_meter().hold();
         st.master_peak_l.set(hold[0]);

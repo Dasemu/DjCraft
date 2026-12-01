@@ -10,13 +10,9 @@ authors.workspace = true
 
 [dependencies]
 djcraft-dsp.workspace = true
-anyhow.workspace = true
 thiserror.workspace = true
-log.workspace = true
 serde.workspace = true
-rustfft.workspace = true
 realfft.workspace = true
-rubato.workspace = true
 symphonia.workspace = true
 rayon.workspace = true
 

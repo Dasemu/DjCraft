@@ -10,7 +10,6 @@ authors.workspace = true
 
 [dependencies]
 djcraft-analysis.workspace = true
-anyhow.workspace = true
 thiserror.workspace = true
 log.workspace = true
 serde.workspace = true

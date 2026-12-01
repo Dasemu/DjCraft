@@ -9,8 +9,6 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
-rustfft.workspace = true
-realfft.workspace = true
 rubato.workspace = true
 
 [dev-dependencies]

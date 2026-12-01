@@ -11,16 +11,13 @@ authors.workspace = true
 [dependencies]
 djcraft-dsp.workspace = true
 djcraft-analysis.workspace = true
-anyhow.workspace = true
 thiserror.workspace = true
 log.workspace = true
 serde.workspace = true
 parking_lot.workspace = true
-crossbeam-channel.workspace = true
 rtrb.workspace = true
 cpal.workspace = true
 hound.workspace = true
-chrono.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
