@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- ArtCraft suite conventions: `apps/` + `crates/<name>` layout, MIT OR Apache-2.0, shared rules in
+  `AGENTS.md`, shared CI and release workflows, `cargo xtask`, application id `ai.storyteller.djcraft`.
+  The settings folder moved; minimum Rust is 1.88.
+- `djcraft-cli`: `analyze`, `scan`, `list`, `paths`.
+- Beat grid editor, memory cues and saved loops with labels and colours, pad modes.
+- Smart playlists; import from Rekordbox XML, iTunes XML, Serato crates and M3U; M3U8 export.
+- Queue and automix.
+- Live streaming to Icecast (Ogg Vorbis).
+- MIDI output feedback for controller LEDs and meters.
+- Timecode control (relative mode) and input pass-through.
+- Auto gain from EBU R128 integrated loudness; loudness range and true peak are measured.
+- Packaging for Linux (AppImage, deb, rpm, tar.gz, Flatpak, Arch), Windows (MSI, zip) and macOS (DMG).
+
 ## 0.1.0 — initial release
 
 - Lock-free real-time engine: 4 decks, 3-band EQ with kill, bipolar filter, 3 FX slots per deck + master,

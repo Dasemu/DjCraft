@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: packaging/macos/package.sh substitutes @VERSION@ (full, e.g. 0.2.0-rc.1),
+     @SHORT_VERSION@ (numeric X.Y.Z) and @BUILD_SHA@.
+     Adapted from storytold/soundcraft packaging/macos/Info.plist.in (MIT OR Apache-2.0).
+
+     No CFBundleDocumentTypes: Finder hands a document to an app through an Apple Event, which
+     the windowing layer (eframe/winit) does not deliver, so an "Open With" entry would start
+     DjCraft without loading the track. Tracks load from the library browser, by drag and drop
+     onto a deck, or as command-line arguments. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>DjCraft</string>
+  <key>CFBundleName</key>
+  <string>DjCraft</string>
+  <key>CFBundleExecutable</key>
+  <string>DjCraft</string>
+  <key>CFBundleIdentifier</key>
+  <string>ai.storyteller.djcraft</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleSignature</key>
+  <string>????</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@SHORT_VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@SHORT_VERSION@</string>
+  <key>DjCraftVersion</key>
+  <string>@VERSION@</string>
+  <key>DjCraftBuildCommit</key>
+  <string>@BUILD_SHA@</string>
+  <key>CFBundleIconFile</key>
+  <string>DjCraft</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.music</string>
+  <!-- Must match MACOSX_DEPLOYMENT_TARGET in package.sh. -->
+  <key>LSMinimumSystemVersion</key>
+  <string>11.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key>
+  <true/>
+  <key>NSRequiresAquaSystemAppearance</key>
+  <false/>
+  <!-- Shown by macOS the first time DjCraft opens an input device: recording a mix from an
+       input, and timecode vinyl/CD control (DVS), which reads the turntables through an input. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>DjCraft listens to the audio input you choose, to record it or to follow timecode records.</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © the DjCraft contributors. MIT OR Apache-2.0.</string>
+</dict>
+</plist>

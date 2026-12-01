@@ -72,7 +72,7 @@ Layers, checked by `cargo xtask layers`; nothing below L6 depends on egui, efram
 |---|---|---|
 | L0 | `djcraft-dsp`, `djcraft-midi` | Real-time DSP (filters, EQ, effects, limiter, time-stretch); controller mappings and MIDI I/O |
 | L1 | `djcraft-analysis` | Decoding, tempo and beat grid, key, waveform, loudness |
-| L2 | `djcraft-engine`, `djcraft-library` | Decks, mixer, sampler, recorder and audio device I/O (cpal); the SQLite track library |
+| L2 | `djcraft-engine`, `djcraft-library`, `djcraft-broadcast` | Decks, mixer, sampler, recorder, timecode control and audio device I/O (cpal); the SQLite track library and importers; the Icecast source client |
 | L5 | `djcraft-cli` (`apps/djcraft-cli`) | Headless command-line tool |
 | L6 | `djcraft` (`apps/djcraft`) | The desktop app (eframe/egui) |
 
@@ -92,3 +92,9 @@ For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets 
 - Run: `cargo run --release -p djcraft -- [--add-folder DIR] [FILES...]`. Headless: `cargo run -p djcraft-cli -- analyze --json FILE`, `scan DIR`, `list`.
 - Controller mappings are TOML (`docs/MIDI.md`); the built-in one is exported with `cargo run -p djcraft-midi --example export_default_mapping`.
 - `plan/` is an optional gitignored notebook.
+
+### Packaging and releases
+- `.github/workflows/release.yml` calls the suite's shared release workflow; `docs/releasing.md` says how a release is cut and which secrets turn signing on. Version: `cargo xtask version [set X.Y.Z]`.
+- Packaging scripts and metadata: `packaging/` (`env.sh`; `linux/`, `macos/`, `windows/`). Desktop entry and AppStream metadata: `packaging/linux/ai.storyteller.djcraft.*`. Windows installer: `packaging/windows/djcraft.wxs`, whose UpgradeCode and GUIDs must never change or be reused elsewhere.
+- Icons: `assets/icon.svg` is the source; `packaging/icons.sh` renders `assets/app-icon/` (re-run it after changing the SVG, and keep `ATTRIBUTION.md` rows for every file).
+- `packaging/lint-extra.sh` (also run by the packaging lint) checks every input passed to a shared workflow.

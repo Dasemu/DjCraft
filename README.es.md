@@ -44,6 +44,21 @@ arrastrar y soltar en los decks, los cues se guardan por pista
 
 **Grabación** — bus master a WAV de 32 bits flotante, sin afectar nunca a la salida
 
+**Directo** — editor de rejilla con tap tempo, memory cues y loops guardados con etiquetas y colores,
+modos de pad (hot cue, roll, slice, keys, loops guardados)
+
+**Cola y automix** — lista de preparación y automix con transiciones suave, corte, fundido e intercambio de graves
+
+**Herramientas de biblioteca** — smart playlists, importación de Rekordbox XML, iTunes XML, crates de Serato
+y M3U, y exportación a M3U8
+
+**Streaming en directo** — el bus master a un servidor Icecast en Ogg Vorbis, con reconexión y metadatos
+
+**Control por timecode (DVS)** — controla un deck con un vinilo de timecode (modo relativo) o pasa un plato
+por el mezclador
+
+**Feedback de controladora** — LEDs y vúmetros siguen al software por salida MIDI
+
 ## Instalación
 
 Binarios para Windows, macOS (Intel y Apple Silicon) y Linux en la página de

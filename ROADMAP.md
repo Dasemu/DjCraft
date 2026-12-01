@@ -1,6 +1,6 @@
 # Roadmap
 
-Feature parity with commercial DJ suites is the goal; this is where 0.1.0 stands.
+Feature parity with commercial DJ suites is the goal; this is where DjCraft stands.
 
 ## Done (0.1.0)
 
@@ -10,21 +10,32 @@ Feature parity with commercial DJ suites is the goal; this is where 0.1.0 stands
 - BPM/key/waveform/gain analysis, SQLite library, playlists, search, filters
 - MIDI mappings + learn, keyboard shortcuts, settings persistence
 
+## Done since 0.1.0
+
+- **Beat grid editor**: tap tempo, nudge, ×2 / ÷2, fine BPM, saved per track (`docs/PERFORMANCE.md`)
+- **Memory cues and saved loops** with labels and colours, shown in the waveform
+- **Pad modes**: hot cue, roll, slice, keys, saved loops
+- **Smart playlists** and import from Rekordbox XML, iTunes XML, Serato crates and M3U; M3U8 export
+  (`docs/LIBRARY.md`)
+- **Queue and automix** with four transition styles (`docs/AUTOMIX.md`)
+- **Live streaming** to Icecast as Ogg Vorbis (`docs/BROADCAST.md`)
+- **Controller feedback**: MIDI output for LEDs and meters (`docs/MIDI.md`)
+- **Timecode control (DVS)**, relative mode, and input pass-through (`docs/DVS.md`)
+- **Loudness**: auto gain from EBU R128 integrated loudness, with loudness range and true peak
+- **Release pipeline**: packages for Linux, Windows and macOS through the suite's shared workflow
+  (`docs/releasing.md`), and the `djcraft-cli` headless tool
+
 ## Next
 
-- **Beat grid editor**: tap tempo, nudge grid, variable-tempo grids for live recordings
-- **Saved loops & memory cues** with labels and colours in the waveform
-- **Smart playlists** and iTunes/Rekordbox/Serato library import
-- **Stems** (vocals/drums/bass/other) via an open ONNX model, with per-stem faders and FX
-- **Automix** with transition profiles, and a **prepare/queue list**
-- **Video mixing** (decoding via ffmpeg/gstreamer, GPU compositing, transitions, text/karaoke)
-- **Streaming**: Icecast/Shoutcast broadcast from the master bus
-- **Controller feedback**: MIDI out for LEDs, screens and jog displays; HID for Pioneer/Denon
+- **Variable-tempo beat grids** for live recordings
+- **Stems** (vocals/drums/bass/other), with per-stem faders and FX
+- **Video mixing** (GPU compositing, transitions, text/karaoke)
+- **Streaming**: MP3/AAC needs an encoder under an allowed licence; TLS; real Shoutcast servers
+- **Controller feedback** for HID devices (screens, jog displays)
 - **Skins/themes** defined in TOML, resizable layouts
-- **Timecode vinyl / DVS** input
-- Loudness: switch auto gain to full EBU R128 integrated loudness
-- Pad modes: roll, slicer, pitch play
-- Plugin FX: LV2/VST3/CLAP hosting
+- **Timecode**: absolute (needle position) mode; input resampling
+- **Serato** track metadata import (only crate membership is imported today)
+- Plugin FX hosting (CLAP first)
 
 ## ArtCraft suite integration
 

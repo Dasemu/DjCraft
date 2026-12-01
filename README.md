@@ -54,6 +54,23 @@ generic 2-deck mapping included
 
 **Recording** — master bus to 32-bit float WAV, lock-free tap, never glitches the output
 
+**Performance** — beat grid editor with tap tempo, memory cues and saved loops with labels and colours,
+pad modes (hot cue, roll, slice, keys, saved loops). See [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
+
+**Queue and automix** — a prepare list, and automix with smooth, cut, fade and bass-swap transitions.
+See [docs/AUTOMIX.md](docs/AUTOMIX.md)
+
+**Library tools** — smart playlists, import from Rekordbox XML, iTunes XML, Serato crates and M3U, M3U8
+export. See [docs/LIBRARY.md](docs/LIBRARY.md)
+
+**Live streaming** — the master bus to an Icecast server as Ogg Vorbis, with reconnect and now-playing
+metadata. See [docs/BROADCAST.md](docs/BROADCAST.md)
+
+**Timecode control (DVS)** — drive a deck from a timecode record (relative mode), or pass a turntable
+through the mixer. See [docs/DVS.md](docs/DVS.md)
+
+**Controller feedback** — LEDs and meters follow the software over MIDI output
+
 ## Install
 
 Pre-built binaries for Windows, macOS (Intel + Apple Silicon) and Linux are published on the
@@ -114,8 +131,9 @@ with synthetic signals (BPM detection, key detection, key-lock pitch preservatio
 
 ## Status
 
-0.1.0 — the core DJ workflow is complete and tested. Video mixing, streaming-service integration, stem
-separation and a skin engine are on the [roadmap](ROADMAP.md). Contributions welcome:
+The core DJ workflow is complete and tested. None of it has been run on real audio or MIDI hardware
+yet: CI and development machines have neither. Video mixing, stem separation, a skin engine and the
+remaining ArtCraft suite integration are on the [roadmap](ROADMAP.md). Contributions welcome:
 see [CONTRIBUTING.md](docs/contributing.md).
 
 ## License

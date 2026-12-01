@@ -1,0 +1,155 @@
+name: Release
+
+# Builds and packages DjCraft for every platform it supports through the ArtCraft suite's shared
+# release workflow (storytold/craft-common-actions release.yml). How a release is cut, what each
+# run produces and which secrets switch signing on: docs/releasing.md.
+#
+# - A push to `release` with the signing secrets set builds signed packages and creates a draft
+#   GitHub release, which a maintainer publishes.
+# - A push to `release` without them stops in the first job, in seconds: on that branch the shared
+#   workflow fails its macOS and Windows jobs when their secrets are empty, rather than ship
+#   unsigned installers, so no draft could be made.
+# - Every other run is the shared workflow's dry run: the nightly run on main, and "Run workflow"
+#   on main or any branch or tag other than `release`. It builds everything but macOS, unsigned,
+#   and leaves the packages as artifacts of the run; nothing is released.
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  push:
+    branches: [release]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version override for a test run, e.g. 0.2.0-rc.1 (empty: Cargo.toml)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  signing:
+    name: Signing secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    # The signing secrets live in the `release` environment, which the shared workflow binds only
+    # on the release branch; this check reads them the same way.
+    environment: ${{ github.ref == 'refs/heads/release' && 'release' || '' }}
+    outputs:
+      dry-run: ${{ steps.check.outputs.dry-run }}
+    steps:
+      - id: check
+        name: Choose a signed release or an unsigned dry run
+        env:
+          REF: ${{ github.ref }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          # Only whether each secret is set is tested; no value is printed.
+          missing=""
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD KEYCHAIN_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          # Windows signs with the PFX pair, or else with all six Azure Trusted Signing values.
+          if [ -z "$WINDOWS_CERTIFICATE" ] || [ -z "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            azure_missing=""
+            for name in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_CERT_PROFILE; do
+              [ -n "${!name}" ] || azure_missing="$azure_missing $name"
+            done
+            if [ -n "$azure_missing" ]; then
+              missing="$missing WINDOWS_CERTIFICATE+WINDOWS_CERTIFICATE_PASSWORD (or$azure_missing)"
+            fi
+          fi
+          if [ -n "$LINUX_SIGNING_KEY" ]; then linux="signed"; else linux="unsigned"; fi
+
+          if [ "$REF" != "refs/heads/release" ]; then
+            echo "dry-run=true" >>"$GITHUB_OUTPUT"
+            {
+              echo "### Dry run from \`$REF\`"
+              echo
+              echo "Unsigned Linux, Flatpak, Arch Linux and Windows packages, kept as artifacts of this run."
+              echo "No macOS build and no GitHub release: those happen only on the \`release\` branch."
+            } >>"$GITHUB_STEP_SUMMARY"
+          elif [ -z "$missing" ]; then
+            echo "dry-run=false" >>"$GITHUB_OUTPUT"
+            {
+              echo "### Signed release"
+              echo
+              echo "macOS and Windows signing secrets are set; the Linux packages will be $linux."
+            } >>"$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "### No release: signing secrets are missing"
+              echo
+              echo "On the \`release\` branch the shared release workflow fails its macOS and Windows jobs when"
+              echo "their signing secrets are empty, so this run stops here instead of building for an hour"
+              echo "and failing. Missing:$missing."
+              echo
+              echo "Set them in the repository's \`release\` environment (docs/releasing.md), or run this"
+              echo "workflow from \`main\` (Actions > Release > Run workflow) for unsigned packages."
+            } >>"$GITHUB_STEP_SUMMARY"
+            echo "::error::macOS and Windows signing secrets are missing:$missing. A release-branch build cannot succeed without them; run the workflow from main for unsigned packages (docs/releasing.md)."
+            exit 1
+          fi
+
+  release:
+    needs: signing
+    # The shared workflow drafts the release (contents: write), and its Flatpak job asks for
+    # packages: write; a called workflow cannot get more than its caller grants.
+    permissions:
+      contents: write
+      packages: write
+    # Tracks @main, like the other suite workflows, so suite-wide fixes reach DjCraft without a PR.
+    uses: storytold/craft-common-actions/.github/workflows/release.yml@main
+    with:
+      app-name: djcraft
+      app-title: DjCraft
+      dry-run: ${{ needs.signing.outputs.dry-run == 'true' }}
+      version: ${{ inputs.version || '' }}
+      # The free macOS runner for public repositories (the default is a paid larger runner).
+      macos-runner: macos-15
+      # DjCraft embeds no craft-fonts fonts (it uses egui's default fonts), so none is checked out.
+      craft-fonts-ref: ""
+      # No WebAssembly build: there is no web app (apps/djcraft-web).
+      has-web: false
+      # FreeBSD: midir, the MIDI library, has no FreeBSD backend, so the app does not compile there.
+      has-freebsd: false
+      # riscv64: cross-compiled on x86_64. DjCraft needs only ALSA from the system, which the shared
+      # riscv64 toolchain installs, and its binaries run under qemu in the job's smoke test.
+      has-riscv64: true
+      # Arch Linux: repackages the Linux tarball, nothing DjCraft-specific.
+      has-arch: true
+    secrets:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+      AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+      AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+      LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}

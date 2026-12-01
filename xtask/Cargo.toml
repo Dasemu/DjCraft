@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Repository tasks for DjCraft: cargo xtask ci | test | layers | assets | licences"
+description = "Repository tasks for DjCraft: cargo xtask ci | test | layers | assets | licences | version | ico | icns"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

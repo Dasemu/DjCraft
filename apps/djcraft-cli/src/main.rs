@@ -14,7 +14,7 @@ use std::sync::Arc;
 #[derive(Parser)]
 #[command(
     name = "djcraft-cli",
-    version,
+    version = djcraft_library::build_info::VERSION,
     about = "Analyse tracks and manage the DjCraft library without the GUI"
 )]
 struct Cli {

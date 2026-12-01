@@ -1,0 +1,35 @@
+# Windows on ARM: package the ARM64 release the way packaging/windows/package.ps1 does in a release
+# (cross-compiled on an x64 runner, unsigned here), then install that MSI on a Windows 11 ARM64
+# runner, check that the installed binaries are ARM64, run the CLI natively, and uninstall.
+name: Windows ARM64
+
+# Nightly on main and on pushes to `release` (dependency and runner-image drift shows up within a
+# day, and always before a release ships), and on PRs that change the Windows packaging itself.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  push:
+    branches: [release]
+  pull_request:
+    paths:
+      - .github/workflows/windows-arm64.yml
+      - packaging/windows/**
+  workflow_dispatch:
+
+concurrency:
+  group: windows-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-arm64:
+    # Tracks @main, like the other suite workflows, so suite-wide fixes reach DjCraft without a PR.
+    uses: storytold/craft-common-actions/.github/workflows/windows-arm64.yml@main
+    with:
+      app-name: djcraft
+      app-dir: DjCraft
+      app-title: DjCraft
+      install-relative-path: Programs/ArtCraft/DjCraft
+      install-scope: perUser
