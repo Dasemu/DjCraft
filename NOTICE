@@ -1,0 +1,32 @@
+DjCraft
+Copyright (c) 2026 The DjCraft contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option
+(LICENSE-MIT, LICENSE-APACHE).
+
+ArtCraft and the names of the other Crafting Apps are trademarks of their owners. This repository
+contains none of their logos or brand assets.
+
+Third-party material
+
+This product bundles third-party material under its own licenses. The per-file list (author,
+source, license) is in ATTRIBUTION.md.
+
+Original DjCraft material: the application icon and all interface drawing are original work of the
+DjCraft contributors; test and demo audio is synthesised in code. No audio files are bundled.
+
+Default egui fonts (dependency assets)
+
+The egui dependency embeds its default fonts (Ubuntu-Light, Hack, Noto Emoji, Emoji Icon Font)
+under their own open licenses (Ubuntu Font Licence 1.0, MIT, OFL-1.1). No font file is copied into
+this repository; the upstream notices ship inside the egui crates.
+
+Dependencies under the Mozilla Public License 2.0
+
+DjCraft links these third-party crates unmodified: symphonia and its codec crates (audio decoding)
+and option-ext. Their source code is available from https://crates.io at the versions pinned in
+Cargo.lock, under the MPL-2.0 (https://www.mozilla.org/MPL/2.0/).
+
+SQLite
+
+The library database uses SQLite, compiled in through rusqlite's bundled build. SQLite is in the
+public domain (https://www.sqlite.org/copyright.html).

@@ -6,14 +6,20 @@
 
 <p align="center">
   Open-source, high-performance DJ software for Windows, macOS and Linux — written in Rust.<br>
-  <a href="README.es.md">Versión en español</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/KEYBOARD.md">Shortcuts</a> · <a href="docs/MIDI.md">MIDI</a> · <a href="docs/ROADMAP.md">Roadmap</a>
+  <a href="README.es.md">Versión en español</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/KEYBOARD.md">Shortcuts</a> · <a href="docs/MIDI.md">MIDI</a> · <a href="ROADMAP.md">Roadmap</a>
 </p>
 
 DjCraft is a professional-grade DJ application built from scratch with one goal: do what the big
 commercial packages do, with a lock-free real-time engine, no telemetry, no subscriptions and a
 codebase you can read in an afternoon.
 
-![DjCraft screenshot](docs/screenshot.png)
+DjCraft follows the conventions of the [ArtCraft](https://getartcraft.com/) family of Crafting Apps
+(PhotoCraft, SoundCraft and their siblings): pure Rust, the same repository layout, the shared
+rules in [`AGENTS.md`](AGENTS.md), the shared CI in
+[craft-common-actions](https://github.com/storytold/craft-common-actions), and the MIT / Apache-2.0
+dual licence.
+
+![DjCraft screenshot](docs/images/djcraft.png)
 
 ## Features
 
@@ -59,11 +65,12 @@ Pre-built binaries for Windows, macOS (Intel + Apple Silicon) and Linux are publ
 git clone https://github.com/Dasemu/DjCraft.git
 cd DjCraft
 cargo build --release
-./target/release/djcraft
+./target/release/djcraft          # the desktop app
+./target/release/djcraft-cli      # analyse tracks and manage the library without the GUI
 ```
 
 Requirements: Rust 1.85+. On Linux also `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
-(Debian/Ubuntu names). Windows and macOS need nothing beyond the Rust toolchain. See [docs/BUILDING.md](docs/BUILDING.md).
+(Debian/Ubuntu names). Windows and macOS need nothing beyond the Rust toolchain. See [docs/development.md](docs/development.md).
 
 ```bash
 djcraft --add-folder ~/Music            # add a folder to the library and analyse it
@@ -97,17 +104,20 @@ djcraft track_a.mp3 track_b.flac        # load files straight into decks A and B
 | `djcraft-engine` | Decks, mixer, sampler, recorder, command/state plumbing, cpal I/O |
 | `djcraft-library` | SQLite library, scanner, tags, playlists, cues |
 | `djcraft-midi` | midir input, TOML mappings, dispatcher, MIDI learn |
-| `djcraft` | The desktop application (eframe/egui) |
+| `djcraft-cli` (`apps/djcraft-cli`) | Headless tool: `analyze`, `scan`, `list`, `paths` |
+| `djcraft` (`apps/djcraft`) | The desktop application (eframe/egui) |
+| `xtask` | `cargo xtask ci` (fmt, clippy, tests, assets, layers, licences) |
 
-More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every crate is `#![forbid(unsafe_code)]` and unit-tested
+Library crates live in `crates/<name>` as `djcraft-<name>`; `cargo xtask layers` keeps the UI toolkit
+out of everything below the app. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The workspace forbids `unsafe` and is unit-tested
 with synthetic signals (BPM detection, key detection, key-lock pitch preservation, loops, sync, recording…).
 
 ## Status
 
 0.1.0 — the core DJ workflow is complete and tested. Video mixing, streaming-service integration, stem
-separation and a skin engine are on the [roadmap](docs/ROADMAP.md). Contributions welcome:
-see [CONTRIBUTING.md](CONTRIBUTING.md).
+separation and a skin engine are on the [roadmap](ROADMAP.md). Contributions welcome:
+see [CONTRIBUTING.md](docs/contributing.md).
 
 ## License
 
-GPL-3.0-or-later. © DjCraft contributors.
+MIT OR Apache-2.0, at your option ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)). © The DjCraft contributors.

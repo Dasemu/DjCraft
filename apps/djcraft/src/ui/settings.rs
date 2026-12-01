@@ -479,7 +479,7 @@ fn about_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         ui.label("Open-source DJ software written in Rust.");
         ui.label("Lock-free real-time engine · WSOLA key lock · BPM & key analysis · MIDI learn");
         ui.hyperlink_to("github.com/Dasemu/DjCraft", "https://github.com/Dasemu/DjCraft");
-        ui.label(RichText::new("GPL-3.0-or-later").small().color(theme::DIM));
+        ui.label(RichText::new("MIT OR Apache-2.0").small().color(theme::DIM));
     });
     app.show_about = open;
 }
