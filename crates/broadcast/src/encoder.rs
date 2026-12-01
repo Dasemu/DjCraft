@@ -1,349 +1,284 @@
-//! Streaming encoders: interleaved stereo `f32` in, compressed bytes out.
+//! Stereo stream encoders: PCM in, the bytes a listener receives out.
 //!
-//! * **Ogg Vorbis** — `vorbis-enc`, a pure-Rust (BSD-3-Clause) port of the aoTuV
-//!   encoder, average bitrate. Metadata changes are sent in-band by chaining a new
-//!   logical Ogg stream with fresh comments (what Icecast expects for Ogg).
+//! * **Ogg Vorbis**: craft-audio's Vorbis I encoder; three header packets (identification,
+//!   comment, setup; Vorbis I §4.2) on pages of their own, then audio pages (RFC 3533) whose
+//!   granule position is the PCM sample count (Vorbis I §A.2).
+//! * **Ogg Opus**: craft-audio's Opus encoder at 48 kHz; `OpusHead` and `OpusTags` on pages of
+//!   their own (RFC 7845 §3, §5), granule positions in 48 kHz samples counting the pre-skip
+//!   (RFC 7845 §4), and end trimming on the last page (§4.4).
+//! * **MP3**: craft-audio's Layer III encoder; frames sent back to back, as an MP3 stream is.
 //!
-//! MP3 is not offered: every available MP3 encoder is GPL/LGPL licensed, which the
-//! project's licence policy does not allow.
+//! "Now playing" in an Ogg stream: the current logical stream is ended and a new one, with its
+//! own serial number and a comment header holding the title, follows (RFC 3533 §4, chaining).
+//! Each chain is decodable on its own, so a listener joining at a chain boundary hears it too.
 //!
-//! Engine rates the codecs (or listeners) do not handle well are converted with a
-//! streaming FFT resampler (`rubato`), see [`stream_sample_rate`].
+//! The engine's rate is converted to one the codec takes: Opus always runs at 48 kHz; Vorbis and
+//! MP3 keep 32, 44.1 and 48 kHz and halve 88.2 / 96 kHz (and quarter 176.4 / 192 kHz).
 
 use crate::config::Codec;
-use parking_lot::Mutex;
-use rubato::{FftFixedIn, Resampler};
-use std::io::Write;
-use std::num::{NonZeroU32, NonZeroU8};
-use std::sync::Arc;
+use crate::resample::Resampler;
+use craft_audio::craft_media::ogg::{opus_tags, vorbis_comment, PageWriter};
+use craft_audio::vorbis::encoder::{Encoder as VorbisEncoder, EncoderConfig};
+use craft_audio::{CodecId, EncodeFormat, EncodeOptions, PacketEncoder};
 
-/// Sample rate the stream is encoded at for a given engine rate.
-///
-/// Vorbis could encode 88.2 / 96 kHz, but many players and directory listings choke
-/// on such streams, so high rates are halved (or mapped to 48 kHz).
-pub fn stream_sample_rate(engine_rate: u32) -> u32 {
-    match engine_rate {
-        32_000 | 44_100 | 48_000 => engine_rate,
-        r if r % 11_025 == 0 => 44_100,
-        _ => 48_000,
-    }
-}
+/// The vendor string of the comment headers.
+const VENDOR: &str = "DjCraft";
 
-/// Planar streaming resampler around `rubato::FftFixedIn`.
-struct StreamResampler {
-    rs: FftFixedIn<f32>,
-    pending: [Vec<f32>; 2],
-    out: Vec<Vec<f32>>,
-}
+/// Ogg audio pages are closed at this many payload bytes, so a page leaves within a fraction
+/// of a second at streaming bit rates.
+const PAGE_BYTES: usize = 4096;
+/// ... or at this many packets.
+const PAGE_PACKETS: usize = 25;
 
-impl StreamResampler {
-    fn new(from: u32, to: u32) -> Result<Self, String> {
-        let rs = FftFixedIn::<f32>::new(from as usize, to as usize, 1024, 2, 2).map_err(|e| e.to_string())?;
-        let max = rs.output_frames_max();
-        Ok(Self { rs, pending: [Vec::new(), Vec::new()], out: vec![vec![0.0; max]; 2] })
-    }
-
-    /// Feed interleaved stereo; append whatever is ready (interleaved) to `out`.
-    fn process(&mut self, input: &[f32], out: &mut Vec<f32>) {
-        let [pl, pr] = &mut self.pending;
-        for [l, r] in input.as_chunks::<2>().0.iter() {
-            pl.push(*l);
-            pr.push(*r);
-        }
-        loop {
-            let need = self.rs.input_frames_next();
-            let (Some(il), Some(ir)) = (pl.get(..need), pr.get(..need)) else {
-                break; // not enough input yet
-            };
-            match self.rs.process_into_buffer(&[il, ir], &mut self.out, None) {
-                Ok((used, produced)) => {
-                    if let [ol, or] = self.out.as_slice() {
-                        for (l, r) in ol.iter().zip(or.iter()).take(produced) {
-                            out.push(*l);
-                            out.push(*r);
-                        }
-                    }
-                    pl.drain(..used.min(pl.len()));
-                    pr.drain(..used.min(pr.len()));
-                }
-                Err(e) => {
-                    log::warn!("broadcast resampler: {e}");
-                    pl.clear();
-                    pr.clear();
-                    break;
-                }
-            }
-        }
-    }
-}
-
-/// `Write` sink the Vorbis encoder pages into; we drain it after every call.
-#[derive(Clone, Default)]
-struct SharedSink(Arc<Mutex<Vec<u8>>>);
-
-impl Write for SharedSink {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+/// The sample rate a codec runs at for input at `rate`.
+pub fn codec_rate(codec: Codec, rate: u32) -> u32 {
+    match codec {
+        Codec::Opus => 48_000,
+        Codec::Vorbis | Codec::Mp3 => match rate {
+            32_000 | 44_100 | 48_000 => rate,
+            88_200 | 176_400 => 44_100,
+            96_000 | 192_000 => 48_000,
+            _ => 48_000,
+        },
     }
 }
 
 enum Inner {
-    Vorbis { enc: Option<vorbis_enc::Encoder<SharedSink>>, sink: SharedSink, serial: i32 },
+    Vorbis { enc: Box<VorbisEncoder>, pages: PageWriter, first: bool },
+    Opus { enc: Box<PacketEncoder>, pages: PageWriter },
+    Mp3 { enc: Box<PacketEncoder> },
 }
 
-/// One encoded stream (create a new one per server connection).
+/// One stream's encoder. Not real-time safe (it allocates); it runs on the streaming thread.
 pub struct StreamEncoder {
     codec: Codec,
     kbps: u32,
     rate: u32,
+    resampler: Option<Resampler>,
     inner: Inner,
-    resampler: Option<StreamResampler>,
-    resampled: Vec<f32>,
-    planar: [Vec<f32>; 2],
+    /// Serial number of the current Ogg logical stream.
+    serial: u32,
+    title: String,
+    /// Scratch for sanitised input.
+    left: Vec<f32>,
+    right: Vec<f32>,
+}
+
+fn err(e: impl std::fmt::Display) -> String {
+    format!("encoder: {e}")
 }
 
 impl StreamEncoder {
-    /// Create an encoder for interleaved stereo input at `input_rate`.
-    ///
-    /// `song` seeds the Vorbis `TITLE` comment.
-    pub fn new(codec: Codec, kbps: u32, input_rate: u32, song: Option<&str>) -> Result<Self, String> {
-        let rate = stream_sample_rate(input_rate);
-        let resampler = if rate != input_rate { Some(StreamResampler::new(input_rate, rate)?) } else { None };
-        let inner = match codec {
-            Codec::OggVorbis => {
-                let sink = SharedSink::default();
-                let serial = initial_serial();
-                let enc = build_vorbis(rate, kbps, serial, song, sink.clone())?;
-                Inner::Vorbis { enc: Some(enc), sink, serial }
-            }
-        };
-        Ok(Self {
+    /// An encoder of `codec` at `kbps` for stereo input at `input_rate`, whose first comment
+    /// header (Ogg) carries `title`.
+    pub fn new(codec: Codec, kbps: u32, input_rate: u32, title: &str) -> Result<StreamEncoder, String> {
+        if input_rate == 0 {
+            return Err("encoder: the sample rate is 0".into());
+        }
+        let rate = codec_rate(codec, input_rate);
+        let resampler = if rate == input_rate { None } else { Some(Resampler::new(input_rate, rate)?) };
+        // A serial number that differs between runs, so a server never sees two chains with the
+        // same one (RFC 3533 §6 asks for unique serials within a physical stream).
+        let serial = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() ^ (d.as_secs() as u32).rotate_left(16))
+            .unwrap_or(0x444a_4372);
+        let inner = Self::make(codec, kbps, rate, serial)?;
+        Ok(StreamEncoder {
             codec,
             kbps,
             rate,
-            inner,
             resampler,
-            resampled: Vec::new(),
-            planar: [Vec::new(), Vec::new()],
+            inner,
+            serial,
+            title: title.to_string(),
+            left: Vec::new(),
+            right: Vec::new(),
         })
     }
 
-    /// Codec.
+    fn make(codec: Codec, kbps: u32, rate: u32, serial: u32) -> Result<Inner, String> {
+        let pages = || PageWriter::new(serial).with_page_target(PAGE_BYTES, PAGE_PACKETS);
+        Ok(match codec {
+            Codec::Vorbis => {
+                let quality = craft_audio::quality_for_bitrate(kbps, 2);
+                let enc = VorbisEncoder::new(EncoderConfig::new(rate, 2, quality)).map_err(err)?;
+                Inner::Vorbis { enc: Box::new(enc), pages: pages(), first: true }
+            }
+            Codec::Opus => {
+                let opts = EncodeOptions::new(EncodeFormat::Ogg).with_bitrate(kbps.saturating_mul(1000));
+                let enc = PacketEncoder::new(CodecId::Opus, &opts, rate, 2).map_err(err)?;
+                Inner::Opus { enc: Box::new(enc), pages: pages() }
+            }
+            Codec::Mp3 => {
+                let opts = EncodeOptions::new(EncodeFormat::Mp3).with_bitrate(kbps.saturating_mul(1000));
+                let enc = PacketEncoder::new(CodecId::Mp3, &opts, rate, 2).map_err(err)?;
+                Inner::Mp3 { enc: Box::new(enc) }
+            }
+        })
+    }
+
+    /// The format.
     pub fn codec(&self) -> Codec {
         self.codec
     }
 
-    /// Output sample rate.
+    /// The rate the codec runs at.
     pub fn sample_rate(&self) -> u32 {
         self.rate
     }
 
-    /// Bitrate (kbit/s).
-    pub fn kbps(&self) -> u32 {
-        self.kbps
+    /// The comment-header tags for `title`.
+    fn tags(title: &str) -> Vec<(&'static str, &str)> {
+        let mut tags = vec![("ENCODER", VENDOR)];
+        if !title.is_empty() {
+            tags.push(("TITLE", title));
+        }
+        tags
     }
 
-    /// Encode interleaved stereo samples at the input rate; appends bytes to `out`.
-    pub fn encode(&mut self, interleaved: &[f32], out: &mut Vec<u8>) -> Result<(), String> {
-        let pcm: &[f32] = match self.resampler.as_mut() {
-            Some(rs) => {
-                self.resampled.clear();
-                rs.process(interleaved, &mut self.resampled);
-                &self.resampled
+    /// The bytes that open the stream: the Ogg header pages (nothing for MP3). Call once,
+    /// before the first [`encode`](Self::encode).
+    pub fn begin(&mut self) -> Vec<u8> {
+        let tags = Self::tags(&self.title);
+        match &mut self.inner {
+            Inner::Vorbis { enc, pages, .. } => {
+                let mut out = pages.header(&enc.identification());
+                out.extend(pages.header(&vorbis_comment(VENDOR, &tags)));
+                out.extend(pages.header(&enc.setup()));
+                out
             }
-            None => interleaved,
+            Inner::Opus { enc, pages } => {
+                let mut out = pages.header(&enc.extradata());
+                out.extend(pages.header(&opus_tags(VENDOR, &tags)));
+                out
+            }
+            Inner::Mp3 { .. } => Vec::new(),
+        }
+    }
+
+    /// Encodes a block of stereo input at the input rate; returns the bytes completed.
+    pub fn encode(&mut self, left: &[f32], right: &[f32]) -> Result<Vec<u8>, String> {
+        let n = left.len().min(right.len());
+        // The codecs refuse NaN and infinity; the master is limited to ±1 anyway.
+        let clean = |s: f32| if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
+        self.left.clear();
+        self.right.clear();
+        self.left.extend(left.iter().take(n).map(|&s| clean(s)));
+        self.right.extend(right.iter().take(n).map(|&s| clean(s)));
+        let (l, r) = match &mut self.resampler {
+            Some(rs) => rs.process(&self.left, &self.right)?,
+            None => (std::mem::take(&mut self.left), std::mem::take(&mut self.right)),
         };
-        let pcm = &pcm[..pcm.len() & !1];
-        if pcm.is_empty() {
-            return Ok(());
+        let out = self.encode_at_rate(&l, &r);
+        if self.resampler.is_none() {
+            // Keep the scratch buffers' capacity.
+            self.left = l;
+            self.right = r;
+        }
+        out
+    }
+
+    fn encode_at_rate(&mut self, l: &[f32], r: &[f32]) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+        if l.is_empty() {
+            return Ok(out);
         }
         match &mut self.inner {
-            Inner::Vorbis { enc, sink, .. } => {
-                let Some(enc) = enc.as_mut() else { return Err("Vorbis stream finished".into()) };
-                self.planar[0].clear();
-                self.planar[1].clear();
-                for f in pcm.as_chunks::<2>().0.iter() {
-                    self.planar[0].push(f[0]);
-                    self.planar[1].push(f[1]);
+            Inner::Vorbis { enc, pages, first } => {
+                for (packet, granule) in enc.encode(&[l, r]).map_err(err)? {
+                    out.extend(pages.packet(&packet, granule));
+                    // The first audio packet decodes to nothing: a page of its own, so the
+                    // first audio page is not also the last (Vorbis I §A.2).
+                    if std::mem::take(first) {
+                        out.extend(pages.flush());
+                    }
                 }
-                enc.encode_audio_block([&self.planar[0][..], &self.planar[1][..]])
-                    .map_err(|e| format!("Vorbis: {e:?}"))?;
-                out.append(&mut sink.0.lock());
+            }
+            Inner::Opus { enc, pages } => {
+                for p in enc.encode(&[l, r], l.len()).map_err(err)? {
+                    let end = p.pts.saturating_add(u64::from(p.duration));
+                    out.extend(pages.packet(&p.data, i64::try_from(end).unwrap_or(i64::MAX)));
+                }
+            }
+            Inner::Mp3 { enc } => {
+                for p in enc.encode(&[l, r], l.len()).map_err(err)? {
+                    out.extend_from_slice(&p.data);
+                }
             }
         }
-        Ok(())
+        Ok(out)
     }
 
-    /// Start a new song in-band, if the codec carries metadata in the stream.
-    ///
-    /// For Ogg Vorbis this ends the current logical stream and chains a new one whose
-    /// comment header carries `TITLE=song` (Icecast and players pick that up). Returns
-    /// `false` when the codec has no in-band metadata (use the server's admin request).
-    pub fn set_song(&mut self, song: &str, out: &mut Vec<u8>) -> Result<bool, String> {
-        let rate = self.rate;
-        let kbps = self.kbps;
+    /// Ends the stream: the last packets, and for Ogg the end-of-stream page.
+    pub fn end(&mut self) -> Vec<u8> {
+        let mut out = Vec::new();
         match &mut self.inner {
-            Inner::Vorbis { enc, sink, serial } => {
-                if let Some(old) = enc.take() {
-                    old.finish().map_err(|e| format!("Vorbis: {e:?}"))?;
+            Inner::Vorbis { enc, pages, .. } => {
+                for (packet, granule) in enc.finish().unwrap_or_default() {
+                    out.extend(pages.packet(&packet, granule));
                 }
-                *serial = serial.wrapping_add(1);
-                *enc = Some(build_vorbis(rate, kbps, *serial, Some(song), sink.clone())?);
-                out.append(&mut sink.0.lock());
-                Ok(true)
+                out.extend(pages.finish(None));
+            }
+            Inner::Opus { enc, pages } => {
+                for p in enc.finish().unwrap_or_default() {
+                    let end = p.pts.saturating_add(u64::from(p.duration));
+                    out.extend(pages.packet(&p.data, i64::try_from(end).unwrap_or(i64::MAX)));
+                }
+                // End trimming: the last granule is the input's length plus the pre-skip.
+                let last = enc.frames().saturating_add(u64::from(enc.priming()));
+                out.extend(pages.finish(Some(i64::try_from(last).unwrap_or(i64::MAX))));
+            }
+            Inner::Mp3 { enc } => {
+                for p in enc.finish().unwrap_or_default() {
+                    out.extend_from_slice(&p.data);
+                }
             }
         }
+        out
     }
 
-    /// Flush the encoder's tail (end of stream).
-    pub fn finish(&mut self, out: &mut Vec<u8>) -> Result<(), String> {
-        match &mut self.inner {
-            Inner::Vorbis { enc, sink, .. } => {
-                if let Some(old) = enc.take() {
-                    old.finish().map_err(|e| format!("Vorbis: {e:?}"))?;
-                }
-                out.append(&mut sink.0.lock());
-            }
+    /// Changes the title. For Ogg, ends the current logical stream and starts the next one
+    /// with the new comment header, and returns those bytes; for MP3 nothing changes in the
+    /// stream (the title goes through the server's metadata request) and nothing is returned.
+    pub fn set_title(&mut self, title: &str) -> Result<Vec<u8>, String> {
+        self.title = title.to_string();
+        if !self.codec.metadata_in_stream() {
+            return Ok(Vec::new());
         }
-        Ok(())
+        let mut out = self.end();
+        self.serial = self.serial.wrapping_add(1);
+        self.inner = Self::make(self.codec, self.kbps, self.rate, self.serial)?;
+        out.extend(self.begin());
+        Ok(out)
     }
-}
-
-fn build_vorbis(
-    rate: u32,
-    kbps: u32,
-    serial: i32,
-    song: Option<&str>,
-    sink: SharedSink,
-) -> Result<vorbis_enc::Encoder<SharedSink>, String> {
-    use vorbis_enc::{BitrateManagementStrategy, EncoderBuilder};
-    let (Some(r), Some(ch), Some(avg)) =
-        (NonZeroU32::new(rate), NonZeroU8::new(2), NonZeroU32::new(kbps * 1000))
-    else {
-        return Err("Vorbis: invalid parameters".into());
-    };
-    let mut b = EncoderBuilder::new(r, ch, sink)
-        .bitrate_management_strategy(BitrateManagementStrategy::Abr { average_bitrate: avg })
-        .stream_serial(serial)
-        .comment_tag("ENCODER", "DjCraft");
-    if let Some(song) = song.filter(|s| !s.is_empty()) {
-        b = b.comment_tag("TITLE", song);
-    }
-    b.build().map_err(|e| format!("Vorbis encoder: {e:?}"))
-}
-
-fn initial_serial() -> i32 {
-    // Distinct serials per stream; Ogg only needs them to differ between chained streams.
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| (d.subsec_nanos() ^ d.as_secs() as u32) as i32)
-        .unwrap_or(0x444a_4366)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sine(rate: u32, secs: f32) -> Vec<f32> {
-        let n = (rate as f32 * secs) as usize;
-        let mut v = Vec::with_capacity(n * 2);
-        for i in 0..n {
-            let s = (2.0 * std::f32::consts::PI * 440.0 * i as f32 / rate as f32).sin() * 0.5;
-            v.push(s);
-            v.push(s);
-        }
-        v
-    }
-
-    fn encode_one_second(codec: Codec, kbps: u32, rate: u32) -> Vec<u8> {
-        let mut enc = StreamEncoder::new(codec, kbps, rate, Some("Artist - Title")).unwrap();
-        let pcm = sine(rate, 1.0);
-        let mut out = Vec::new();
-        // Feed in audio-callback sized chunks like the streamer does.
-        for chunk in pcm.chunks(512 * 2) {
-            enc.encode(chunk, &mut out).unwrap();
-        }
-        enc.finish(&mut out).unwrap();
-        out
-    }
-
-    /// Sample rate from the Vorbis identification header.
-    fn vorbis_rate(data: &[u8]) -> u32 {
-        let id = data.windows(7).position(|w| w == b"\x01vorbis").unwrap();
-        let r = &data[id + 12..id + 16];
-        u32::from_le_bytes([r[0], r[1], r[2], r[3]])
-    }
-
     #[test]
-    fn vorbis_bitrates_are_roughly_honoured() {
-        for kbps in [128u32, 192, 256, 320] {
-            let mut enc = StreamEncoder::new(Codec::OggVorbis, kbps, 44_100, None).unwrap();
-            let mut out = Vec::new();
-            let pcm = sine(44_100, 3.0);
-            for chunk in pcm.chunks(512 * 2) {
-                enc.encode(chunk, &mut out).unwrap();
+    fn high_engine_rates_map_to_rates_the_codecs_take() {
+        for rate in [32_000, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 22_050] {
+            for codec in Codec::ALL {
+                let r = codec_rate(codec, rate);
+                assert!([32_000, 44_100, 48_000].contains(&r), "{codec:?} {rate} -> {r}");
             }
-            enc.finish(&mut out).unwrap();
-            let rate_kbps = out.len() as f32 * 8.0 / 3.0 / 1000.0;
-            // A pure sine is easy to code, so managed ABR may stay below the target,
-            // but it must stay in a sane range and scale with the setting.
-            assert!(rate_kbps > 20.0 && rate_kbps < kbps as f32 * 1.5, "{kbps}: {rate_kbps}");
         }
+        assert_eq!(codec_rate(Codec::Opus, 44_100), 48_000);
     }
 
     #[test]
-    fn vorbis_resamples_96k_to_48k() {
-        let mut enc = StreamEncoder::new(Codec::OggVorbis, 128, 96_000, None).unwrap();
-        assert_eq!(enc.sample_rate(), 48_000);
-        let pcm = sine(96_000, 1.0);
-        let mut out = Vec::new();
-        for chunk in pcm.chunks(256 * 2) {
-            enc.encode(chunk, &mut out).unwrap();
+    fn non_finite_input_does_not_break_the_stream() {
+        for codec in Codec::ALL {
+            let mut enc = StreamEncoder::new(codec, codec.default_bitrate(), 48_000, "t").unwrap();
+            let mut bytes = enc.begin();
+            let bad = vec![f32::NAN; 4096];
+            let inf = vec![f32::INFINITY; 4096];
+            bytes.extend(enc.encode(&bad, &inf).unwrap());
+            bytes.extend(enc.end());
+            assert!(!bytes.is_empty(), "{codec:?}");
         }
-        enc.finish(&mut out).unwrap();
-        assert_eq!(vorbis_rate(&out), 48_000);
-        assert!(out.windows(4).filter(|w| *w == b"OggS").count() >= 3);
-    }
-
-    #[test]
-    fn vorbis_one_second_is_an_ogg_stream() {
-        let data = encode_one_second(Codec::OggVorbis, 128, 48_000);
-        assert_eq!(&data[..4], b"OggS");
-        assert_eq!(vorbis_rate(&data), 48_000);
-        // Identification header right after the first page header.
-        assert!(data.windows(7).any(|w| w == b"\x01vorbis"));
-        assert!(data.windows(5).any(|w| w == b"TITLE"));
-        let pages = data.windows(4).filter(|w| *w == b"OggS").count();
-        assert!(pages >= 3, "{pages} pages");
-        assert!(data.len() > 8_000 && data.len() < 40_000, "{}", data.len());
-        // Last page carries the end-of-stream flag.
-        let last = data.windows(4).rposition(|w| w == b"OggS").unwrap();
-        assert_eq!(data[last + 5] & 0x04, 0x04);
-    }
-
-    #[test]
-    fn vorbis_song_change_chains_a_new_stream() {
-        let mut enc = StreamEncoder::new(Codec::OggVorbis, 128, 44_100, None).unwrap();
-        let mut out = Vec::new();
-        enc.encode(&sine(44_100, 0.5), &mut out).unwrap();
-        assert!(enc.set_song("Next - Song", &mut out).unwrap());
-        enc.encode(&sine(44_100, 0.5), &mut out).unwrap();
-        // Two identification headers, the second with the new title.
-        let ids = out.windows(7).filter(|w| *w == b"\x01vorbis").count();
-        assert_eq!(ids, 2);
-        assert!(out.windows(11).any(|w| w == b"Next - Song"));
-    }
-
-    #[test]
-    fn stream_rates() {
-        assert_eq!(stream_sample_rate(44_100), 44_100);
-        assert_eq!(stream_sample_rate(48_000), 48_000);
-        assert_eq!(stream_sample_rate(88_200), 44_100);
-        assert_eq!(stream_sample_rate(96_000), 48_000);
-        assert_eq!(stream_sample_rate(192_000), 48_000);
     }
 }

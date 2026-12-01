@@ -55,7 +55,14 @@ rfd = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
-vorbis-enc = "0.1"
+# Live streaming: begin
+# Encoders (Vorbis, Opus, MP3) and the Ogg page writer from storytold/craft-libs (rule 9).
+craft-audio = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false }
+# TLS for https mounts: rustls on the ring provider (C and assembly built by `cc`; no NASM, CMake
+# or OpenSSL), with the Mozilla root certificates.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+# Live streaming: end
 # Video decks: clean-room pure-Rust demuxers (MP4/MOV, Matroska/WebM) and video decoders from
 # storytold/craft-libs, at one rev on its main (rule 10).
 craft-media = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false, features = ["isobmff", "matroska"] }
