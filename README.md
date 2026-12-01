@@ -1,0 +1,113 @@
+<p align="center">
+  <img src="assets/icon.svg" width="96" alt="DjCraft logo">
+</p>
+
+<h1 align="center">DjCraft</h1>
+
+<p align="center">
+  Open-source, high-performance DJ software for Windows, macOS and Linux — written in Rust.<br>
+  <a href="README.es.md">Versión en español</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/KEYBOARD.md">Shortcuts</a> · <a href="docs/MIDI.md">MIDI</a> · <a href="docs/ROADMAP.md">Roadmap</a>
+</p>
+
+DjCraft is a professional-grade DJ application built from scratch with one goal: do what the big
+commercial packages do, with a lock-free real-time engine, no telemetry, no subscriptions and a
+codebase you can read in an afternoon.
+
+![DjCraft screenshot](docs/screenshot.png)
+
+## Features
+
+**Decks (2 or 4)**
+- Variable-speed playback with 4-point Hermite interpolation; ±6/8/10/16/50 % tempo range, pitch bend, reverse
+- **Key lock** (master tempo) via a real-time WSOLA time-stretcher, plus independent key shift in semitones
+- Scratch with jog wheel or waveform drag, **slip mode**, quantise
+- CDJ-style cue, **8 hot cues**, manual + auto loops (1/8 → 32 beats), loop halve/double, re-loop, beat jump
+- **Sync**: tempo + phase lock to the master deck; synced decks follow master tempo changes live
+- Colour waveform (low/mid/high), zoomable scrolling view with beat grid, overview strip, track end warning
+
+**Mixer**
+- Per-channel trim, 3-band isolator EQ with full kill, bipolar resonant **DJ filter**, fader, PFL
+- Crossfader with smooth / linear / cut curves and per-deck A/thru/B assignment
+- Headphone cue bus on output channels 3/4 (any 4-channel interface or DJ controller sound card), cue/master mix
+- Master limiter, clip indicator, DSP load and xrun counter
+
+**Effects** — 3 slots per deck + 3 on the master, switchable without allocation:
+Echo (tempo-synced), Flanger, Phaser, Reverb, BitCrusher, Gate (tempo-synced), LowPass, HighPass, Distortion
+
+**Sampler** — 12 pads, one-shot or looped, per-pad volume, drag tracks from the library onto pads
+
+**Analysis** — automatic BPM + beat grid, musical key with **Camelot** notation, loudness-based auto gain,
+colour waveform; runs multi-threaded in the background while you play
+
+**Library** — SQLite database, folder scanning with tag reading (MP3/AAC/FLAC/OGG/WAV/AIFF/Opus),
+playlists, history, ratings, instant search, **key-compatible** and **±BPM** filters, drag & drop to decks,
+cue points persist per track
+
+**Control** — comprehensive keyboard shortcuts, **MIDI learn**, human-readable TOML mappings,
+generic 2-deck mapping included
+
+**Recording** — master bus to 32-bit float WAV, lock-free tap, never glitches the output
+
+## Install
+
+Pre-built binaries for Windows, macOS (Intel + Apple Silicon) and Linux are published on the
+[Releases](https://github.com/Dasemu/DjCraft/releases) page.
+
+### Build from source
+
+```bash
+git clone https://github.com/Dasemu/DjCraft.git
+cd DjCraft
+cargo build --release
+./target/release/djcraft
+```
+
+Requirements: Rust 1.85+. On Linux also `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
+(Debian/Ubuntu names). Windows and macOS need nothing beyond the Rust toolchain. See [docs/BUILDING.md](docs/BUILDING.md).
+
+```bash
+djcraft --add-folder ~/Music            # add a folder to the library and analyse it
+djcraft track_a.mp3 track_b.flac        # load files straight into decks A and B
+```
+
+## Quick start
+
+1. **Settings → Audio**: pick your interface. A 4-channel device gives you headphone cueing on channels 3/4.
+2. **Folders → Add music folder**. Tracks appear immediately; BPM/key/waveforms fill in as analysis finishes.
+3. Double-click a track (or press `Enter`) to load it on the focused deck; drag rows onto decks or sampler pads.
+4. `Q` / `P` play, `W` / `O` cue, `E` / `I` sync. Press `F1` for the full shortcut list.
+5. Plug in a controller: **MIDI → device**, then use *MIDI learn* to bind anything in a few seconds.
+
+## Architecture in one picture
+
+```
+ UI thread (egui)                 audio thread (cpal callback)
+ ───────────────                  ────────────────────────────
+ EngineHandle ──Command──▶ rtrb ──▶ Engine::process()
+       ▲                               decks → EQ/filter/FX → faders → crossfader
+       │                               → master FX → limiter → device
+       └── SharedState (atomics) ◀─────┘  cue bus, sampler, recorder tap
+       ◀── garbage queue (Arc<Track>) ◀┘  no allocation / locks / syscalls in the callback
+```
+
+| Crate | What it does |
+|-------|--------------|
+| `djcraft-dsp` | Biquads, isolator EQ, DJ filter, effects, limiter, WSOLA stretcher, resampler — all RT-safe |
+| `djcraft-analysis` | Symphonia decoding, BPM/beat grid, key (Krumhansl), waveform, loudness |
+| `djcraft-engine` | Decks, mixer, sampler, recorder, command/state plumbing, cpal I/O |
+| `djcraft-library` | SQLite library, scanner, tags, playlists, cues |
+| `djcraft-midi` | midir input, TOML mappings, dispatcher, MIDI learn |
+| `djcraft` | The desktop application (eframe/egui) |
+
+More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every crate is `#![forbid(unsafe_code)]` and unit-tested
+with synthetic signals (BPM detection, key detection, key-lock pitch preservation, loops, sync, recording…).
+
+## Status
+
+0.1.0 — the core DJ workflow is complete and tested. Video mixing, streaming-service integration, stem
+separation and a skin engine are on the [roadmap](docs/ROADMAP.md). Contributions welcome:
+see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+GPL-3.0-or-later. © DjCraft contributors.

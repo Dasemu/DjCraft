@@ -1,0 +1,85 @@
+<h1 align="center">DjCraft</h1>
+
+<p align="center">Software de DJ de código abierto, de alto rendimiento, para Windows, macOS y Linux — escrito en Rust.</p>
+
+DjCraft es una aplicación de DJ profesional construida desde cero con un objetivo: hacer lo que hacen los
+paquetes comerciales, con un motor de audio en tiempo real sin bloqueos, sin telemetría, sin suscripciones
+y con un código que se puede leer en una tarde.
+
+## Funciones
+
+**Decks (2 o 4)**
+- Reproducción a velocidad variable con interpolación Hermite de 4 puntos; rango de tempo ±6/8/10/16/50 %, pitch bend, reverse
+- **Key lock** (master tempo) con un time-stretcher WSOLA en tiempo real, más cambio de tonalidad independiente en semitonos
+- Scratch con jog wheel o arrastrando la forma de onda, **modo slip**, cuantización
+- Cue estilo CDJ, **8 hot cues**, loops manuales y automáticos (1/8 → 32 beats), mitad/doble, re-loop, beat jump
+- **Sync**: tempo y fase con el deck master; los decks sincronizados siguen los cambios de tempo del master en vivo
+- Forma de onda a color (graves/medios/agudos), vista con zoom y rejilla de beats, vista general, aviso de fin de pista
+
+**Mezclador**
+- Trim por canal, EQ aislador de 3 bandas con kill, **filtro DJ** bipolar resonante, fader, PFL
+- Crossfader con curvas suave / lineal / corte y asignación A / thru / B por deck
+- Bus de auriculares en los canales 3/4 (cualquier interfaz de 4 canales o controladora con tarjeta), mezcla cue/master
+- Limitador master, indicador de clip, carga DSP y contador de xruns
+
+**Efectos** — 3 slots por deck + 3 en el master, cambiables sin asignar memoria:
+Echo (sincronizado), Flanger, Phaser, Reverb, BitCrusher, Gate (sincronizado), LowPass, HighPass, Distortion
+
+**Sampler** — 12 pads, one-shot o loop, volumen por pad, arrastra pistas desde la biblioteca
+
+**Análisis** — BPM y rejilla de beats automáticos, tonalidad en notación **Camelot**, auto-ganancia por loudness,
+forma de onda a color; se ejecuta en segundo plano y en varios hilos mientras pinchas
+
+**Biblioteca** — base de datos SQLite, escaneo de carpetas con lectura de tags (MP3/AAC/FLAC/OGG/WAV/AIFF/Opus),
+playlists, historial, valoraciones, búsqueda instantánea, filtros de **tonalidad compatible** y **±BPM**,
+arrastrar y soltar en los decks, los cues se guardan por pista
+
+**Control** — atajos de teclado completos, **MIDI learn**, mapeos TOML legibles, mapeo genérico de 2 decks incluido
+
+**Grabación** — bus master a WAV de 32 bits flotante, sin afectar nunca a la salida
+
+## Instalación
+
+Binarios para Windows, macOS (Intel y Apple Silicon) y Linux en la página de
+[Releases](https://github.com/Dasemu/DjCraft/releases).
+
+### Compilar desde el código
+
+```bash
+git clone https://github.com/Dasemu/DjCraft.git
+cd DjCraft
+cargo build --release
+./target/release/djcraft
+```
+
+Requisitos: Rust 1.85+. En Linux además `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
+(nombres de Debian/Ubuntu). Windows y macOS no necesitan nada más que Rust. Ver [docs/BUILDING.md](docs/BUILDING.md).
+
+```bash
+djcraft --add-folder ~/Música           # añade una carpeta a la biblioteca y la analiza
+djcraft pista_a.mp3 pista_b.flac        # carga archivos directamente en los decks A y B
+```
+
+## Primeros pasos
+
+1. **Settings → Audio**: elige tu interfaz. Con 4 canales tienes pre-escucha por auriculares en los canales 3/4.
+2. **Folders → Add music folder**. Las pistas aparecen al instante; BPM, tonalidad y formas de onda se rellenan al terminar el análisis.
+3. Doble clic en una pista (o `Enter`) para cargarla en el deck activo; arrastra filas a los decks o a los pads.
+4. `Q` / `P` play, `W` / `O` cue, `E` / `I` sync. Pulsa `F1` para ver todos los atajos.
+5. Conecta una controladora: **MIDI → device** y usa *MIDI learn* para asignar cualquier control en segundos.
+
+## Arquitectura
+
+Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (en inglés). Resumen: la interfaz envía comandos al hilo de audio por
+una cola lock-free; el hilo de audio publica su estado en atómicos; las pistas son `Arc<Track>` y nunca se liberan
+en el callback. Ninguna crate usa `unsafe` y todas tienen tests con señales sintéticas.
+
+## Estado
+
+0.1.0 — el flujo de trabajo de DJ está completo y probado. Mezcla de vídeo, servicios de streaming, separación de
+stems y motor de skins están en la [hoja de ruta](docs/ROADMAP.md). Las contribuciones son bienvenidas:
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licencia
+
+GPL-3.0-or-later. © Colaboradores de DjCraft.
