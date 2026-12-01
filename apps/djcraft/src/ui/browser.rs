@@ -74,7 +74,7 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let all = app.browser.query.playlist.is_none();
     if ui.selectable_label(all, format!("All tracks ({})", app.browser.track_count)).clicked() {
         app.browser.query.playlist = None;
-        app.browser.smart.selected = None;
+        app.browser_ui.smart.selected = None;
         app.browser.dirty = true;
     }
     let playlists = app.browser.playlists.clone();
@@ -135,7 +135,8 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (ui.button("+").clicked() || enter) && !app.browser.new_playlist_name.trim().is_empty() {
             let name = app.browser.new_playlist_name.trim().to_string();
-            if let Ok(id) = app.library.lock().create_playlist(&name) {
+            let created = app.library.lock().create_playlist(&name);
+            if let Ok(id) = created {
                 app.browser.query.playlist = Some(id);
             }
             app.browser.new_playlist_name.clear();

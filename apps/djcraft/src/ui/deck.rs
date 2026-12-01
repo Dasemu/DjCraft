@@ -3,6 +3,7 @@
 use super::{deck_color, deck_name, fmt_time, theme, waveform, widgets};
 use crate::app::{DjCraftApp, AUTO_LOOP_SIZES};
 use crate::config::TEMPO_RANGES;
+use crate::performance::CueColors;
 use djcraft_engine::Command;
 use egui::{Align, Color32, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use std::sync::atomic::Ordering;
@@ -251,7 +252,7 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
 }
 
 fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, size: f32) {
-    let st = &app.engine.shared().decks[d];
+    let st = &app.session.engine.shared().decks[d];
     let sr = app.sample_rate() as f64;
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
     let center = rect.center();
@@ -294,7 +295,7 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     painter.text(center, egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(10.0), theme::DIM);
 
     // Interaction: inner area scratches, outer rim nudges.
-    let deck = &mut app.decks[d];
+    let deck = &mut app.session.decks[d];
     if response.drag_started() {
         if let Some(p) = response.interact_pointer_pos() {
             let v = p - center;
@@ -302,7 +303,7 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             deck.jog_last_angle = Some(v.y.atan2(v.x));
             deck.jog_last_time = None;
             if inner {
-                app.engine.send(Command::SetScratching(d, true));
+                app.session.engine.send(Command::SetScratching(d, true));
             }
         }
     }
@@ -322,11 +323,11 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             let secs = delta as f64 / std::f64::consts::TAU * 1.8;
             if st.scratching.load(Ordering::Relaxed) {
                 let velocity = secs / dt; // playback rate multiplier
-                app.engine.send(Command::ScratchVelocity(d, velocity.clamp(-20.0, 20.0)));
+                app.session.engine.send(Command::ScratchVelocity(d, velocity.clamp(-20.0, 20.0)));
             } else {
                 // Nudge: temporary bend proportional to the turn speed.
                 let mult = (1.0 + (secs / dt) * 0.25).clamp(0.5, 2.0);
-                app.engine.send(Command::SetBend(d, mult));
+                app.session.engine.send(Command::SetBend(d, mult));
                 deck.jog_last_time = Some(Instant::now());
             }
         }
@@ -334,9 +335,9 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     if response.drag_stopped() {
         deck.jog_last_angle = None;
         if st.scratching.load(Ordering::Relaxed) {
-            app.engine.send(Command::SetScratching(d, false));
+            app.session.engine.send(Command::SetScratching(d, false));
         } else if deck.bend_dir == 0 {
-            app.engine.send(Command::SetBend(d, 1.0));
+            app.session.engine.send(Command::SetBend(d, 1.0));
         }
     }
 }

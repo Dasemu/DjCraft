@@ -1,0 +1,1226 @@
+//! The session's registered commands.
+//!
+//! Every user-visible action of DjCraft is one of these: keyboard shortcuts and MIDI
+//! ([`crate::midi_bridge`]) dispatch them, the desktop app's control channel and the CLI
+//! (`djcraft-cli run`, `djcraft-cli mcp`) execute them. `docs/automation.md` lists them.
+//!
+//! Deck numbers are 1-based (or letters `A`–`D`), as in controller mapping files; so are hot cue,
+//! pad, FX slot and sampler pad numbers.
+
+use crate::inspect;
+use crate::performance::PadMode;
+use crate::registry::{always, opt, req, CommandSpec, Effect, ParamSpec, ParamType, Target};
+use crate::{Session, AUTO_LOOP_SIZES};
+use djcraft_dsp::effects::FxKind;
+use djcraft_engine::track::NUM_HOT_CUES;
+use djcraft_engine::{Command, FxTarget, NUM_FX_SLOTS, NUM_SAMPLER_PADS};
+use djcraft_library::import::ImportKind;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+/// Run a session command (checked parameters; never panics on bad input).
+pub fn execute(s: &mut Session, id: &str, params: &Value) -> Result<Value, crate::CommandError> {
+    let out = crate::registry::execute(COMMANDS, s, id, params);
+    s.settle();
+    out
+}
+
+/// Every session command, described for listings (with `enabled` evaluated now).
+pub fn list(s: &Session) -> Vec<Value> {
+    COMMANDS.iter().map(|c| c.describe(s)).collect()
+}
+
+const DECK: ParamSpec = req("deck", ParamType::Deck, "the deck");
+const TARGET: ParamSpec = req("target", ParamType::FxTarget, "a deck's FX unit or the master FX unit");
+const SLOT: ParamSpec = req("slot", ParamType::Int { min: 1, max: NUM_FX_SLOTS as i64 }, "FX slot");
+const UNIT: ParamType = ParamType::Number { min: 0.0, max: 1.0 };
+const PRESSED: ParamSpec =
+    opt("pressed", ParamType::Bool, "pressed (default) or released, as a controller button");
+const ON: ParamSpec = opt("on", ParamType::Bool, "on or off; leave out to toggle");
+const HOT_CUE: ParamSpec =
+    req("index", ParamType::Int { min: 1, max: NUM_HOT_CUES as i64 }, "hot cue number");
+const SAMPLER_PAD: ParamSpec =
+    req("pad", ParamType::Int { min: 1, max: NUM_SAMPLER_PADS as i64 }, "sampler pad number");
+const TRACK_ID: ParamType = ParamType::Int { min: 1, max: i64::MAX };
+
+/// Effect names accepted by `fx.slot.select` (the order of [`FxKind::ALL`]).
+pub const FX_NAMES: [&str; 9] =
+    ["Echo", "Flanger", "Phaser", "Reverb", "BitCrusher", "Gate", "LowPass", "HighPass", "Distortion"];
+const BANDS: [&str; 3] = ["low", "mid", "high"];
+const SIDES: [&str; 3] = ["left", "thru", "right"];
+const PLAY_STATES: [&str; 3] = ["toggle", "play", "pause"];
+const IMPORT_KINDS: [&str; 4] = ["rekordbox", "itunes", "m3u", "serato"];
+
+fn ok() -> Result<Value, String> {
+    Ok(json!({"ok": true}))
+}
+
+fn offline_only(s: &Session) -> Result<(), String> {
+    if s.is_offline() {
+        Ok(())
+    } else {
+        Err("only in an offline session (djcraft-cli run / mcp); a live session runs on its own clock".into())
+    }
+}
+
+fn fx_target(t: Target) -> FxTarget {
+    match t {
+        Target::Deck(d) => FxTarget::Deck(d),
+        Target::Master => FxTarget::Master,
+    }
+}
+
+fn fx_slot(s: &Session, t: Target, slot: usize) -> Option<crate::FxSlot> {
+    match t {
+        Target::Deck(d) => s.decks.get(d).and_then(|k| k.fx.get(slot)).copied(),
+        Target::Master => s.master_fx.get(slot).copied(),
+    }
+}
+
+fn fx_state(s: &Session, t: Target, slot: usize) -> Value {
+    fx_slot(s, t, slot)
+        .map(|f| json!({"effect": f.kind.name(), "enabled": f.enabled, "params": f.params, "mix": f.mix}))
+        .unwrap_or(Value::Null)
+}
+
+/// After a load: in an offline session the track is in the deck (or failed); live it is loading.
+fn load_outcome(s: &Session, d: usize) -> Result<Value, String> {
+    let deck = s.decks.get(d).ok_or("no such deck")?;
+    if let Some(e) = &deck.error {
+        return Err(format!("load failed: {e}"));
+    }
+    Ok(json!({"deck": d + 1, "loading": deck.loading, "title": deck.title, "artist": deck.artist}))
+}
+
+fn toggle_or(on: Option<bool>, current: bool) -> bool {
+    on.unwrap_or(!current)
+}
+
+/// The session's commands.
+pub static COMMANDS: &[CommandSpec<Session>] = &[
+    // ------------------------------------------------------------------ transport
+    CommandSpec {
+        id: "deck.play",
+        label: "Play / pause",
+        help: "Start or stop a deck (toggles unless `state` says play or pause).",
+        params: &[DECK, opt("state", ParamType::Choice(&PLAY_STATES), "toggle (default), play or pause")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            s.send(match a.opt_text("state").unwrap_or("toggle") {
+                "play" => Command::Play(d),
+                "pause" => Command::Pause(d),
+                _ => Command::TogglePlay(d),
+            });
+            s.focused_deck = d;
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.cue",
+        label: "Cue",
+        help: "The cue button: stopped, sets or previews the cue point while held; playing, returns to it.",
+        params: &[DECK, PRESSED],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            s.send(if a.bool_or("pressed", true) { Command::Cue(d) } else { Command::CuePreview(d, false) });
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.cue_play",
+        label: "Cue and play",
+        help: "Jump to the cue point and play.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::CuePlay(a.deck("deck")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.sync",
+        label: "Sync",
+        help: "Match the deck's tempo and phase to the sync master.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::Sync(a.deck("deck")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.master",
+        label: "Make sync master",
+        help: "Make the deck the tempo master other decks sync to.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::SetMaster(a.deck("deck")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.focus",
+        label: "Focus deck",
+        help: "Make the deck the one shortcuts without a deck act on.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.focused_deck = a.deck("deck")?;
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.seek",
+        label: "Seek",
+        help: "Move the playhead to `seconds` from the start, or to `fraction` (0–1) of the track.",
+        params: &[
+            DECK,
+            opt("seconds", ParamType::Number { min: 0.0, max: 86_400.0 }, "position in seconds"),
+            opt("fraction", UNIT, "position as a fraction of the track"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            match (a.opt_number("seconds"), a.opt_number("fraction")) {
+                (Some(secs), None) => s.send(Command::Seek(d, secs * f64::from(s.sample_rate()))),
+                (None, Some(f)) => s.send(Command::SeekFraction(d, f)),
+                _ => return Err("give exactly one of `seconds` and `fraction`".into()),
+            }
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.hot_cue",
+        label: "Hot cue",
+        help: "A hot cue pad: sets the cue if empty, otherwise jumps to it (previews while held when stopped).",
+        params: &[DECK, HOT_CUE, PRESSED],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (d, i) = (a.deck("deck")?, a.index("index")?);
+            if a.bool_or("pressed", true) {
+                s.hot_cue_used(d, i);
+                s.send(Command::HotCue(d, i));
+            } else {
+                s.send(Command::CuePreview(d, false));
+            }
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.hot_cue.delete",
+        label: "Delete hot cue",
+        help: "Delete a hot cue with its label and colour.",
+        params: &[DECK, HOT_CUE],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (d, i) = (a.deck("deck")?, a.index("index")?);
+            s.delete_hot_cue(d, i);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.pad",
+        label: "Performance pad",
+        help: "A performance pad, doing what the deck's pad mode says (hot cue, roll, slice, keys, saved loop).",
+        params: &[
+            DECK,
+            req("index", ParamType::Int { min: 1, max: crate::performance::NUM_PADS as i64 }, "pad number"),
+            PRESSED,
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (d, i) = (a.deck("deck")?, a.index("index")?);
+            s.pad(d, i, a.bool_or("pressed", true));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.pad_mode.set",
+        label: "Pad mode",
+        help: "Choose what the performance pads do.",
+        params: &[DECK, req("mode", ParamType::Choice(&djcraft_midi::action::PAD_MODE_NAMES), "pad mode")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let name = a.text("mode")?;
+            let i = djcraft_midi::action::PAD_MODE_NAMES.iter().position(|m| *m == name).ok_or("unknown pad mode")?;
+            s.set_pad_mode(d, PadMode::from_index(i));
+            Ok(json!({"pad_mode": PadMode::from_index(i).label()}))
+        },
+    },
+    CommandSpec {
+        id: "deck.pad_mode.next",
+        label: "Next pad mode",
+        help: "Step to the next pad mode.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let next = (s.decks[d].perf.pad_mode.index() + 1) % PadMode::ALL.len();
+            s.set_pad_mode(d, PadMode::from_index(next));
+            Ok(json!({"pad_mode": PadMode::from_index(next).label()}))
+        },
+    },
+    // ------------------------------------------------------------------ loops
+    CommandSpec {
+        id: "deck.loop.auto",
+        label: "Auto loop",
+        help: "Loop `beats` beats from the playhead (the deck's selected loop size when left out).",
+        params: &[DECK, opt("beats", ParamType::Number { min: 1.0 / 32.0, max: 64.0 }, "loop length in beats")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            match a.opt_number("beats") {
+                Some(b) => s.send(Command::AutoLoop(d, b)),
+                None => s.auto_loop_selected(d),
+            }
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.loop.in",
+        label: "Loop in",
+        help: "Set the loop start at the playhead.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::LoopIn(a.deck("deck")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.loop.out",
+        label: "Loop out",
+        help: "Set the loop end at the playhead and start looping.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::LoopOut(a.deck("deck")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.loop.reloop",
+        label: "Reloop / exit",
+        help: "Exit the active loop, or jump back into the last one.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::Reloop(a.deck("deck")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.loop.exit",
+        label: "Exit loop",
+        help: "Leave the active loop.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::LoopExit(a.deck("deck")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.loop.halve",
+        label: "Halve loop",
+        help: "Halve the loop (and the selected loop size).",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            s.send(Command::LoopHalve(d));
+            if s.decks[d].loop_size_idx > 0 {
+                s.decks[d].loop_size_idx -= 1;
+            }
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.loop.double",
+        label: "Double loop",
+        help: "Double the loop (and the selected loop size).",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            s.send(Command::LoopDouble(d));
+            if s.decks[d].loop_size_idx + 1 < AUTO_LOOP_SIZES.len() {
+                s.decks[d].loop_size_idx += 1;
+            }
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.beat_jump",
+        label: "Beat jump",
+        help: "Jump `beats` beats forward (negative: back).",
+        params: &[DECK, req("beats", ParamType::Int { min: -256, max: 256 }, "beats to jump")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let beats = i32::try_from(a.int("beats")?).map_err(|e| e.to_string())?;
+            s.send(Command::BeatJump(a.deck("deck")?, beats));
+            ok()
+        },
+    },
+    // ------------------------------------------------------------------ deck modes
+    CommandSpec {
+        id: "deck.keylock",
+        label: "Key lock",
+        help: "Keep the key when the tempo changes.",
+        params: &[DECK, ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let on = toggle_or(a.opt_bool("on"), s.decks[d].keylock);
+            s.set_keylock(d, on);
+            Ok(json!({"keylock": on}))
+        },
+    },
+    CommandSpec {
+        id: "deck.slip",
+        label: "Slip",
+        help: "Keep a hidden playhead running under loops, scratches and reverse.",
+        params: &[DECK, ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let on = toggle_or(a.opt_bool("on"), s.decks[d].slip);
+            s.set_slip(d, on);
+            Ok(json!({"slip": on}))
+        },
+    },
+    CommandSpec {
+        id: "deck.quantize",
+        label: "Quantise",
+        help: "Snap cues, loops and jumps to the beat grid.",
+        params: &[DECK, ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let on = toggle_or(a.opt_bool("on"), s.decks[d].quantize);
+            s.set_quantize(d, on);
+            Ok(json!({"quantize": on}))
+        },
+    },
+    CommandSpec {
+        id: "deck.reverse",
+        label: "Reverse",
+        help: "Play backwards while on.",
+        params: &[DECK, req("on", ParamType::Bool, "reverse on or off")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::SetReverse(a.deck("deck")?, a.bool_or("on", false)));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.dvs_mode.cycle",
+        label: "Timecode mode",
+        help: "Step the deck's timecode control mode (off, absolute, relative).",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::CycleDvsMode(a.deck("deck")?));
+            ok()
+        },
+    },
+    // ------------------------------------------------------------------ tempo
+    CommandSpec {
+        id: "deck.tempo.set",
+        label: "Tempo",
+        help: "Set the tempo slider: −1 to 1 across the tempo range (0 = original tempo).",
+        params: &[DECK, req("slider", ParamType::Number { min: -1.0, max: 1.0 }, "slider position")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            s.set_tempo_slider(d, a.number("slider")?);
+            Ok(json!({"tempo_ratio": s.decks[d].tempo_ratio(s.config.tempo_range)}))
+        },
+    },
+    CommandSpec {
+        id: "deck.tempo.nudge",
+        label: "Tempo nudge",
+        help: "Move the tempo slider by `delta` (clamped to −1..1).",
+        params: &[DECK, req("delta", ParamType::Number { min: -2.0, max: 2.0 }, "slider change")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let v = s.decks[d].tempo_slider + a.number("delta")?;
+            s.set_tempo_slider(d, v);
+            Ok(json!({"tempo_slider": s.decks[d].tempo_slider}))
+        },
+    },
+    CommandSpec {
+        id: "deck.tempo.reset",
+        label: "Reset tempo",
+        help: "Back to the original tempo.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_tempo_slider(a.deck("deck")?, 0.0);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.pitch.set",
+        label: "Key shift",
+        help: "Shift the key by semitones (with key lock).",
+        params: &[DECK, req("semitones", ParamType::Number { min: -12.0, max: 12.0 }, "key shift")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_pitch_semis(a.deck("deck")?, a.number("semitones")? as f32);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.bend",
+        label: "Pitch bend",
+        help: "Temporarily speed up (1), slow down (−1) or release (0).",
+        params: &[DECK, req("direction", ParamType::Int { min: -1, max: 1 }, "bend direction")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let dir = a.int("direction")?.clamp(-1, 1) as i8;
+            s.set_bend(a.deck("deck")?, dir);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.jog",
+        label: "Jog wheel",
+        help: "Turn the jog wheel by `ticks`: scratches while touched, otherwise nudges the tempo.",
+        params: &[DECK, req("ticks", ParamType::Number { min: -10_000.0, max: 10_000.0 }, "wheel ticks")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.jog(a.deck("deck")?, a.number("ticks")?);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.jog.touch",
+        label: "Jog touch",
+        help: "Touch (scratch) or release the platter.",
+        params: &[DECK, req("on", ParamType::Bool, "touched")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::SetScratching(a.deck("deck")?, a.bool_or("on", false)));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.gain.set",
+        label: "Trim",
+        help: "Set the channel trim in dB.",
+        params: &[DECK, req("db", ParamType::Number { min: -24.0, max: 12.0 }, "trim")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_gain(a.deck("deck")?, a.number("db")? as f32);
+            ok()
+        },
+    },
+    // ------------------------------------------------------------------ loading
+    CommandSpec {
+        id: "deck.load",
+        label: "Load track",
+        help: "Load a library track (`track_id`) or an audio file (`path`) into a deck.",
+        params: &[DECK, opt("track_id", TRACK_ID, "library track id"), opt("path", ParamType::Path, "audio file")],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            match (a.opt_int("track_id"), a.opt_path("path")) {
+                (Some(id), None) => {
+                    let row = s.library.lock().track(id).map_err(|e| e.to_string())?;
+                    let row = row.ok_or_else(|| format!("no track with id {id} in the library"))?;
+                    s.load_row_to_deck(d, &row);
+                }
+                (None, Some(path)) => s.load_path_to_deck(d, &path),
+                _ => return Err("give exactly one of `track_id` and `path`".into()),
+            }
+            load_outcome(s, d)
+        },
+    },
+    CommandSpec {
+        id: "deck.load.selected",
+        label: "Load selected track",
+        help: "Load the track selected in the library browser.",
+        params: &[DECK],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            if s.browser.selected.and_then(|i| s.browser.rows.get(i)).is_none() {
+                return Err("no track is selected in the library".into());
+            }
+            s.load_selected_to_deck(d);
+            load_outcome(s, d)
+        },
+    },
+    CommandSpec {
+        id: "deck.eject",
+        label: "Eject",
+        help: "Unload the deck's track.",
+        params: &[DECK],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.eject(a.deck("deck")?);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "deck.state",
+        label: "Deck state",
+        help: "The deck's track, transport, loop, cues and channel settings.",
+        params: &[DECK],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, a| Ok(inspect::deck(s, a.deck("deck")?)),
+    },
+    // ------------------------------------------------------------------ mixer
+    CommandSpec {
+        id: "mixer.channel.volume.set",
+        label: "Channel fader",
+        help: "Set a channel fader (0–1).",
+        params: &[DECK, req("value", UNIT, "fader position")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_volume(a.deck("deck")?, a.number("value")? as f32);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "mixer.channel.eq.set",
+        label: "Channel EQ",
+        help: "Set one EQ band in dB (−60 kills the band).",
+        params: &[
+            DECK,
+            req("band", ParamType::Choice(&BANDS), "EQ band"),
+            req(
+                "db",
+                ParamType::Number { min: djcraft_dsp::eq::KILL_DB as f64, max: djcraft_dsp::eq::MAX_BOOST_DB as f64 },
+                "gain",
+            ),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let band = BANDS.iter().position(|b| *b == a.text("band").unwrap_or("")).ok_or("unknown band")?;
+            s.set_eq(d, band, a.number("db")? as f32);
+            Ok(json!({"eq_db": s.decks[d].eq}))
+        },
+    },
+    CommandSpec {
+        id: "mixer.channel.filter.set",
+        label: "Channel filter",
+        help: "Set the DJ filter: −1 low-pass … 0 off … 1 high-pass.",
+        params: &[DECK, req("value", ParamType::Number { min: -1.0, max: 1.0 }, "filter position")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_filter(a.deck("deck")?, a.number("value")? as f32);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "mixer.channel.pfl",
+        label: "Headphone cue",
+        help: "Send the channel to the headphones.",
+        params: &[DECK, ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let cur = s.engine.shared().decks[d].pfl.load(std::sync::atomic::Ordering::Relaxed);
+            let on = toggle_or(a.opt_bool("on"), cur);
+            s.send(Command::SetPfl(d, on));
+            Ok(json!({"pfl": on}))
+        },
+    },
+    CommandSpec {
+        id: "mixer.channel.crossfader_assign",
+        label: "Crossfader side",
+        help: "Put the channel on the left or right of the crossfader, or through it.",
+        params: &[DECK, req("side", ParamType::Choice(&SIDES), "crossfader side")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let side = match a.text("side")? {
+                "left" => -1,
+                "right" => 1,
+                _ => 0,
+            };
+            s.set_xfader_assign(a.deck("deck")?, side);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "mixer.crossfader.set",
+        label: "Crossfader",
+        help: "Set the crossfader: 0 left … 1 right.",
+        params: &[req("value", UNIT, "crossfader position")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_crossfader(a.number("value")? as f32);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "mixer.master_volume.set",
+        label: "Master volume",
+        help: "Set the master volume (0–1).",
+        params: &[req("value", UNIT, "volume")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_master_volume(a.number("value")? as f32);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "mixer.headphone_volume.set",
+        label: "Headphone volume",
+        help: "Set the headphone volume (0–1).",
+        params: &[req("value", UNIT, "volume")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_headphone_volume(a.number("value")? as f32);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "mixer.headphone_mix.set",
+        label: "Headphone mix",
+        help: "Blend the headphones from cue (0) to master (1).",
+        params: &[req("value", UNIT, "mix")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_headphone_mix(a.number("value")? as f32);
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "mixer.state",
+        label: "Mixer state",
+        help: "Crossfader, master, headphones, master FX and sampler.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(inspect::mixer(s)),
+    },
+    // ------------------------------------------------------------------ effects
+    CommandSpec {
+        id: "fx.slot.enable",
+        label: "Effect on/off",
+        help: "Switch an effect slot on or off.",
+        params: &[TARGET, SLOT, ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            let cur = fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            let on = toggle_or(a.opt_bool("on"), cur.enabled);
+            s.set_fx(fx_target(t), slot, |f| f.enabled = on);
+            Ok(fx_state(s, t, slot))
+        },
+    },
+    CommandSpec {
+        id: "fx.slot.select",
+        label: "Choose effect",
+        help: "Choose the effect of a slot.",
+        params: &[TARGET, SLOT, req("effect", ParamType::Choice(&FX_NAMES), "effect")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            let name = a.text("effect")?;
+            let kind = FxKind::ALL.iter().copied().find(|k| k.name() == name).ok_or("unknown effect")?;
+            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            s.set_fx(fx_target(t), slot, |f| f.kind = kind);
+            Ok(fx_state(s, t, slot))
+        },
+    },
+    CommandSpec {
+        id: "fx.slot.next",
+        label: "Next effect",
+        help: "Step a slot to the next effect.",
+        params: &[TARGET, SLOT],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            s.set_fx(fx_target(t), slot, |f| f.kind = FxKind::from_index(f.kind.index() + 1));
+            Ok(fx_state(s, t, slot))
+        },
+    },
+    CommandSpec {
+        id: "fx.slot.param.set",
+        label: "Effect parameter",
+        help: "Set effect parameter 1 or 2 (0–1).",
+        params: &[TARGET, SLOT, req("index", ParamType::Int { min: 1, max: 2 }, "parameter"), req("value", UNIT, "value")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot, i) = (a.target("target")?, a.index("slot")?, a.index("index")?.min(1));
+            let v = a.number("value")? as f32;
+            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            s.set_fx(fx_target(t), slot, |f| f.params[i] = v);
+            Ok(fx_state(s, t, slot))
+        },
+    },
+    CommandSpec {
+        id: "fx.slot.mix.set",
+        label: "Effect mix",
+        help: "Set a slot's dry/wet mix (0–1).",
+        params: &[TARGET, SLOT, req("value", UNIT, "mix")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let (t, slot) = (a.target("target")?, a.index("slot")?);
+            let v = a.number("value")? as f32;
+            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            s.set_fx(fx_target(t), slot, |f| f.mix = v);
+            Ok(fx_state(s, t, slot))
+        },
+    },
+    // ------------------------------------------------------------------ sampler
+    CommandSpec {
+        id: "sampler.pad.trigger",
+        label: "Trigger sample",
+        help: "Play a sampler pad from the start.",
+        params: &[SAMPLER_PAD],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::SamplerTrigger(a.index("pad")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "sampler.pad.stop",
+        label: "Stop sample",
+        help: "Stop a sampler pad.",
+        params: &[SAMPLER_PAD],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.send(Command::SamplerStop(a.index("pad")?));
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "sampler.pad.load",
+        label: "Load sample",
+        help: "Load an audio file into a sampler pad.",
+        params: &[SAMPLER_PAD, req("path", ParamType::Path, "audio file")],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            let p = a.index("pad")?;
+            s.load_sample(p, &a.path("path")?);
+            let pad = s.pads.get(p).ok_or("no such pad")?;
+            if pad.path.is_none() && !pad.loading {
+                return Err(format!("sample load failed: {}", s.status));
+            }
+            Ok(json!({"pad": p + 1, "name": pad.name, "loading": pad.loading}))
+        },
+    },
+    CommandSpec {
+        id: "sampler.volume.set",
+        label: "Sampler volume",
+        help: "Set the sampler's volume (0–1).",
+        params: &[req("value", UNIT, "volume")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.set_sampler_volume(a.number("value")? as f32);
+            ok()
+        },
+    },
+    // ------------------------------------------------------------------ library
+    CommandSpec {
+        id: "library.search",
+        label: "Search library",
+        help: "Search the library (title, artist, album, genre, comment); the browser shows the result.",
+        params: &[
+            opt("text", ParamType::Text, "words to search for (empty: everything)"),
+            opt("limit", ParamType::Int { min: 1, max: 100_000 }, "most rows returned (default 200)"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.browser.query.text = a.opt_text("text").unwrap_or("").to_string();
+            s.refresh_browser();
+            let limit = a.opt_int("limit").and_then(|l| usize::try_from(l).ok()).unwrap_or(200);
+            let rows: Vec<Value> = s.browser.rows.iter().take(limit).map(inspect::track).collect();
+            Ok(json!({"count": s.browser.rows.len(), "rows": rows}))
+        },
+    },
+    CommandSpec {
+        id: "library.browse",
+        label: "Move selection",
+        help: "Move the browser selection by `delta` rows.",
+        params: &[req("delta", ParamType::Int { min: -100_000, max: 100_000 }, "rows to move")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.refresh_browser_if_dirty();
+            let delta = i32::try_from(a.int("delta")?).map_err(|e| e.to_string())?;
+            s.browse_move(delta);
+            let sel = s.browser.selected.and_then(|i| s.browser.rows.get(i));
+            Ok(json!({"selected": s.browser.selected.map(|i| i + 1), "track": sel.map(inspect::track)}))
+        },
+    },
+    CommandSpec {
+        id: "library.track",
+        label: "Track details",
+        help: "One library track by id.",
+        params: &[req("track_id", TRACK_ID, "library track id")],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, a| {
+            let id = a.int("track_id")?;
+            let row = s.library.lock().track(id).map_err(|e| e.to_string())?;
+            row.map(|r| inspect::track(&r)).ok_or_else(|| format!("no track with id {id}"))
+        },
+    },
+    CommandSpec {
+        id: "library.state",
+        label: "Library state",
+        help: "Track count, folders, scan progress, browser rows, playlists, queue and automix.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| {
+            s.refresh_browser_if_dirty();
+            Ok(inspect::library(s))
+        },
+    },
+    CommandSpec {
+        id: "library.scan",
+        label: "Scan folder",
+        help: "Add a folder to the library and scan it (all library folders when `path` is left out). \
+               Offline sessions wait for the scan unless `wait` is false.",
+        params: &[
+            opt("path", ParamType::Path, "folder to add and scan"),
+            opt("wait", ParamType::Bool, "wait for the scan to finish (offline sessions; default true)"),
+            opt("timeout_secs", ParamType::Number { min: 0.0, max: 3600.0 }, "longest wait (default 600)"),
+        ],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            match a.opt_path("path") {
+                Some(p) => {
+                    let p = s.access.read(&p)?;
+                    if !p.is_dir() {
+                        return Err(format!("{} is not a folder", p.display()));
+                    }
+                    s.add_library_folder(p);
+                }
+                None => s.rescan_all(),
+            }
+            let mut finished = false;
+            if s.is_offline() && a.bool_or("wait", true) {
+                let timeout = Duration::from_secs_f64(a.opt_number("timeout_secs").unwrap_or(600.0));
+                finished = s.wait_for_scan(timeout);
+                s.refresh_browser();
+            }
+            Ok(json!({"finished": finished, "scanning": s.browser.scanner.is_some(), "track_count": s.browser.track_count}))
+        },
+    },
+    CommandSpec {
+        id: "library.import",
+        label: "Import library",
+        help: "Import tracks, playlists and cues from a Rekordbox XML, iTunes XML, M3U playlist or Serato folder.",
+        params: &[
+            req("kind", ParamType::Choice(&IMPORT_KINDS), "what to import"),
+            req("path", ParamType::Path, "file or folder to import"),
+        ],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            let kind = match a.text("kind")? {
+                "rekordbox" => ImportKind::RekordboxXml,
+                "itunes" => ImportKind::ItunesXml,
+                "m3u" => ImportKind::M3u,
+                _ => ImportKind::SeratoFolder,
+            };
+            let path = s.access.read(&a.path("path")?)?;
+            let r = djcraft_library::import::run_import(&s.library, kind, &path).map_err(|e| e.to_string())?;
+            s.browser.dirty = true;
+            s.refresh_browser();
+            Ok(json!({
+                "tracks_added": r.tracks_added,
+                "tracks_present": r.tracks_present,
+                "missing_files": r.missing_files,
+                "playlists_created": r.playlists_created,
+                "cues_imported": r.cues_imported,
+            }))
+        },
+    },
+    // ------------------------------------------------------------------ queue and automix
+    CommandSpec {
+        id: "queue.add",
+        label: "Add to queue",
+        help: "Add a library track to the end of the queue (`next`: to the front).",
+        params: &[req("track_id", TRACK_ID, "library track id"), opt("next", ParamType::Bool, "play next")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let id = a.int("track_id")?;
+            if s.library.lock().track(id).ok().flatten().is_none() {
+                return Err(format!("no track with id {id}"));
+            }
+            s.queue_add(id, a.bool_or("next", false));
+            s.refresh_queue();
+            Ok(json!({"queue_length": s.queue.rows.len()}))
+        },
+    },
+    CommandSpec {
+        id: "queue.add.selected",
+        label: "Queue selected track",
+        help: "Add the track selected in the browser to the queue.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            if s.browser.selected.and_then(|i| s.browser.rows.get(i)).is_none() {
+                return Err("no track is selected in the library".into());
+            }
+            s.queue_add_selected();
+            s.refresh_queue();
+            Ok(json!({"queue_length": s.queue.rows.len()}))
+        },
+    },
+    CommandSpec {
+        id: "queue.remove",
+        label: "Remove from queue",
+        help: "Remove queue entry `index` (1 = first).",
+        params: &[req("index", ParamType::Int { min: 1, max: 1_000_000 }, "queue position")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let i = a.index("index")?;
+            s.refresh_queue();
+            if i >= s.queue.rows.len() {
+                return Err(format!("the queue has {} entries", s.queue.rows.len()));
+            }
+            s.queue_remove(i);
+            Ok(json!({"queue_length": s.queue.rows.len()}))
+        },
+    },
+    CommandSpec {
+        id: "queue.clear",
+        label: "Clear queue",
+        help: "Empty the queue.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.queue_clear();
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "queue.load",
+        label: "Load from queue",
+        help: "Load queue entry `index` into a deck and take it off the queue.",
+        params: &[req("index", ParamType::Int { min: 1, max: 1_000_000 }, "queue position"), DECK],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            let (i, d) = (a.index("index")?, a.deck("deck")?);
+            s.refresh_queue();
+            if i >= s.queue.rows.len() {
+                return Err(format!("the queue has {} entries", s.queue.rows.len()));
+            }
+            s.queue_load_to_deck(i, d);
+            load_outcome(s, d)
+        },
+    },
+    CommandSpec {
+        id: "queue.list",
+        label: "Queue",
+        help: "The queued tracks in order.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| {
+            s.refresh_queue();
+            Ok(json!({"rows": s.queue.rows.iter().map(inspect::track).collect::<Vec<_>>()}))
+        },
+    },
+    CommandSpec {
+        id: "automix.toggle",
+        label: "Automix",
+        help: "Let DjCraft mix the queue on decks A and B.",
+        params: &[ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let on = toggle_or(a.opt_bool("on"), s.config.automix.enabled);
+            if on != s.config.automix.enabled {
+                s.toggle_automix();
+            }
+            Ok(json!({"automix": on}))
+        },
+    },
+    CommandSpec {
+        id: "automix.skip",
+        label: "Automix: next track",
+        help: "Mix into the next queued track now.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: |s| if s.config.automix.enabled { Ok(()) } else { Err("automix is off".into()) },
+        run: |s, _| {
+            s.automix_skip();
+            ok()
+        },
+    },
+    // ------------------------------------------------------------------ recording and streaming
+    CommandSpec {
+        id: "record.toggle",
+        label: "Record",
+        help: "Start or stop recording the master to a WAV file (`path`, or a new file in the recordings folder).",
+        params: &[opt("path", ParamType::Path, "WAV file to record to")],
+        effect: Effect::Files,
+        enabled: |s| {
+            if s.is_offline() {
+                Err("an offline session renders with render.start instead of recording".into())
+            } else {
+                Ok(())
+            }
+        },
+        run: |s, a| {
+            if s.engine.is_recording() {
+                let saved = s.stop_recording();
+                Ok(json!({"recording": false, "saved": saved.map(|p| p.display().to_string())}))
+            } else {
+                let path = s.start_recording(a.opt_path("path"))?;
+                Ok(json!({"recording": true, "path": path.display().to_string()}))
+            }
+        },
+    },
+    CommandSpec {
+        id: "broadcast.toggle",
+        label: "Go live",
+        help: "Start or stop streaming the master to the server in the broadcast settings.",
+        params: &[ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let live = s.broadcast.broadcaster.is_some();
+            let on = toggle_or(a.opt_bool("on"), live);
+            if on && !live {
+                crate::broadcast::start(s);
+                if s.broadcast.broadcaster.is_none() {
+                    return Err(s.status.clone());
+                }
+            } else if !on && live {
+                crate::broadcast::stop(s);
+                s.set_status("Broadcast stopped");
+            }
+            Ok(json!({"live": s.broadcast.broadcaster.is_some()}))
+        },
+    },
+    // ------------------------------------------------------------------ session
+    CommandSpec {
+        id: "session.state",
+        label: "Session state",
+        help: "Every deck, the mixer, the engine and the library at once (no screenshot).",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| {
+            s.refresh_browser_if_dirty();
+            Ok(inspect::session(s))
+        },
+    },
+    CommandSpec {
+        id: "engine.stats",
+        label: "Engine statistics",
+        help: "Sample rate, audio device, load, xruns, recording and streaming.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(inspect::engine(s)),
+    },
+    CommandSpec {
+        id: "session.advance",
+        label: "Advance time",
+        help: "Render `seconds` of the mix (offline sessions), into the render file when one is open.",
+        params: &[req("seconds", ParamType::Number { min: 0.0, max: 3600.0 }, "audio time to render")],
+        effect: Effect::Changes,
+        enabled: offline_only,
+        run: |s, a| {
+            let frames = s.advance(a.number("seconds")?)?;
+            Ok(json!({"frames": frames, "seconds": frames as f64 / f64::from(s.sample_rate())}))
+        },
+    },
+    CommandSpec {
+        id: "render.start",
+        label: "Render to file",
+        help: "Write what session.advance renders to a WAV file (offline sessions).",
+        params: &[req("path", ParamType::Path, "WAV file to write")],
+        effect: Effect::Files,
+        enabled: offline_only,
+        run: |s, a| {
+            let path = s.start_render(&a.path("path")?)?;
+            Ok(json!({"path": path.display().to_string()}))
+        },
+    },
+    CommandSpec {
+        id: "render.stop",
+        label: "Finish render",
+        help: "Close the render file; returns its length and peak.",
+        params: &[],
+        effect: Effect::Files,
+        enabled: offline_only,
+        run: |s, _| {
+            let summary = s.finish_render()?.ok_or("no render is running")?;
+            serde_json::to_value(summary).map_err(|e| e.to_string())
+        },
+    },
+];

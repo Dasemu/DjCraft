@@ -34,3 +34,5 @@ egui.workspace = true
 rfd.workspace = true
 directories.workspace = true
 chrono.workspace = true
+djcraft-session.workspace = true
+serde_json.workspace = true
