@@ -1,0 +1,16 @@
+# Temporary probe: does the suite's pinned actions/checkout work on this SHA-256 repository?
+name: Checkout probe
+on:
+  push:
+    branches: ["claude/**"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git rev-parse --show-object-format && git log --oneline -1 && ls
