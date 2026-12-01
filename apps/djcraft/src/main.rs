@@ -17,6 +17,8 @@ pub struct CliArgs {
     pub files: Vec<std::path::PathBuf>,
     /// Folders to add to the library and scan at startup.
     pub add_folders: Vec<std::path::PathBuf>,
+    /// Library imports requested on the command line, in order.
+    pub imports: Vec<(djcraft_library::import::ImportKind, std::path::PathBuf)>,
 }
 
 fn parse_args() -> CliArgs {
@@ -27,7 +29,7 @@ fn parse_args() -> CliArgs {
         match s.as_ref() {
             "-h" | "--help" => {
                 println!(
-                    "DjCraft {}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  -h, --help          show this help\n  -V, --version       show version",
+                    "DjCraft {}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  --import-rekordbox <XML>  import a Rekordbox XML export\n  --import-itunes <XML>     import an iTunes / Apple Music Library.xml\n  --import-m3u <FILE>       import an M3U / M3U8 playlist\n  --import-serato <DIR>     import Serato crates (_Serato_ folder or its drive)\n  -h, --help          show this help\n  -V, --version       show version",
                     env!("CARGO_PKG_VERSION")
                 );
                 std::process::exit(0);
@@ -39,6 +41,18 @@ fn parse_args() -> CliArgs {
             "--add-folder" => {
                 if let Some(d) = args.next() {
                     out.add_folders.push(d.into());
+                }
+            }
+            "--import-rekordbox" | "--import-itunes" | "--import-m3u" | "--import-serato" => {
+                use djcraft_library::import::ImportKind;
+                let kind = match s.as_ref() {
+                    "--import-rekordbox" => ImportKind::RekordboxXml,
+                    "--import-itunes" => ImportKind::ItunesXml,
+                    "--import-m3u" => ImportKind::M3u,
+                    _ => ImportKind::SeratoFolder,
+                };
+                if let Some(p) = args.next() {
+                    out.imports.push((kind, p.into()));
                 }
             }
             _ => out.files.push(a.into()),

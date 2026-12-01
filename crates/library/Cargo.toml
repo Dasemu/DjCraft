@@ -20,6 +20,7 @@ serde_json.workspace = true
 rusqlite.workspace = true
 lofty.workspace = true
 walkdir.workspace = true
+roxmltree.workspace = true
 crossbeam-channel.workspace = true
 rayon.workspace = true
 chrono.workspace = true

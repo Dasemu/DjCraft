@@ -135,6 +135,16 @@ impl SortBy {
         }
     }
 
+    /// ORDER BY expression, optionally reversed.
+    pub(crate) fn order_sql(self, descending: bool) -> String {
+        let base = self.sql();
+        if descending {
+            base.replace(" ASC", " \u{0}").replace(" DESC", " ASC").replace(" \u{0}", " DESC")
+        } else {
+            base.to_string()
+        }
+    }
+
     pub(crate) fn sql(self) -> &'static str {
         match self {
             SortBy::Title => "title COLLATE NOCASE ASC",

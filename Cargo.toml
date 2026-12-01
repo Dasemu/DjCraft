@@ -39,6 +39,7 @@ midir = "0.10"
 rusqlite = { version = "0.32", features = ["bundled"] }
 lofty = "0.21"
 walkdir = "2"
+roxmltree = "0.21"
 directories = "5"
 eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "persistence"] }
 egui = "0.31"

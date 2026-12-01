@@ -5,11 +5,14 @@
 #![warn(missing_docs)]
 
 pub mod db;
+pub mod import;
 pub mod model;
 pub mod paths;
 pub mod scanner;
+pub mod smart;
 pub mod tags;
 
 pub use db::Library;
 pub use model::{Playlist, SortBy, TrackQuery, TrackRow};
 pub use scanner::{ScanEvent, Scanner};
+pub use smart::{Field, Operator, Rule, SmartPlaylist};
