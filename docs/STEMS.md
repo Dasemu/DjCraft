@@ -26,6 +26,13 @@ to drop the vocals out for an instrumental transition.
   and abbreviates its labels when narrow.
 * MIDI: `stem_gain`, `stem_mute`, `stem_solo`, `stem_acapella`, `stem_instrumental`
   (see [MIDI.md](MIDI.md)).
+* Automation (registered commands, also from `djcraft-cli run` and `djcraft-cli mcp`):
+  `deck.stem.gain`, `deck.stem.mute`, `deck.stem.solo`, `deck.stem.acapella`,
+  `deck.stem.instrumental`, `deck.stem.reset`, `deck.stem.state` and `stems.enable`
+  (see [automation.md](automation.md)); `deck.state` includes a `stems` object. Offline sessions
+  separate a track as soon as it loads, so scripted mixes are deterministic; headless sessions do
+  not use the disk cache, and a session confined to automation roots uses it only when the roots
+  include the cache folder.
 * Command line: `djcraft-cli stems FILE --out DIR` writes `NAME.vocals.wav`, `NAME.drums.wav`,
   `NAME.bass.wav` and `NAME.other.wav` (32-bit float, the file's sample rate) so you can listen to what
   the separator does. The four files sum back to the input.
@@ -128,7 +135,7 @@ pub trait StemSeparator: Send + Sync {
 * Keep `vocals + drums + bass + other == input` (a model whose outputs do not sum exactly can put the
   residual into *other*).
 * Check `control.is_cancelled()` between windows and report progress with `control.set_progress`.
-* Choose it in `apps/djcraft/src/stems.rs` (`separator()`) and in `apps/djcraft-cli/src/stems.rs`. The
+* Choose it in `crates/session/src/stems.rs` (`separator()`) and in `apps/djcraft-cli/src/stems.rs`. The
   cache key changes with the id, so old DSP stems are not reused. Model weights must meet the suite's
   clean-room and licence rules (`AGENTS.md`), and inference must stay in pure Rust (for example the
   `candle` stack craft-libs' `craft-ai` already uses for local text models).

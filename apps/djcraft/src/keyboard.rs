@@ -1,9 +1,9 @@
 //! Keyboard shortcuts. See docs/KEYBOARD.md.
 
 use crate::app::DjCraftApp;
-use djcraft_engine::Command;
 use djcraft_midi::{Action, ControlEvent};
 use egui::Key;
+use serde_json::json;
 
 fn ev(action: Action, pressed: bool) -> ControlEvent {
     ControlEvent { action, value: if pressed { 1.0 } else { 0.0 }, relative: false, pressed, shift: false }
@@ -82,96 +82,53 @@ pub fn handle(app: &mut DjCraftApp, ctx: &egui::Context) {
     let right_deck = if mods.shift && app.visible_decks() == 4 { 3 } else { 1 };
     let left_deck = if mods.shift && app.visible_decks() == 4 { 2 } else { 0 };
 
+    let deck_json = |d: usize| json!(d + 1);
     for key in pressed {
         // Global shortcuts.
         if mods.ctrl || mods.command {
             match key {
-                Key::L => app.load_selected_to_deck(0),
-                Key::R => app.load_selected_to_deck(1),
-                Key::Comma => app.show_settings = !app.show_settings,
-                Key::M => app.show_midi = !app.show_midi,
-                Key::Enter => app.queue_add_selected(),
-                Key::Q => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Key::L => app.run("deck.load.selected", json!({"deck": 1})),
+                Key::R => app.run("deck.load.selected", json!({"deck": 2})),
+                Key::Comma => app.run("ui.settings.toggle", json!({})),
+                Key::M => app.run("ui.midi.toggle", json!({})),
+                Key::Enter => app.run("queue.add.selected", json!({})),
+                Key::Q => app.run("app.quit", json!({})),
                 _ => {}
             }
             continue;
         }
-        match key {
-            Key::Space => {
-                let d = app.focused_deck;
-                app.send(Command::TogglePlay(d));
-                continue;
-            }
+        let global = match key {
+            Key::Space => Some(("deck.play", json!({"deck": deck_json(app.focused_deck)}))),
             Key::Tab => {
-                app.focused_deck = (app.focused_deck + 1) % app.visible_decks();
-                continue;
+                let next = (app.focused_deck + 1) % app.visible_decks();
+                Some(("deck.focus", json!({"deck": deck_json(next)})))
             }
-            Key::Enter => {
-                let d = app.focused_deck;
-                app.load_selected_to_deck(d);
-                continue;
-            }
-            Key::ArrowUp => {
-                app.browse_move(-1);
-                continue;
-            }
-            Key::ArrowDown => {
-                app.browse_move(1);
-                continue;
-            }
-            Key::PageUp => {
-                app.browse_move(-10);
-                continue;
-            }
-            Key::PageDown => {
-                app.browse_move(10);
-                continue;
-            }
-            Key::ArrowLeft => {
-                let v = app.mixer.crossfader - 0.05;
-                app.set_crossfader(v);
-                continue;
-            }
-            Key::ArrowRight => {
-                let v = app.mixer.crossfader + 0.05;
-                app.set_crossfader(v);
-                continue;
-            }
-            Key::F11 => {
-                app.fullscreen = !app.fullscreen;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(app.fullscreen));
-                continue;
-            }
-            Key::F1 => {
-                app.show_shortcuts = !app.show_shortcuts;
-                continue;
-            }
-            Key::A => {
-                app.set_bend(left_deck, -1);
-                continue;
-            }
-            Key::S => {
-                app.set_bend(left_deck, 1);
-                continue;
-            }
-            Key::OpenBracket => {
-                app.set_bend(right_deck, -1);
-                continue;
-            }
-            Key::CloseBracket => {
-                app.set_bend(right_deck, 1);
-                continue;
-            }
-            Key::F5 => {
-                app.toggle_recording();
-                continue;
-            }
-            Key::Escape => {
-                app.browser.query.text.clear();
-                app.browser.dirty = true;
-                continue;
-            }
-            _ => {}
+            Key::Enter => Some(("deck.load.selected", json!({"deck": deck_json(app.focused_deck)}))),
+            Key::ArrowUp => Some(("library.browse", json!({"delta": -1}))),
+            Key::ArrowDown => Some(("library.browse", json!({"delta": 1}))),
+            Key::PageUp => Some(("library.browse", json!({"delta": -10}))),
+            Key::PageDown => Some(("library.browse", json!({"delta": 10}))),
+            Key::ArrowLeft => Some((
+                "mixer.crossfader.set",
+                json!({"value": (app.mixer.crossfader - 0.05).clamp(0.0, 1.0)}),
+            )),
+            Key::ArrowRight => Some((
+                "mixer.crossfader.set",
+                json!({"value": (app.mixer.crossfader + 0.05).clamp(0.0, 1.0)}),
+            )),
+            Key::F11 => Some(("ui.fullscreen.toggle", json!({}))),
+            Key::F1 => Some(("ui.shortcuts.toggle", json!({}))),
+            Key::A => Some(("deck.bend", json!({"deck": deck_json(left_deck), "direction": -1}))),
+            Key::S => Some(("deck.bend", json!({"deck": deck_json(left_deck), "direction": 1}))),
+            Key::OpenBracket => Some(("deck.bend", json!({"deck": deck_json(right_deck), "direction": -1}))),
+            Key::CloseBracket => Some(("deck.bend", json!({"deck": deck_json(right_deck), "direction": 1}))),
+            Key::F5 => Some(("record.toggle", json!({}))),
+            Key::Escape => Some(("library.search", json!({"text": ""}))),
+            _ => None,
+        };
+        if let Some((id, params)) = global {
+            app.run(id, params);
+            continue;
         }
         for (k, a) in deck_bindings(0) {
             if k == key {
@@ -188,8 +145,10 @@ pub fn handle(app: &mut DjCraftApp, ctx: &egui::Context) {
     }
     for key in released {
         match key {
-            Key::A | Key::S => app.set_bend(left_deck, 0),
-            Key::OpenBracket | Key::CloseBracket => app.set_bend(right_deck, 0),
+            Key::A | Key::S => app.run("deck.bend", json!({"deck": deck_json(left_deck), "direction": 0})),
+            Key::OpenBracket | Key::CloseBracket => {
+                app.run("deck.bend", json!({"deck": deck_json(right_deck), "direction": 0}))
+            }
             _ => {}
         }
         for (k, a) in deck_bindings(0) {

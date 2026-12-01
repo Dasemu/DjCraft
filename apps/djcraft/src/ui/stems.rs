@@ -44,7 +44,7 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
             return;
         }
         DeckStems::Failed(e) if !ready => {
-            if e != "cancelled" && e != "separation cancelled" {
+            if !crate::stems::StemJobs::is_cancellation(&e) {
                 ui.label(RichText::new(format!("Stems unavailable: {e}")).small().color(theme::DIM));
             }
             return;
@@ -54,18 +54,19 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
     }
 
     if ui.available_height() < STRIP_HEIGHT {
-        one_line(app, ui, d, accent, st);
+        one_line(app, ui, d, accent);
         return;
     }
     let narrow = ui.available_width() < 430.0;
     let slider_w = if narrow { 34.0 } else { 54.0 };
-    let any_solo = (0..4).any(|i| st.stems.solo[i].load(Ordering::Relaxed));
+    let ctl = app.decks[d].stems.clone();
+    let any_solo = ctl.solo.iter().any(|x| *x);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(3.0, 2.0);
         for stem in Stem::ALL {
             let i = stem.index();
-            let muted = st.stems.mute[i].load(Ordering::Relaxed);
-            let solo = st.stems.solo[i].load(Ordering::Relaxed);
+            let muted = ctl.mute[i];
+            let solo = ctl.solo[i];
             let audible = if any_solo { solo } else { !muted };
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
@@ -79,7 +80,7 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
                         crate::app::deck_letter(d)
                     ));
                     if m.clicked() {
-                        crate::stems::toggle_mute(app, d, stem);
+                        app.set_stem_mute(d, stem, !muted);
                     }
                     let s = super::widgets::toggle(ui, "S", solo, theme::YELLOW).on_hover_text(format!(
                         "Solo {} (deck {})",
@@ -87,18 +88,18 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
                         crate::app::deck_letter(d)
                     ));
                     if s.clicked() {
-                        crate::stems::toggle_solo(app, d, stem);
+                        app.set_stem_solo(d, stem, !solo);
                     }
                 });
-                let mut g = st.stems.gain[i].get();
+                let mut g = ctl.gain[i];
                 ui.spacing_mut().slider_width = slider_w;
                 let r = ui
                     .add(egui::Slider::new(&mut g, 0.0..=1.0).show_value(false).trailing_fill(true))
                     .on_hover_text(format!("{} level: {:.0}%", stem.label(), g * 100.0));
                 if r.double_clicked() {
-                    crate::stems::set_gain(app, d, stem, 1.0);
+                    app.set_stem_gain(d, stem, 1.0);
                 } else if r.changed() {
-                    crate::stems::set_gain(app, d, stem, g);
+                    app.set_stem_gain(d, stem, g);
                 }
             });
             ui.add_space(2.0);
@@ -106,19 +107,19 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
         ui.separator();
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
-            let aca = crate::stems::preset_active(app, d, StemShortcut::Acapella);
+            let aca = ctl.preset_active(StemShortcut::Acapella);
             if super::widgets::toggle(ui, if narrow { "Acap." } else { "Acapella" }, aca, accent)
                 .on_hover_text("Vocals only (press again for the full mix)")
                 .clicked()
             {
-                crate::stems::shortcut(app, d, StemShortcut::Acapella);
+                app.stem_shortcut(d, StemShortcut::Acapella);
             }
-            let ins = crate::stems::preset_active(app, d, StemShortcut::Instrumental);
+            let ins = ctl.preset_active(StemShortcut::Instrumental);
             if super::widgets::toggle(ui, if narrow { "Instr." } else { "Instrumental" }, ins, accent)
                 .on_hover_text("Everything but the vocals (press again for the full mix)")
                 .clicked()
             {
-                crate::stems::shortcut(app, d, StemShortcut::Instrumental);
+                app.stem_shortcut(d, StemShortcut::Instrumental);
             }
         });
         ui.label(RichText::new("≈").color(theme::DIM)).on_hover_text(HONEST);
@@ -126,21 +127,16 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
 }
 
 /// One row: a toggle per stem (lit = audible, click = mute) and the two presets.
-fn one_line(
-    app: &mut DjCraftApp,
-    ui: &mut egui::Ui,
-    d: usize,
-    accent: Color32,
-    st: &djcraft_engine::DeckState,
-) {
-    let any_solo = (0..4).any(|i| st.stems.solo[i].load(Ordering::Relaxed));
+fn one_line(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
+    let ctl = app.decks[d].stems.clone();
+    let any_solo = ctl.solo.iter().any(|x| *x);
     let narrow = ui.available_width() < 330.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(3.0, 0.0);
         for stem in Stem::ALL {
             let i = stem.index();
-            let muted = st.stems.mute[i].load(Ordering::Relaxed);
-            let solo = st.stems.solo[i].load(Ordering::Relaxed);
+            let muted = ctl.mute[i];
+            let solo = ctl.solo[i];
             let audible = if any_solo { solo } else { !muted };
             let label = if narrow { stem.label().get(..3).unwrap_or("") } else { stem.label() };
             let hint = format!(
@@ -151,20 +147,20 @@ fn one_line(
                 crate::app::deck_letter(d)
             );
             if super::widgets::toggle(ui, label, audible, theme::GREEN).on_hover_text(hint).clicked() {
-                crate::stems::toggle_mute(app, d, stem);
+                app.set_stem_mute(d, stem, !muted);
             }
         }
         ui.add_space(4.0);
-        let aca = crate::stems::preset_active(app, d, StemShortcut::Acapella);
+        let aca = ctl.preset_active(StemShortcut::Acapella);
         if super::widgets::toggle(ui, "Acap.", aca, accent).on_hover_text("Acapella: vocals only").clicked() {
-            crate::stems::shortcut(app, d, StemShortcut::Acapella);
+            app.stem_shortcut(d, StemShortcut::Acapella);
         }
-        let ins = crate::stems::preset_active(app, d, StemShortcut::Instrumental);
+        let ins = ctl.preset_active(StemShortcut::Instrumental);
         if super::widgets::toggle(ui, "Instr.", ins, accent)
             .on_hover_text("Instrumental: no vocals")
             .clicked()
         {
-            crate::stems::shortcut(app, d, StemShortcut::Instrumental);
+            app.stem_shortcut(d, StemShortcut::Instrumental);
         }
         ui.label(RichText::new("≈").color(theme::DIM)).on_hover_text(HONEST);
     });

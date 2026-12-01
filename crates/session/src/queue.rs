@@ -1,7 +1,7 @@
 //! Glue between the queue / automix state machine and the rest of the app.
 
-use crate::app::{deck_letter, DjCraftApp};
 use crate::automix::{self, Action, Automix, DeckSnap, Info, InfoState, Input, DECKS};
+use crate::{deck_letter, Session};
 use djcraft_engine::Command;
 use djcraft_library::TrackRow;
 use std::sync::atomic::Ordering;
@@ -40,7 +40,7 @@ impl QueueState {
     }
 }
 
-impl DjCraftApp {
+impl Session {
     pub fn refresh_queue(&mut self) {
         self.queue.rows = self.library.lock().queue().unwrap_or_default();
         self.queue.dirty = false;
@@ -107,7 +107,7 @@ impl DjCraftApp {
         self.config.automix.enabled = !self.config.automix.enabled;
         let on = self.config.automix.enabled;
         self.set_status(if on { "Automix on" } else { "Automix off" });
-        self.config.save(&self.paths);
+        self.save_config();
     }
 
     pub fn automix_skip(&mut self) {
@@ -125,7 +125,7 @@ impl DjCraftApp {
         if !self.config.automix.enabled {
             return "Automix is off".into();
         }
-        let next_title = |app: &DjCraftApp| -> Option<String> {
+        let next_title = |app: &Session| -> Option<String> {
             let inn = info.in_deck?;
             if info.next_ready && !app.decks[inn].title.is_empty() {
                 return Some(app.decks[inn].title.clone());
@@ -143,7 +143,7 @@ impl DjCraftApp {
             }
             InfoState::Loading => "Loading the next track…".into(),
             InfoState::Playing => match (next_title(self), info.next_in_secs) {
-                (Some(t), Some(s)) => format!("Next: {t} in {}", crate::ui::fmt_time_short(s)),
+                (Some(t), Some(s)) => format!("Next: {t} in {}", crate::fmt_time_short(s)),
                 _ => "Last track: automix stops when it ends".into(),
             },
             InfoState::Transitioning => {
@@ -272,21 +272,7 @@ impl DjCraftApp {
             }
             Action::SetVolume(d, v) => self.set_volume(d, v),
             Action::SetEqLow(d, db) => self.set_eq(d, 0, db),
-            Action::Eject(d) => {
-                self.save_deck_cues(d);
-                self.send(Command::Eject(d));
-                let ui = &mut self.decks[d];
-                ui.title.clear();
-                ui.artist.clear();
-                ui.key = None;
-                ui.waveform = None;
-                ui.duration_secs = 0.0;
-                ui.library_id = None;
-                ui.path = None;
-                ui.error = None;
-                ui.loading = false;
-                ui.played_marked = false;
-            }
+            Action::Eject(d) => self.eject(d),
         }
     }
 }

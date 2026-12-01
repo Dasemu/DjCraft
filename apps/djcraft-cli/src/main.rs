@@ -3,6 +3,9 @@
 //! Everything here goes through the same crates as the desktop app, so a track analysed or a
 //! folder scanned from the command line shows up in the app's library, and the other way round.
 
+mod automation;
+mod stems;
+
 use clap::{Parser, Subcommand};
 use djcraft_library::{Library, ScanEvent, Scanner, TrackQuery};
 use parking_lot::Mutex;
@@ -10,8 +13,6 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-
-mod stems;
 
 #[derive(Parser)]
 #[command(
@@ -75,6 +76,45 @@ enum Cmd {
         /// Do not print progress.
         #[arg(long)]
         quiet: bool,
+    },
+    /// List the registered commands (ids, labels, parameters).
+    Commands {
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run commands in a headless, offline session; prints one JSON line per command.
+    Run {
+        /// A command: `<id> {json params}`, e.g. `deck.play {"deck":1}`. Repeat for more.
+        #[arg(long = "cmd", value_name = "COMMAND", required = true)]
+        cmds: Vec<String>,
+        /// Library database (default: a fresh in-memory library).
+        #[arg(long)]
+        library: Option<PathBuf>,
+        /// Write the master to this WAV file while `session.advance` renders.
+        #[arg(long)]
+        render: Option<PathBuf>,
+        /// Run the remaining commands after one fails.
+        #[arg(long)]
+        keep_going: bool,
+        /// Confine reads to this folder (repeatable).
+        #[arg(long = "automation-read-root", value_name = "DIR")]
+        read_roots: Vec<PathBuf>,
+        /// Confine writes to this folder (repeatable).
+        #[arg(long = "automation-write-root", value_name = "DIR")]
+        write_roots: Vec<PathBuf>,
+    },
+    /// Serve the commands as MCP tools on stdin/stdout (headless, offline, confined to the roots).
+    Mcp {
+        /// Folder the server may read from (required, repeatable).
+        #[arg(long = "automation-read-root", value_name = "DIR")]
+        read_roots: Vec<PathBuf>,
+        /// Folder the server may write to (required, repeatable).
+        #[arg(long = "automation-write-root", value_name = "DIR")]
+        write_roots: Vec<PathBuf>,
+        /// Library database (default: a fresh in-memory library).
+        #[arg(long)]
+        library: Option<PathBuf>,
     },
 }
 
@@ -240,6 +280,20 @@ fn main() -> ExitCode {
             Ok(())
         }
         Cmd::Stems { file, out, quiet } => stems::run(file, out, *quiet).map(|_| ()),
+        Cmd::Commands { json } => automation::list(*json),
+        Cmd::Run { cmds, library, render, keep_going, read_roots, write_roots } => {
+            automation::run(automation::RunOptions {
+                cmds: cmds.clone(),
+                library: library.clone(),
+                render: render.clone(),
+                keep_going: *keep_going,
+                read_roots: read_roots.clone(),
+                write_roots: write_roots.clone(),
+            })
+        }
+        Cmd::Mcp { read_roots, write_roots, library } => {
+            automation::mcp(library.clone(), read_roots, write_roots)
+        }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
