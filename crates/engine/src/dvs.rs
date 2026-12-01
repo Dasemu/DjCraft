@@ -497,7 +497,7 @@ impl Dvs {
                 continue;
             }
             let buf = input.unwrap_or(&self.silence[..n * 2]);
-            for fr in buf.chunks_exact(2) {
+            for fr in buf.as_chunks::<2>().0 {
                 dd.decoder.process_sample(fr[0], fr[1]);
                 dd.scope[dd.scope_pos] = dd.decoder.scope_point();
                 dd.scope_pos = (dd.scope_pos + 1) % SCOPE_POINTS;
@@ -768,7 +768,7 @@ mod tests {
         let mut n = 0usize;
         let mut rms = 0.0;
         for b in 0..100 {
-            for f in input.chunks_exact_mut(4) {
+            for f in input.as_chunks_mut::<4>().0 {
                 let v = (2.0 * std::f32::consts::PI * 300.0 * n as f32 / SR as f32).sin() * 0.5;
                 f[2] = v;
                 f[3] = v;

@@ -22,7 +22,7 @@ fn records(mut buf: &[u8]) -> Vec<([u8; 4], &[u8])> {
 }
 
 fn utf16be(b: &[u8]) -> String {
-    let units: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+    let units: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
     String::from_utf16_lossy(&units).trim_end_matches('\0').to_string()
 }
 

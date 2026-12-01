@@ -484,7 +484,7 @@ impl TimecodeDecoder {
 
     /// Process an interleaved stereo block. Returns the speed at its end.
     pub fn process(&mut self, input: &[f32]) -> f64 {
-        for f in input.chunks_exact(2) {
+        for f in input.as_chunks::<2>().0 {
             self.process_sample(f[0], f[1]);
         }
         self.speed
@@ -536,7 +536,7 @@ impl TimecodeGenerator {
 
     /// Fill an interleaved stereo buffer at constant speed.
     pub fn render(&mut self, speed: f64, out: &mut [f32]) {
-        for f in out.chunks_exact_mut(2) {
+        for f in out.as_chunks_mut::<2>().0 {
             let (l, r) = self.next(speed);
             f[0] = l;
             f[1] = r;
@@ -582,7 +582,7 @@ mod tests {
 
     /// Decode a buffer, returning per-sample speeds.
     fn decode(dec: &mut TimecodeDecoder, buf: &[f32]) -> Vec<f64> {
-        buf.chunks_exact(2).map(|f| dec.process_sample(f[0], f[1])).collect()
+        buf.as_chunks::<2>().0.iter().map(|f| dec.process_sample(f[0], f[1])).collect()
     }
 
     fn mean(v: &[f64]) -> f64 {
@@ -700,7 +700,7 @@ mod tests {
             let carrier_rms = 0.3 / std::f32::consts::SQRT_2;
             let noise_rms = carrier_rms * 0.1;
             let mut n = Noise(0x1234_5678_9abc_def1);
-            for (i, f) in buf.chunks_exact_mut(2).enumerate() {
+            for (i, f) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                 let t = i as f32 / sr as f32;
                 let hum = 0.03 * (2.0 * std::f32::consts::PI * 50.0 * t).sin()
                     + 0.01 * (2.0 * std::f32::consts::PI * 150.0 * t).sin();
@@ -786,7 +786,7 @@ mod tests {
         let c = cfg(TimecodeFormat::SeratoCv02);
         let mut g = TimecodeGenerator::for_config(&c, sr);
         let mut buf = g.generate(0.4, |_| 1.0);
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0 {
             f.swap(0, 1);
         }
         let mut d = TimecodeDecoder::new(sr, c);
