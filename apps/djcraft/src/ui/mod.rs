@@ -8,15 +8,21 @@ pub mod fx;
 pub mod import;
 pub mod mixer;
 pub mod pads;
+pub mod plugins;
 pub mod queue;
 pub mod sampler;
 pub mod settings;
 pub mod smart_playlists;
+pub mod stems;
 pub mod theme;
+pub mod theme_contrast;
+pub mod theme_format;
+pub mod theme_picker;
+pub mod video;
 pub mod waveform;
 pub mod widgets;
 
-use crate::app::{deck_letter, DjCraftApp, DECK_COLORS};
+use crate::app::{deck_letter, DjCraftApp};
 use egui::{Align, Color32, Layout, RichText};
 use std::sync::atomic::Ordering;
 
@@ -24,21 +30,31 @@ pub fn draw(app: &mut DjCraftApp, ctx: &egui::Context) {
     top_bar(app, ctx);
     status_bar(app, ctx);
     browser::panel(app, ctx);
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG).inner_margin(6.0)).show(
-        ctx,
-        |ui| {
+    egui::CentralPanel::default()
+        .frame(
+            egui::Frame::new().fill(theme::tokens().bg).inner_margin(f32::from(theme::tokens().margin_panel)),
+        )
+        .show(ctx, |ui| {
             decks_area(app, ui);
-        },
-    );
+        });
     settings::windows(app, ctx);
+    video::windows(app, ctx);
 }
 
 fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
     egui::TopBottomPanel::top("top")
-        .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(10, 4)))
+        .frame(egui::Frame::new().fill(theme::tokens().panel).inner_margin(egui::Margin::symmetric(
+            theme::tokens().margin_bar_x as i8,
+            theme::tokens().margin_bar_y as i8,
+        )))
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("DjCraft").size(22.0).strong().color(theme::ACCENT));
+                ui.label(
+                    RichText::new("DjCraft")
+                        .size(theme::tokens().font_display)
+                        .strong()
+                        .color(theme::tokens().accent),
+                );
                 ui.add_space(12.0);
 
                 // Deck count toggle.
@@ -56,13 +72,13 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 // Master section.
                 let st = app.engine.shared().clone();
                 let (pl, pr) = (st.master_peak_l.get(), st.master_peak_r.get());
-                ui.label(RichText::new("MASTER").small().color(theme::DIM));
+                ui.label(RichText::new("MASTER").small().color(theme::tokens().dim));
                 widgets::vu_horizontal(ui, pl, pr, 160.0);
                 if st.master_clip.load(Ordering::Relaxed)
                     && ui
                         .add(
-                            egui::Button::new(RichText::new("CLIP").color(Color32::WHITE).small())
-                                .fill(theme::RED),
+                            egui::Button::new(RichText::new("CLIP").color(theme::tokens().on_danger).small())
+                                .fill(theme::tokens().bad),
                         )
                         .on_hover_text("Click to reset")
                         .clicked()
@@ -71,7 +87,7 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 }
                 let gr = st.limiter_gr_db.get();
                 if gr > 0.1 {
-                    ui.label(RichText::new(format!("LIM −{gr:.1} dB")).small().color(theme::YELLOW));
+                    ui.label(RichText::new(format!("LIM −{gr:.1} dB")).small().color(theme::tokens().warn));
                 }
                 ui.add_space(6.0);
                 let mut mv = app.mixer.master;
@@ -99,15 +115,18 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 } else {
                     "● REC".to_string()
                 };
-                let fill = if recording { theme::RED } else { theme::PANEL_LIGHT };
+                let fill =
+                    if recording { theme::tokens().record_active } else { theme::tokens().panel_light };
+                let rec_text = if recording { theme::readable_on(fill) } else { theme::tokens().text_strong };
                 if ui
-                    .add(egui::Button::new(RichText::new(rec_label).color(Color32::WHITE)).fill(fill))
+                    .add(egui::Button::new(RichText::new(rec_label).color(rec_text)).fill(fill))
                     .on_hover_text("Record master to WAV (F5)")
                     .clicked()
                 {
                     app.toggle_recording();
                 }
                 broadcast::live_button(app, ui);
+                video::top_bar_button(app, ui);
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button("⚙ Settings").clicked() {
@@ -116,11 +135,11 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     let midi_on = app.midi.conn.is_some();
                     let active = app.midi.activity.elapsed().as_millis() < 150;
                     let midi_color = if active {
-                        theme::GREEN
+                        theme::tokens().good
                     } else if midi_on {
-                        theme::TEXT
+                        theme::tokens().text
                     } else {
-                        theme::DIM
+                        theme::tokens().dim
                     };
                     if ui
                         .add(egui::Button::new(RichText::new("MIDI").color(midi_color)))
@@ -140,11 +159,11 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     let load = st.cpu_load.get();
                     let xruns = st.xruns.load(Ordering::Relaxed);
                     let color = if load > 0.8 {
-                        theme::RED
+                        theme::tokens().bad
                     } else if load > 0.5 {
-                        theme::YELLOW
+                        theme::tokens().warn
                     } else {
-                        theme::DIM
+                        theme::tokens().dim
                     };
                     let info = match &app.stream {
                         Some(s) if s.is_null => "NO AUDIO DEVICE".to_string(),
@@ -159,7 +178,7 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     };
                     let no_audio = app.stream.as_ref().map(|s| s.is_null).unwrap_or(true);
                     ui.label(RichText::new(info).small().monospace().color(if no_audio {
-                        theme::RED
+                        theme::tokens().bad
                     } else {
                         color
                     }));
@@ -170,21 +189,24 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
 
 fn status_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
     egui::TopBottomPanel::bottom("status")
-        .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(10, 2)))
+        .frame(egui::Frame::new().fill(theme::tokens().panel).inner_margin(egui::Margin::symmetric(
+            theme::tokens().margin_bar_x as i8,
+            theme::tokens().margin_status_y as i8,
+        )))
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 let show = app.status_time.elapsed().as_secs() < 8;
                 let text = if show { app.status.as_str() } else { "" };
-                ui.label(RichText::new(text).small().color(theme::DIM));
+                ui.label(RichText::new(text).small().color(theme::tokens().dim));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if !app.browser.scan_status.is_empty() {
                         ui.spinner();
-                        ui.label(RichText::new(&app.browser.scan_status).small().color(theme::DIM));
+                        ui.label(RichText::new(&app.browser.scan_status).small().color(theme::tokens().dim));
                     }
                     ui.label(
                         RichText::new(format!("{} tracks", app.browser.track_count))
                             .small()
-                            .color(theme::DIM),
+                            .color(theme::tokens().dim),
                     );
                 });
             });
@@ -240,7 +262,8 @@ pub fn fmt_time_short(secs: f64) -> String {
 }
 
 pub fn deck_color(d: usize) -> Color32 {
-    DECK_COLORS[d % DECK_COLORS.len()]
+    let colors = theme::deck_colors();
+    colors[d % colors.len()]
 }
 
 pub fn deck_name(d: usize) -> String {

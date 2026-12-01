@@ -260,9 +260,11 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             app.connect_midi_output();
         }
         match (&app.midi.feedback.out, &app.midi.feedback.error) {
-            (Some(o), _) => ui.label(RichText::new(format!("Connected: {}", o.name)).color(theme::GREEN)),
-            (None, Some(e)) => ui.label(RichText::new(e).color(theme::RED)),
-            _ => ui.label(RichText::new("Not connected").color(theme::DIM)),
+            (Some(o), _) => {
+                ui.label(RichText::new(format!("Connected: {}", o.name)).color(theme::tokens().good))
+            }
+            (None, Some(e)) => ui.label(RichText::new(e).color(theme::tokens().bad)),
+            _ => ui.label(RichText::new("Not connected").color(theme::tokens().dim)),
         };
     });
     ui.horizontal(|ui| {
@@ -277,7 +279,7 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         ui.label(
             RichText::new(format!("{} mapped outputs", app.midi.mapping.outputs.len()))
                 .small()
-                .color(theme::DIM),
+                .color(theme::tokens().dim),
         );
         if ui.small_button("Clear outputs").clicked() {
             app.midi.mapping.outputs.clear();
@@ -286,7 +288,7 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new("Learn output: pick a state, then press the control whose LED should show it.")
             .small()
-            .color(theme::DIM),
+            .color(theme::tokens().dim),
     );
     ui.horizontal_wrapped(|ui| {
         for state in OutputState::ALL {
@@ -312,11 +314,15 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 ui.label("Index");
                 ui.add(egui::DragValue::new(&mut app.midi.feedback.learn_index).range(1..=8));
             }
-            ui.label(RichText::new("Waiting for a control…").color(theme::YELLOW));
+            ui.label(RichText::new("Waiting for a control…").color(theme::tokens().warn));
             if ui.button("Cancel").clicked() {
                 app.midi.feedback.learn = None;
             }
         });
     }
-    ui.label(RichText::new("The deck is the one selected under MIDI learn below.").small().color(theme::DIM));
+    ui.label(
+        RichText::new("The deck is the one selected under MIDI learn below.")
+            .small()
+            .color(theme::tokens().dim),
+    );
 }

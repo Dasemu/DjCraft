@@ -1,7 +1,7 @@
 //! DVS (timecode vinyl / CD control): persisted settings, the audio input stream
 //! and the glue between the UI and the engine. Drawing lives in `ui/dvs.rs`.
 
-use crate::app::DjCraftApp;
+use crate::Session;
 use djcraft_dsp::timecode::{TimecodeConfig, TimecodeFormat, TimecodeRpm};
 use djcraft_engine::audio_io::{AudioDeviceInfo, InputStream};
 use djcraft_engine::{Command, DvsDeckConfig, NUM_DECKS};
@@ -128,7 +128,7 @@ pub struct DvsApp {
 
 /// Push the DVS settings to a fresh engine and (re)open the input stream.
 /// Called whenever the engine is (re)created.
-pub fn on_engine_started(app: &mut DjCraftApp) {
+pub fn on_engine_started(app: &mut Session) {
     for d in 0..NUM_DECKS {
         let cfg = app.config.dvs.deck(d).to_engine();
         app.send(Command::SetDvsConfig(d, cfg));
@@ -137,21 +137,21 @@ pub fn on_engine_started(app: &mut DjCraftApp) {
 }
 
 /// Send one deck's settings to the engine and save the config.
-pub fn apply_deck_settings(app: &mut DjCraftApp, d: usize) {
+pub fn apply_deck_settings(app: &mut Session, d: usize) {
     let cfg = app.config.dvs.deck(d).to_engine();
     app.send(Command::SetDvsConfig(d, cfg));
-    app.config.save(&app.paths);
+    app.save_config();
 }
 
 /// Re-scan input devices.
-pub fn refresh_devices(app: &mut DjCraftApp) {
+pub fn refresh_devices(app: &mut Session) {
     app.dvs.devices = djcraft_engine::audio_io::list_input_devices();
     app.dvs.devices_scanned = true;
 }
 
 /// Close and (if configured) re-open the audio input. Failure is reported in
 /// the status bar and Settings; decks keep working without input.
-pub fn reopen_input(app: &mut DjCraftApp) {
+pub fn reopen_input(app: &mut Session) {
     // Dropping the stream hands the ring back to the engine handle first.
     app.dvs.input = None;
     app.dvs.error = None;

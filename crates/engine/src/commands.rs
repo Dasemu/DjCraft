@@ -2,6 +2,7 @@
 
 use crate::track::Track;
 use djcraft_dsp::effects::FxKind;
+use djcraft_dsp::plugin::PluginEffect;
 use djcraft_dsp::util::CrossfaderCurve;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -164,6 +165,19 @@ pub enum Command {
     /// Set a slot's dry/wet.
     FxMix(FxTarget, usize, f32),
 
+    // ---- hosted plugins (CLAP) -------------------------------------------
+    /// Put a hosted plugin, created and activated off the audio thread, in an effect slot. It
+    /// replaces the built-in effect until unloaded; the previous plugin (if any) comes back through
+    /// [`crate::EngineHandle::collect_plugin_garbage`].
+    FxLoadPlugin(FxTarget, usize, Box<dyn PluginEffect>),
+    /// Remove a slot's hosted plugin (it comes back through the plugin garbage queue); the slot
+    /// returns to its built-in effect.
+    FxUnloadPlugin(FxTarget, usize),
+    /// Set a hosted plugin's parameter (the plugin's own id and value).
+    FxPluginParam(FxTarget, usize, u32, f64),
+    /// Clear a slot's plugin failure (after an error) and run the plugin again.
+    FxPluginRetry(FxTarget, usize),
+
     // ---- sampler ---------------------------------------------------------
     /// Load a sample into a pad.
     SamplerLoad(usize, Arc<Track>),
@@ -193,6 +207,16 @@ pub enum Command {
     CycleDvsMode(DeckId),
     /// Timecode, input routing and pitch settings for a deck.
     SetDvsConfig(DeckId, crate::dvs::DvsDeckConfig),
+
+    // ---- stems ----
+    /// Stem fader gain 0..1.
+    SetStemGain(DeckId, crate::stems::Stem, f32),
+    /// Mute a stem.
+    SetStemMute(DeckId, crate::stems::Stem, bool),
+    /// Solo a stem (any solo silences the stems that are not soloed).
+    SetStemSolo(DeckId, crate::stems::Stem, bool),
+    /// Acapella / instrumental toggles and reset.
+    StemShortcut(DeckId, crate::stems::StemShortcut),
 
     // ---- misc ------------------------------------------------------------
     /// Stop everything (panic button).

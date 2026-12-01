@@ -101,6 +101,13 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+-- Video decks: what the scanner found about a file's picture track (crate::video).
+CREATE TABLE IF NOT EXISTS track_video (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    has_video INTEGER NOT NULL DEFAULT 0,
+    decodable INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT ''
+);
 "#;
 
 /// The library database.

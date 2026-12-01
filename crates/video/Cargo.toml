@@ -1,0 +1,28 @@
+[package]
+autotests = false
+name = "djcraft-video"
+description = "Video decks for DjCraft: MP4/MOV and Matroska/WebM demux, pure-Rust decoding to RGBA, per-deck frame servers that follow the audio playhead, and the video mixer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-media.workspace = true
+craft-video.workspace = true
+log.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# The H.264 encoder, only for the decode benchmark example's test movie.
+craft-video = { workspace = true, features = ["h264-encode"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

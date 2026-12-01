@@ -3,6 +3,7 @@
 
 use crate::biquad::{Biquad, BiquadCoeffs, FilterType};
 use crate::delay::DelayLine;
+use crate::plugin::{PluginEffect, PluginFault, PluginStatus};
 use crate::util::Smoother;
 use std::f32::consts::PI;
 
@@ -15,6 +16,11 @@ pub struct FxContext {
     pub bpm: f32,
     /// Beat phase at the start of the block in `0.0..1.0`.
     pub beat_phase: f32,
+    /// Beats since the grid anchor at the start of the block (0 without a grid). Hosted plugins
+    /// get it as their song position.
+    pub beat_position: f64,
+    /// Whether the source (deck, or the master deck for the master chain) is playing.
+    pub playing: bool,
 }
 
 impl FxContext {
@@ -697,7 +703,7 @@ impl Effect for Distortion {
 
 /// One effect slot. All algorithms are pre-allocated so switching the active
 /// effect on the audio thread never allocates.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct FxSlot {
     kind: FxKind,
     enabled: bool,
@@ -713,6 +719,11 @@ pub struct FxSlot {
     highpass: SweepFilter,
     distortion: Distortion,
     scratch: Vec<f32>,
+    // ---- hosted plugins ----
+    /// A hosted plugin replacing the built-in algorithm while present.
+    plugin: Option<Box<dyn PluginEffect>>,
+    /// The plugin reported an error: bypassed until retried or replaced.
+    plugin_failed: bool,
 }
 
 impl FxSlot {
@@ -732,7 +743,9 @@ impl FxSlot {
             lowpass: SweepFilter::lowpass(sample_rate),
             highpass: SweepFilter::highpass(sample_rate),
             distortion: Distortion::new(sample_rate),
-            scratch: vec![0.0; max_block_frames * 2],
+            scratch: vec![0.0; max_block_frames.max(1) * 2],
+            plugin: None,
+            plugin_failed: false,
         };
         s.apply_params();
         s
@@ -771,6 +784,9 @@ impl FxSlot {
     pub fn set_enabled(&mut self, on: bool) {
         if self.enabled && !on {
             self.current_mut().reset();
+            if let Some(p) = self.plugin.as_mut() {
+                p.reset();
+            }
         }
         self.enabled = on;
     }
@@ -834,6 +850,10 @@ impl FxSlot {
         if !self.enabled {
             return;
         }
+        if self.plugin.is_some() {
+            self.process_plugin(buf, ctx);
+            return;
+        }
         let cap = self.scratch.len();
         let mut offset = 0;
         let mut local = *ctx;
@@ -867,12 +887,92 @@ impl FxSlot {
     }
 }
 
+// ---- hosted plugins ----
+
+impl FxSlot {
+    /// Put a hosted plugin in the slot (or remove it with `None`); it replaces the built-in
+    /// algorithm until removed. Returns the previous plugin, already stopped, which the caller
+    /// must not drop on the audio thread.
+    pub fn set_plugin(&mut self, plugin: Option<Box<dyn PluginEffect>>) -> Option<Box<dyn PluginEffect>> {
+        let mut old = std::mem::replace(&mut self.plugin, plugin);
+        if let Some(p) = old.as_mut() {
+            p.stop();
+        }
+        self.plugin_failed = false;
+        old
+    }
+
+    /// Whether a hosted plugin occupies the slot.
+    pub fn has_plugin(&self) -> bool {
+        self.plugin.is_some()
+    }
+
+    /// Whether the slot bypasses its plugin after an error.
+    pub fn plugin_failed(&self) -> bool {
+        self.plugin_failed
+    }
+
+    /// Queue a parameter change for the hosted plugin (ignored without one).
+    pub fn set_plugin_param(&mut self, id: u32, value: f64) {
+        if let Some(p) = self.plugin.as_mut() {
+            p.set_param(id, value);
+        }
+    }
+
+    /// Clear a plugin failure and give the plugin another chance from a clean state.
+    pub fn retry_plugin(&mut self) {
+        if let Some(p) = self.plugin.as_mut() {
+            p.reset();
+            p.report_fault(PluginFault::None);
+        }
+        self.plugin_failed = false;
+    }
+
+    /// The plugin path of [`FxSlot::process`]: run the plugin on a copy, distrust its output
+    /// (error → bypass, non-finite → silence), then mix dry/wet.
+    fn process_plugin(&mut self, buf: &mut [f32], ctx: &FxContext) {
+        if self.plugin_failed {
+            return;
+        }
+        let Some(plugin) = self.plugin.as_mut() else { return };
+        let cap = self.scratch.len();
+        let mut offset = 0;
+        let mut local = *ctx;
+        while offset < buf.len() {
+            let n = (buf.len() - offset).min(cap);
+            let chunk = &mut buf[offset..offset + n];
+            let wet = &mut self.scratch[..n];
+            wet.copy_from_slice(chunk);
+            if plugin.process(wet, &local) == PluginStatus::Error {
+                // This chunk and the rest of the block stay dry; later blocks bypass the plugin.
+                self.plugin_failed = true;
+                plugin.report_fault(PluginFault::Error);
+                return;
+            }
+            if !crate::plugin::sanitize(wet) {
+                plugin.report_fault(PluginFault::NonFinite);
+            }
+            let frames = (n / 2) as f32;
+            let beat_frames = local.beat_frames();
+            local.beat_phase = (local.beat_phase + frames / beat_frames).fract();
+            if local.playing {
+                local.beat_position += f64::from(frames / beat_frames);
+            }
+            let mix = self.mix.advance(n / 2);
+            for (d, w) in chunk.iter_mut().zip(wet.iter()) {
+                *d = *d * (1.0 - mix) + *w * mix;
+            }
+            offset += n;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn ctx() -> FxContext {
-        FxContext { sample_rate: 48_000.0, bpm: 120.0, beat_phase: 0.0 }
+        FxContext { sample_rate: 48_000.0, bpm: 120.0, beat_phase: 0.0, beat_position: 0.0, playing: true }
     }
 
     fn impulse(n: usize) -> Vec<f32> {
@@ -940,5 +1040,122 @@ mod tests {
         let open = buf[200 * 2];
         let closed = buf[9_000 * 2];
         assert!(open > 0.9 && closed < 0.1, "open {open} closed {closed}");
+    }
+
+    // ---- hosted plugins ----
+
+    use crate::plugin::{PluginEffect, PluginFault, PluginStatus};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Probe {
+        calls: usize,
+        resets: usize,
+        stopped: bool,
+        faults: Vec<PluginFault>,
+    }
+
+    /// A stand-in plugin: multiplies by `gain`, or misbehaves as asked.
+    struct Mock {
+        gain: f32,
+        nan: bool,
+        fail: bool,
+        probe: Arc<Mutex<Probe>>,
+    }
+
+    impl PluginEffect for Mock {
+        fn process(&mut self, buf: &mut [f32], _ctx: &FxContext) -> PluginStatus {
+            self.probe.lock().unwrap().calls += 1;
+            buf.iter_mut().for_each(|s| *s *= self.gain);
+            if self.nan {
+                buf[3] = f32::NAN;
+            }
+            if self.fail {
+                buf.iter_mut().for_each(|s| *s = 1000.0);
+                return PluginStatus::Error;
+            }
+            PluginStatus::Ok
+        }
+        fn set_param(&mut self, _id: u32, value: f64) {
+            self.gain = value as f32;
+        }
+        fn reset(&mut self) {
+            self.probe.lock().unwrap().resets += 1;
+            self.fail = false;
+        }
+        fn stop(&mut self) {
+            self.probe.lock().unwrap().stopped = true;
+        }
+        fn report_fault(&mut self, fault: PluginFault) {
+            self.probe.lock().unwrap().faults.push(fault);
+        }
+    }
+
+    fn plugin_slot(gain: f32, nan: bool, fail: bool) -> (FxSlot, Arc<Mutex<Probe>>) {
+        let probe = Arc::new(Mutex::new(Probe::default()));
+        let mut slot = FxSlot::new(48_000.0, 256);
+        slot.set_enabled(true);
+        let old = slot.set_plugin(Some(Box::new(Mock { gain, nan, fail, probe: probe.clone() })));
+        assert!(old.is_none());
+        (slot, probe)
+    }
+
+    #[test]
+    fn a_plugin_replaces_the_builtin_effect_and_mixes_dry_wet() {
+        let (mut slot, _) = plugin_slot(2.0, false, false);
+        let mut buf = vec![0.5f32; 1024];
+        slot.process(&mut buf, &ctx());
+        // Default mix is half: louder than dry, quieter than fully wet.
+        assert!(buf.iter().all(|s| *s > 0.5 && *s < 1.0), "{}", buf[100]);
+        slot.set_plugin_param(0, 1.0);
+        let mut buf = vec![0.5f32; 1024];
+        slot.process(&mut buf, &ctx());
+        assert!(buf.iter().all(|s| (s - 0.5).abs() < 1e-6), "unity gain is transparent");
+    }
+
+    #[test]
+    fn non_finite_plugin_output_is_silenced_and_flagged() {
+        let (mut slot, probe) = plugin_slot(1.0, true, false);
+        let mut buf = vec![0.5f32; 512];
+        slot.process(&mut buf, &ctx());
+        assert!(buf.iter().all(|s| s.is_finite()));
+        // Only the dry half of the mix is left.
+        assert!(buf.iter().all(|s| *s < 0.5));
+        assert!(probe.lock().unwrap().faults.contains(&PluginFault::NonFinite));
+        assert!(!slot.plugin_failed(), "silenced, not bypassed");
+    }
+
+    #[test]
+    fn a_failing_plugin_is_bypassed_until_retried() {
+        let (mut slot, probe) = plugin_slot(2.0, false, true);
+        let orig = vec![0.25f32; 1024];
+        let mut buf = orig.clone();
+        slot.process(&mut buf, &ctx());
+        assert_eq!(buf, orig, "the failed block stays dry");
+        assert!(slot.plugin_failed());
+        let calls = probe.lock().unwrap().calls;
+        let mut buf = orig.clone();
+        slot.process(&mut buf, &ctx());
+        assert_eq!(buf, orig);
+        assert_eq!(probe.lock().unwrap().calls, calls, "a failed plugin is not called again");
+        slot.retry_plugin();
+        let mut buf = orig.clone();
+        slot.process(&mut buf, &ctx());
+        assert!(buf[10] > orig[10], "the retried plugin processes again");
+        assert_eq!(probe.lock().unwrap().faults.first(), Some(&PluginFault::Error));
+    }
+
+    #[test]
+    fn removing_a_plugin_stops_it_and_restores_the_builtin() {
+        let (mut slot, probe) = plugin_slot(2.0, false, false);
+        let old = slot.set_plugin(None);
+        assert!(old.is_some() && probe.lock().unwrap().stopped);
+        let mut fresh = FxSlot::new(48_000.0, 256);
+        fresh.set_enabled(true);
+        let input: Vec<f32> = (0..512).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+        let (mut a, mut b) = (input.clone(), input);
+        slot.process(&mut a, &ctx());
+        fresh.process(&mut b, &ctx());
+        assert_eq!(a, b, "the slot runs its built-in effect again");
     }
 }

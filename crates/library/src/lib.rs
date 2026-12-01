@@ -13,6 +13,7 @@ pub mod queue;
 pub mod scanner;
 pub mod smart;
 pub mod tags;
+pub mod video;
 
 pub use db::Library;
 pub use model::{Playlist, SortBy, TrackQuery, TrackRow};

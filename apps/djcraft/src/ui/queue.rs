@@ -3,7 +3,7 @@
 use super::{fmt_time_short, theme};
 use crate::app::{deck_letter, DjCraftApp};
 use crate::automix::{LengthUnit, Refill, StartMode, TransitionStyle};
-use egui::{Color32, RichText, Sense};
+use egui::{RichText, Sense};
 
 /// Drag payload for reordering queue rows (index in the queue).
 #[derive(Clone, Copy)]
@@ -37,7 +37,9 @@ pub fn tab_drop(app: &mut DjCraftApp, r: &egui::Response) {
 pub fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.label(format!("{} tracks queued", app.queue.rows.len()));
     ui.label(
-        RichText::new(format!("Total {}", fmt_time_short(app.queue.total_secs()))).small().color(theme::DIM),
+        RichText::new(format!("Total {}", fmt_time_short(app.queue.total_secs())))
+            .small()
+            .color(theme::tokens().dim),
     );
     ui.add_space(6.0);
     ui.label(
@@ -45,7 +47,7 @@ pub fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             "Right-click a track: Add to queue / Play next.\nCtrl+Enter queues the selected track.\nDrag tracks from the Playlists tab onto the Queue tab.",
         )
         .small()
-        .color(theme::DIM),
+        .color(theme::tokens().dim),
     );
 }
 
@@ -119,9 +121,9 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     }
     let status = app.automix_status();
     ui.label(RichText::new(status).small().color(if app.config.automix.enabled {
-        theme::GREEN
+        theme::tokens().automix_active
     } else {
-        theme::DIM
+        theme::tokens().dim
     }));
 }
 
@@ -137,7 +139,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 fmt_time_short(app.queue.total_secs())
             ))
             .small()
-            .color(theme::DIM),
+            .color(theme::tokens().dim),
         );
         let has = !app.queue.rows.is_empty();
         for d in 0..2 {
@@ -172,28 +174,28 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             ui.add_space(8.0);
             ui.label(
                 RichText::new("The queue is empty. Right-click a track and choose \"Add to queue\", or press Ctrl+Enter.")
-                    .color(theme::DIM),
+                    .color(theme::tokens().dim),
             );
         }
         for (i, row) in rows.iter().enumerate() {
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::click_and_drag());
-            let bg = if i % 2 == 0 { Color32::from_rgb(0x1f, 0x21, 0x28) } else { theme::PANEL };
+            let bg = if i % 2 == 0 { theme::tokens().striped } else { theme::tokens().panel };
             let painter = ui.painter();
             painter.rect_filled(rect, egui::CornerRadius::ZERO, bg);
             if i == 0 {
                 painter.rect_filled(
                     egui::Rect::from_min_size(rect.min, egui::vec2(3.0, row_h)),
                     egui::CornerRadius::ZERO,
-                    theme::ACCENT,
+                    theme::tokens().accent,
                 );
             }
             let cells = [
-                (format!("{}", i + 1), theme::DIM),
-                (row.title.clone(), theme::TEXT),
-                (row.artist.clone(), theme::DIM),
-                (row.bpm.map(|b| format!("{b:.1}")).unwrap_or_else(|| "–".into()), theme::TEXT),
-                (row.camelot(), theme::TEXT),
-                (fmt_time_short(row.duration_secs), theme::DIM),
+                (format!("{}", i + 1), theme::tokens().dim),
+                (row.title.clone(), theme::tokens().text),
+                (row.artist.clone(), theme::tokens().dim),
+                (row.bpm.map(|b| format!("{b:.1}")).unwrap_or_else(|| "–".into()), theme::tokens().text),
+                (row.camelot(), theme::tokens().text),
+                (fmt_time_short(row.duration_secs), theme::tokens().dim),
             ];
             let mut x = rect.left() + 6.0;
             for (c, (text, color)) in cells.iter().enumerate() {
@@ -202,7 +204,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     egui::pos2(x, rect.center().y),
                     egui::Align2::LEFT_CENTER,
                     text,
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(theme::tokens().font_list),
                     *color,
                 );
                 x += widths[c] + 8.0;
@@ -239,7 +241,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 load = Some((i, app.focused_deck.min(1)));
             }
             if resp.dnd_hover_payload::<QueueDrag>().is_some() || resp.dnd_hover_payload::<i64>().is_some() {
-                ui.painter().hline(rect.x_range(), rect.top(), egui::Stroke::new(2.0_f32, theme::ACCENT));
+                ui.painter().hline(rect.x_range(), rect.top(), egui::Stroke::new(2.0_f32, theme::tokens().accent));
             }
             if let Some(from) = resp.dnd_release_payload::<QueueDrag>() {
                 mv = Some((from.0, i));
@@ -270,16 +272,16 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         let active = resp.dnd_hover_payload::<QueueDrag>().is_some() || resp.dnd_hover_payload::<i64>().is_some();
         ui.painter().rect_stroke(
             rect.shrink(2.0),
-            egui::CornerRadius::same(4),
-            egui::Stroke::new(1.0_f32, if active { theme::ACCENT } else { theme::BORDER }),
+            egui::CornerRadius::same(theme::tokens().radius_md),
+            egui::Stroke::new(1.0_f32, if active { theme::tokens().accent } else { theme::tokens().border }),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             "Drop tracks here to add at the end",
-            egui::FontId::proportional(11.0),
-            theme::DIM,
+            egui::FontId::proportional(theme::tokens().font_body),
+            theme::tokens().dim,
         );
         if let Some(from) = resp.dnd_release_payload::<QueueDrag>() {
             mv = Some((from.0, usize::MAX));

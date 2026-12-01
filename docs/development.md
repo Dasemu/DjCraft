@@ -1,6 +1,6 @@
 # Building and developing DjCraft
 
-Requirements: Rust **1.85 or newer** (`rustup update stable`).
+Requirements: Rust **1.95 or newer** (`rustup update stable`).
 
 ## Linux
 

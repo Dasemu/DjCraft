@@ -6,7 +6,7 @@ default-members = ["crates/*", "apps/*", "xtask"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Dasemu/DjCraft"
 authors = ["DjCraft contributors"]
@@ -18,6 +18,14 @@ djcraft-engine = { path = "crates/engine" }
 djcraft-library = { path = "crates/library" }
 djcraft-midi = { path = "crates/midi" }
 djcraft-broadcast = { path = "crates/broadcast" }
+djcraft-session = { path = "crates/session" }
+# ---- hosted plugins (CLAP) ----
+djcraft-clap-host = { path = "crates/clap-host" }
+clap-sys = "0.5"
+libloading = "0.8"
+# Video decks: begin
+djcraft-video = { path = "crates/video" }
+# Video decks: end
 
 anyhow = "1"
 thiserror = "2"
@@ -48,6 +56,16 @@ chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
 vorbis-enc = "0.1"
+# Video decks: clean-room pure-Rust demuxers (MP4/MOV, Matroska/WebM) and video decoders from
+# storytold/craft-libs, at one rev on its main (rule 10).
+craft-media = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false, features = ["isobmff", "matroska"] }
+craft-video = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false, features = ["h264-decode", "vp8-decode", "vp9-decode", "av1-decode", "mjpeg"] }
+
+# Command registry and automation (djcraft-session, djcraft-cli): the suite's control protocol,
+# MCP server and automation file roots (storytold/craft-libs, MIT OR Apache-2.0).
+craft-control-protocol = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+craft-mcp = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+craft-mcp-server = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

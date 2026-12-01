@@ -22,12 +22,15 @@ workspace = true
 [dependencies]
 djcraft-analysis.workspace = true
 djcraft-library.workspace = true
+djcraft-session.workspace = true
+craft-mcp.workspace = true
+craft-mcp-server.workspace = true
 clap.workspace = true
 crossbeam-channel.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+hound.workspace = true
 
 [dev-dependencies]
-hound.workspace = true
 tempfile.workspace = true
