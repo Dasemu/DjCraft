@@ -1,29 +1,23 @@
 [workspace]
 resolver = "2"
-members = [
-    "crates/djcraft-dsp",
-    "crates/djcraft-analysis",
-    "crates/djcraft-engine",
-    "crates/djcraft-library",
-    "crates/djcraft-midi",
-    "crates/djcraft-app",
-]
-default-members = ["crates/djcraft-app"]
+members = ["crates/*", "apps/*", "xtask"]
+default-members = ["crates/*", "apps/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
-license = "GPL-3.0-or-later"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/Dasemu/DjCraft"
 authors = ["DjCraft contributors"]
 
 [workspace.dependencies]
-djcraft-dsp = { path = "crates/djcraft-dsp" }
-djcraft-analysis = { path = "crates/djcraft-analysis" }
-djcraft-engine = { path = "crates/djcraft-engine" }
-djcraft-library = { path = "crates/djcraft-library" }
-djcraft-midi = { path = "crates/djcraft-midi" }
+djcraft-dsp = { path = "crates/dsp" }
+djcraft-analysis = { path = "crates/analysis" }
+djcraft-engine = { path = "crates/engine" }
+djcraft-library = { path = "crates/library" }
+djcraft-midi = { path = "crates/midi" }
+djcraft-broadcast = { path = "crates/broadcast" }
 
 anyhow = "1"
 thiserror = "2"
@@ -36,7 +30,6 @@ parking_lot = "0.12"
 crossbeam-channel = "0.5"
 rtrb = "0.3"
 rayon = "1.10"
-rustfft = "6"
 realfft = "3"
 rubato = "0.16"
 symphonia = { version = "0.5", features = ["all"] }
@@ -46,18 +39,29 @@ midir = "0.10"
 rusqlite = { version = "0.32", features = ["bundled"] }
 lofty = "0.21"
 walkdir = "2"
+roxmltree = "0.21"
 directories = "5"
 eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "persistence"] }
 egui = "0.31"
 rfd = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
 tempfile = "3"
+vorbis-enc = "0.1"
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+# `panic = "unwind"` (the default) is kept on purpose: the app shell must be able to catch an
+# escaped panic and keep the session alive instead of aborting mid-set.
 [profile.release]
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
 strip = true
 debug = false
 

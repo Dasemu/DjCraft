@@ -6,6 +6,12 @@ DjCraft es una aplicación de DJ profesional construida desde cero con un objeti
 paquetes comerciales, con un motor de audio en tiempo real sin bloqueos, sin telemetría, sin suscripciones
 y con un código que se puede leer en una tarde.
 
+DjCraft sigue las convenciones de la familia [ArtCraft](https://getartcraft.com/) de Crafting Apps
+(PhotoCraft, SoundCraft y el resto): Rust puro, el mismo layout de repositorio, las reglas comunes de
+[`AGENTS.md`](AGENTS.md), el CI compartido de
+[craft-common-actions](https://github.com/storytold/craft-common-actions) y la licencia dual
+MIT / Apache-2.0.
+
 ## Funciones
 
 **Decks (2 o 4)**
@@ -38,6 +44,21 @@ arrastrar y soltar en los decks, los cues se guardan por pista
 
 **Grabación** — bus master a WAV de 32 bits flotante, sin afectar nunca a la salida
 
+**Directo** — editor de rejilla con tap tempo, memory cues y loops guardados con etiquetas y colores,
+modos de pad (hot cue, roll, slice, keys, loops guardados)
+
+**Cola y automix** — lista de preparación y automix con transiciones suave, corte, fundido e intercambio de graves
+
+**Herramientas de biblioteca** — smart playlists, importación de Rekordbox XML, iTunes XML, crates de Serato
+y M3U, y exportación a M3U8
+
+**Streaming en directo** — el bus master a un servidor Icecast en Ogg Vorbis, con reconexión y metadatos
+
+**Control por timecode (DVS)** — controla un deck con un vinilo de timecode (modo relativo) o pasa un plato
+por el mezclador
+
+**Feedback de controladora** — LEDs y vúmetros siguen al software por salida MIDI
+
 ## Instalación
 
 Binarios para Windows, macOS (Intel y Apple Silicon) y Linux en la página de
@@ -49,11 +70,12 @@ Binarios para Windows, macOS (Intel y Apple Silicon) y Linux en la página de
 git clone https://github.com/Dasemu/DjCraft.git
 cd DjCraft
 cargo build --release
-./target/release/djcraft
+./target/release/djcraft          # la aplicación de escritorio
+./target/release/djcraft-cli      # analizar pistas y gestionar la biblioteca sin interfaz
 ```
 
 Requisitos: Rust 1.85+. En Linux además `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
-(nombres de Debian/Ubuntu). Windows y macOS no necesitan nada más que Rust. Ver [docs/BUILDING.md](docs/BUILDING.md).
+(nombres de Debian/Ubuntu). Windows y macOS no necesitan nada más que Rust. Ver [docs/development.md](docs/development.md).
 
 ```bash
 djcraft --add-folder ~/Música           # añade una carpeta a la biblioteca y la analiza
@@ -77,9 +99,9 @@ en el callback. Ninguna crate usa `unsafe` y todas tienen tests con señales sin
 ## Estado
 
 0.1.0 — el flujo de trabajo de DJ está completo y probado. Mezcla de vídeo, servicios de streaming, separación de
-stems y motor de skins están en la [hoja de ruta](docs/ROADMAP.md). Las contribuciones son bienvenidas:
-[CONTRIBUTING.md](CONTRIBUTING.md).
+stems y motor de skins están en la [hoja de ruta](ROADMAP.md). Las contribuciones son bienvenidas:
+[CONTRIBUTING.md](docs/contributing.md).
 
 ## Licencia
 
-GPL-3.0-or-later. © Colaboradores de DjCraft.
+MIT OR Apache-2.0, a tu elección ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)). © Los colaboradores de DjCraft.

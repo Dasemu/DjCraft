@@ -1,0 +1,17 @@
+[package]
+name = "djcraft-dsp"
+description = "Real-time safe DSP building blocks for DjCraft: filters, EQ, effects, resampling, time-stretch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rubato.workspace = true
+
+[dev-dependencies]

@@ -1,0 +1,75 @@
+# .deb and .rpm packages (nfpm: https://nfpm.goreleaser.com). Run by package.sh, which stages the
+# file tree, substitutes its path for ${STAGE} (nfpm doesn't expand env vars in `src`) and exports
+# VERSION, NFPM_ARCH, GLIBC_FLOOR and DJCRAFT_MAINTAINER.
+# Adapted from storytold/soundcraft packaging/linux/nfpm.yaml (MIT OR Apache-2.0).
+name: djcraft
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+# semver: 0.2.0-rc.1 becomes 0.2.0~rc.1 in deb/rpm, so pre-releases sort before the release.
+version_schema: semver
+release: 1
+section: sound
+priority: optional
+maintainer: ${DJCRAFT_MAINTAINER}
+vendor: DjCraft contributors
+homepage: https://github.com/Dasemu/DjCraft
+license: MIT OR Apache-2.0
+description: |-
+  Open-source DJ software. Mix tracks on up to four decks with tempo sync,
+  key lock, loops, hot cues, EQs, filters and a sampler; analyses tempo,
+  beat grid and key; supports MIDI controllers.
+  Includes djcraft-cli, which analyses tracks and manages the same library
+  without the window.
+
+# The app links glibc, libgcc_s and ALSA (libasound, for audio and MIDI through cpal and midir;
+# PulseAudio and PipeWire are reached through their ALSA plugins). Windowing (X11/Wayland,
+# xkbcommon) and OpenGL (EGL/GLX, through glow) are loaded at runtime, so they are listed here
+# rather than appearing as ELF NEEDED entries.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= ${GLIBC_FLOOR})
+      - libgcc-s1
+      - libasound2 | libasound2t64
+      - libxkbcommon0
+      - libegl1 | libgl1
+    recommends:
+      - libwayland-client0
+      - libwayland-egl1
+      - libx11-6
+      - libx11-xcb1
+      - libxcursor1
+      - libxi6
+      - libxrandr2
+      - xdg-desktop-portal
+      - pipewire-alsa | pulseaudio
+  rpm:
+    depends:
+      - alsa-lib
+      - libxkbcommon
+      - (libglvnd-egl or libglvnd-glx)
+    recommends:
+      - libwayland-client
+      - libwayland-egl
+      - libX11
+      - libXcursor
+      - libXi
+      - libXrandr
+      - xdg-desktop-portal
+      - (pipewire-alsa or alsa-plugins-pulseaudio)
+
+contents:
+  - src: ${STAGE}/usr/bin/djcraft
+    dst: /usr/bin/djcraft
+    file_info: { mode: 0755 }
+  - src: ${STAGE}/usr/bin/djcraft-cli
+    dst: /usr/bin/djcraft-cli
+    file_info: { mode: 0755 }
+  - src: ${STAGE}/usr/share/
+    dst: /usr/share/
+    type: tree
+
+scripts:
+  postinstall: packaging/linux/postinst.sh
+  postremove: packaging/linux/postinst.sh

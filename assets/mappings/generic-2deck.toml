@@ -957,3 +957,289 @@ number = 55
 action = "sampler_pad"
 index = 8
 mode = "button"
+
+[[outputs]]
+state = "playing"
+type = "note"
+channel = 0
+number = 11
+on = 127
+off = 0
+deck = 1
+
+[[outputs]]
+state = "cue"
+type = "note"
+channel = 0
+number = 12
+on = 127
+off = 0
+deck = 1
+
+[[outputs]]
+state = "sync"
+type = "note"
+channel = 0
+number = 88
+on = 127
+off = 0
+deck = 1
+
+[[outputs]]
+state = "keylock"
+type = "note"
+channel = 0
+number = 26
+on = 127
+off = 0
+deck = 1
+
+[[outputs]]
+state = "slip"
+type = "note"
+channel = 0
+number = 64
+on = 127
+off = 0
+deck = 1
+
+[[outputs]]
+state = "pfl"
+type = "note"
+channel = 0
+number = 84
+on = 127
+off = 0
+deck = 1
+
+[[outputs]]
+state = "loop_active"
+type = "note"
+channel = 0
+number = 77
+on = 127
+off = 0
+deck = 1
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 96
+on = 127
+off = 0
+deck = 1
+index = 1
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 97
+on = 127
+off = 0
+deck = 1
+index = 2
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 98
+on = 127
+off = 0
+deck = 1
+index = 3
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 99
+on = 127
+off = 0
+deck = 1
+index = 4
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 100
+on = 127
+off = 0
+deck = 1
+index = 5
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 101
+on = 127
+off = 0
+deck = 1
+index = 6
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 102
+on = 127
+off = 0
+deck = 1
+index = 7
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 103
+on = 127
+off = 0
+deck = 1
+index = 8
+
+[[outputs]]
+state = "playing"
+type = "note"
+channel = 1
+number = 11
+on = 127
+off = 0
+deck = 2
+
+[[outputs]]
+state = "cue"
+type = "note"
+channel = 1
+number = 12
+on = 127
+off = 0
+deck = 2
+
+[[outputs]]
+state = "sync"
+type = "note"
+channel = 1
+number = 88
+on = 127
+off = 0
+deck = 2
+
+[[outputs]]
+state = "keylock"
+type = "note"
+channel = 1
+number = 26
+on = 127
+off = 0
+deck = 2
+
+[[outputs]]
+state = "slip"
+type = "note"
+channel = 1
+number = 64
+on = 127
+off = 0
+deck = 2
+
+[[outputs]]
+state = "pfl"
+type = "note"
+channel = 1
+number = 84
+on = 127
+off = 0
+deck = 2
+
+[[outputs]]
+state = "loop_active"
+type = "note"
+channel = 1
+number = 77
+on = 127
+off = 0
+deck = 2
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 1
+number = 96
+on = 127
+off = 0
+deck = 2
+index = 1
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 1
+number = 97
+on = 127
+off = 0
+deck = 2
+index = 2
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 1
+number = 98
+on = 127
+off = 0
+deck = 2
+index = 3
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 1
+number = 99
+on = 127
+off = 0
+deck = 2
+index = 4
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 1
+number = 100
+on = 127
+off = 0
+deck = 2
+index = 5
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 1
+number = 101
+on = 127
+off = 0
+deck = 2
+index = 6
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 1
+number = 102
+on = 127
+off = 0
+deck = 2
+index = 7
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 1
+number = 103
+on = 127
+off = 0
+deck = 2
+index = 8

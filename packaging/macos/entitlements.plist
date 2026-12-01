@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened-runtime entitlements for DjCraft and djcraft-cli. DjCraft is not sandboxed (it opens
+     tracks and library folders by path, from the command line and drag and drop) and loads no
+     third-party code. Add exceptions here only with a reason in a comment. -->
+<plist version="1.0">
+<dict>
+  <!-- Audio input (CoreAudio via cpal): recording from an input and timecode control (DVS). The
+       hardened runtime blocks it without this, even after the user grants microphone access
+       (NSMicrophoneUsageDescription in Info.plist). -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+</dict>
+</plist>
