@@ -21,6 +21,7 @@ djcraft (app, egui) ──▶ djcraft-engine ──▶ djcraft-dsp
 | Recorder | `djcraft-engine` | Drain the recording ring into a WAV file |
 | MIDI input | `midir` | Push raw bytes into a bounded channel |
 | Null audio | `djcraft-engine` | Fallback clock when no device can be opened (headless/CI) |
+| Video (one per deck with a movie) | `djcraft-video` | Decode the picture at the deck's audio position, decode ahead; never waited on ([VIDEO.md](VIDEO.md)) |
 
 ## UI ⇄ engine contract
 

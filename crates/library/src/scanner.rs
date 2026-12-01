@@ -105,9 +105,18 @@ fn run(
                 .unwrap_or(0);
             let tags = read_tags(entry.path());
             let res = library.lock().upsert_track(entry.path(), &tags, meta.len(), mtime);
-            if let Err(e) = res {
-                log::warn!("index {}: {e}", entry.path().display());
-                continue;
+            let (id, changed) = match res {
+                Ok(r) => r,
+                Err(e) => {
+                    log::warn!("index {}: {e}", entry.path().display());
+                    continue;
+                }
+            };
+            // Video decks: note whether a movie file has pictures (reads its index only).
+            if changed || library.lock().track_video(id).ok().flatten().is_none() {
+                if let Some(v) = crate::video::probe(entry.path()) {
+                    let _ = library.lock().set_track_video(id, &v);
+                }
             }
             count += 1;
             if count.is_multiple_of(25) {

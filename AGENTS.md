@@ -72,6 +72,7 @@ Layers, checked by `cargo xtask layers`; nothing below L6 depends on egui, efram
 |---|---|---|
 | L0 | `djcraft-dsp`, `djcraft-midi` | Real-time DSP (filters, EQ, effects, limiter, time-stretch); controller mappings and MIDI I/O |
 | L1 | `djcraft-analysis` | Decoding, tempo and beat grid, key, waveform, loudness |
+| L1 | `djcraft-video` | Video decks: MP4/MOV and Matroska/WebM demux and pure-Rust picture decoding (craft-media, craft-video), per-deck decoder threads that follow the audio playhead, video mixer routing and transitions |
 | L2 | `djcraft-engine`, `djcraft-library`, `djcraft-broadcast` | Decks, mixer, sampler, recorder, timecode control and audio device I/O (cpal); the SQLite track library and importers; the Icecast source client |
 | L5 | `djcraft-cli` (`apps/djcraft-cli`) | Headless command-line tool |
 | L6 | `djcraft` (`apps/djcraft`) | The desktop app (eframe/egui) |

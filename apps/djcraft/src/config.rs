@@ -44,6 +44,8 @@ pub struct AppConfig {
     pub automix: crate::automix::AutomixConfig,
     /// DVS (timecode control) per-deck settings.
     pub dvs: crate::dvs::DvsSettings,
+    /// Video decks: mixer and output window settings.
+    pub video: crate::video::VideoSettings,
 }
 
 impl Default for AppConfig {
@@ -66,6 +68,7 @@ impl Default for AppConfig {
             broadcast: djcraft_broadcast::BroadcastConfig::default(),
             automix: crate::automix::AutomixConfig::default(),
             dvs: crate::dvs::DvsSettings::default(),
+            video: crate::video::VideoSettings::default(),
         }
     }
 }

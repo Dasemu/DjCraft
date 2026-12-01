@@ -13,6 +13,7 @@ mod midi_feedback;
 mod performance;
 mod queue_ctl;
 mod ui;
+mod video;
 
 /// Command-line options.
 #[derive(Debug, Default, Clone)]

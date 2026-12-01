@@ -117,6 +117,15 @@ pub enum Action {
     PadModeNext { deck: usize },
     /// Performance pad `index` (0..8); what it does follows the deck's pad mode.
     Pad { deck: usize, index: usize },
+    // ---- video decks ----
+    /// Video crossfader (used when the video mix is not linked to the audio crossfader).
+    VideoCrossfader,
+    /// Select the next video transition.
+    VideoTransition,
+    /// Show or hide the video output window.
+    VideoOutput,
+    /// Link the video mix to the audio crossfader, or give it its own fader.
+    VideoLink,
     /// Mapping has no action (placeholder).
     None,
 }
@@ -142,6 +151,7 @@ impl Action {
                 | Action::FxMix { .. }
                 | Action::SamplerVolume
                 | Action::BrowseScroll
+                | Action::VideoCrossfader
         )
     }
 
@@ -221,6 +231,10 @@ impl Action {
                 let mode = PAD_MODE_NAMES.iter().position(|m| other == format!("pad_mode_{m}"))?;
                 Action::PadMode { deck: d, mode }
             }
+            "video_crossfader" => Action::VideoCrossfader,
+            "video_transition" => Action::VideoTransition,
+            "video_output" => Action::VideoOutput,
+            "video_link" => Action::VideoLink,
             "none" => Action::None,
             _ => return None,
         })
@@ -260,6 +274,20 @@ mod tests {
         assert_eq!(Action::parse("broadcast", None, None, None), Some(Action::Broadcast));
         assert_eq!(Action::parse("LIVE", None, None, None), Some(Action::Broadcast));
         assert!(!Action::Broadcast.is_continuous());
+    }
+
+    #[test]
+    fn video_actions_parse() {
+        assert_eq!(Action::parse("video_crossfader", None, None, None), Some(Action::VideoCrossfader));
+        assert!(Action::VideoCrossfader.is_continuous());
+        for (name, a) in [
+            ("video_transition", Action::VideoTransition),
+            ("video_output", Action::VideoOutput),
+            ("video_link", Action::VideoLink),
+        ] {
+            assert_eq!(Action::parse(name, None, None, None), Some(a));
+            assert!(!a.is_continuous());
+        }
     }
 
     #[test]

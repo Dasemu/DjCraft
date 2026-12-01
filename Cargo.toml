@@ -18,6 +18,9 @@ djcraft-engine = { path = "crates/engine" }
 djcraft-library = { path = "crates/library" }
 djcraft-midi = { path = "crates/midi" }
 djcraft-broadcast = { path = "crates/broadcast" }
+# Video decks: begin
+djcraft-video = { path = "crates/video" }
+# Video decks: end
 
 anyhow = "1"
 thiserror = "2"
@@ -48,6 +51,10 @@ chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
 vorbis-enc = "0.1"
+# Video decks: clean-room pure-Rust demuxers (MP4/MOV, Matroska/WebM) and video decoders from
+# storytold/craft-libs, at one rev on its main (rule 10).
+craft-media = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false, features = ["isobmff", "matroska"] }
+craft-video = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false, features = ["h264-decode", "vp8-decode", "vp9-decode", "av1-decode", "mjpeg"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

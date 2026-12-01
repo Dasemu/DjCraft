@@ -860,6 +860,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-jpeg"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-media"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-video"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "craft-jpeg",
+ "craft-media",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -989,6 +1015,7 @@ dependencies = [
  "djcraft-engine",
  "djcraft-library",
  "djcraft-midi",
+ "djcraft-video",
  "eframe",
  "egui",
  "env_logger",
@@ -1071,6 +1098,7 @@ dependencies = [
  "crossbeam-channel",
  "directories",
  "djcraft-analysis",
+ "djcraft-video",
  "hound",
  "lofty",
  "log",
@@ -1094,6 +1122,17 @@ dependencies = [
  "midir",
  "serde",
  "toml",
+]
+
+[[package]]
+name = "djcraft-video"
+version = "0.1.0"
+dependencies = [
+ "craft-media",
+ "craft-video",
+ "log",
+ "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

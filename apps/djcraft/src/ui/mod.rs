@@ -13,6 +13,7 @@ pub mod sampler;
 pub mod settings;
 pub mod smart_playlists;
 pub mod theme;
+pub mod video;
 pub mod waveform;
 pub mod widgets;
 
@@ -31,6 +32,7 @@ pub fn draw(app: &mut DjCraftApp, ctx: &egui::Context) {
         },
     );
     settings::windows(app, ctx);
+    video::windows(app, ctx);
 }
 
 fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
@@ -108,6 +110,7 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     app.toggle_recording();
                 }
                 broadcast::live_button(app, ui);
+                video::top_bar_button(app, ui);
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button("⚙ Settings").clicked() {

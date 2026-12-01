@@ -22,6 +22,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, height: f32) {
         ui.set_max_height(height - 14.0);
         ui.set_max_width(width - 14.0);
         header(app, ui, d, accent);
+        super::video::deck_preview(app, ui, d);
         waveforms(app, ui, d, accent, compact, height);
         ui.add_space(4.0);
         controls(app, ui, d, accent, compact);

@@ -22,6 +22,8 @@ const LAYERS: &[(&str, u8)] = &[
     ("djcraft-dsp", 0),
     ("djcraft-midi", 0),
     ("djcraft-analysis", 1),
+    // Video decks.
+    ("djcraft-video", 1),
     ("djcraft-broadcast", 2),
     ("djcraft-engine", 2),
     ("djcraft-library", 2),

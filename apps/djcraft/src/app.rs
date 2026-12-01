@@ -218,6 +218,8 @@ pub struct DjCraftApp {
     pub broadcast: crate::broadcast::BroadcastUi,
     pub queue: crate::queue_ctl::QueueState,
     pub dvs: crate::dvs::DvsApp,
+    /// Video decks, mixer and output window.
+    pub video: crate::video::VideoApp,
 }
 
 impl DjCraftApp {
@@ -305,6 +307,7 @@ impl DjCraftApp {
             broadcast: Default::default(),
             queue: crate::queue_ctl::QueueState::new(config.automix),
             dvs: crate::dvs::DvsApp::default(),
+            video: crate::video::VideoApp::default(),
             paths,
             config,
             engine,
@@ -1249,6 +1252,10 @@ impl DjCraftApp {
                     self.send(Command::CycleDvsMode(deck));
                 }
             }
+            // Video decks.
+            Action::VideoCrossfader | Action::VideoTransition | Action::VideoOutput | Action::VideoLink => {
+                crate::video::handle_action(self, ev.action, ev.value, on);
+            }
             Shift | Action::None => {}
         }
         let _ = range;
@@ -1322,6 +1329,7 @@ impl eframe::App for DjCraftApp {
         }
 
         crate::keyboard::handle(self, ctx);
+        crate::video::tick(self, ctx);
         crate::ui::draw(self, ctx);
 
         // Smooth animation: redraw continuously (waveforms, meters).
@@ -1434,6 +1442,10 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         Action::PadMode { deck, mode } => ("pad_mode".into(), d(deck), None, Some(mode as f64 + 1.0)),
         Action::PadModeNext { deck } => ("pad_mode_next".into(), d(deck), None, None),
         Action::Pad { deck, index } => ("pad".into(), d(deck), i(index), None),
+        Action::VideoCrossfader => ("video_crossfader".into(), None, None, None),
+        Action::VideoTransition => ("video_transition".into(), None, None, None),
+        Action::VideoOutput => ("video_output".into(), None, None, None),
+        Action::VideoLink => ("video_link".into(), None, None, None),
         Action::None => ("none".into(), None, None, None),
     }
 }

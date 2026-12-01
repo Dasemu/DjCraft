@@ -269,6 +269,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             if ui.button("Open file…").on_hover_text("Load a file directly to the focused deck").clicked() {
                 if let Some(p) = rfd::FileDialog::new()
                     .add_filter("Audio", &["mp3", "flac", "wav", "ogg", "m4a", "aac", "aif", "aiff", "opus"])
+                    .add_filter("Video", &["mp4", "m4v", "mov", "mkv", "webm"]) // Video decks.
                     .pick_file()
                 {
                     let d = app.focused_deck;
@@ -338,6 +339,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let n_decks = app.visible_decks();
     let focused_key = app.decks[focused].key;
     let loaded_ids: Vec<Option<i64>> = app.decks.iter().map(|d| d.library_id).collect();
+    let video_ids = app.video.library_ids.clone(); // Video decks: rows with pictures get a marker.
 
     let mut scroll = egui::ScrollArea::vertical().id_salt("tracks").auto_shrink([false, false]);
     if let Some(sel) = selected {
@@ -394,7 +396,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 _ => false,
             };
             let cells = [
-                (row.title.clone(), text_color),
+                (super::video::browser_title(&video_ids, row), text_color),
                 (row.artist.clone(), theme::DIM),
                 (row.bpm.map(|b| format!("{b:.1}")).unwrap_or_else(|| "–".into()), text_color),
                 (row.camelot(), if key_ok { theme::GREEN } else { text_color }),

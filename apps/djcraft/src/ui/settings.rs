@@ -361,6 +361,11 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ("Record", Action::Record),
                 ("Broadcast", Action::Broadcast),
                 ("DVS mode", Action::DvsMode { deck }),
+                // Video decks.
+                ("Video fader", Action::VideoCrossfader),
+                ("Video transition", Action::VideoTransition),
+                ("Video output", Action::VideoOutput),
+                ("Video link", Action::VideoLink),
                 ("Shift", Action::Shift),
             ];
             egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
