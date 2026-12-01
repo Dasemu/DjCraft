@@ -66,6 +66,8 @@ value = 8                 # loop length in beats
 | `browse` (relative), `browse_up`, `browse_down` | — | |
 | `record`, `shift` | — | |
 | `broadcast` (alias `live`) | — | toggles live streaming (connect / disconnect), see [BROADCAST.md](BROADCAST.md) |
+| `automix` | — | toggle automix on/off |
+| `automix_skip` | — | start the next automix transition now |
 
 Encoders: `relative` expects two's complement (1…63 up, 65…127 down), `relativesigned` expects sign-bit
 encoding (0x01 up, 0x41 down). `jog` is `relative` scaled for platters.

@@ -8,6 +8,7 @@ pub mod db;
 pub mod import;
 pub mod model;
 pub mod paths;
+pub mod queue;
 pub mod scanner;
 pub mod smart;
 pub mod tags;

@@ -104,6 +104,10 @@ pub enum Action {
     Broadcast,
     /// Shift modifier.
     Shift,
+    /// Toggle automix on/off.
+    Automix,
+    /// Start the next automix transition now.
+    AutomixSkip,
     /// Mapping has no action (placeholder).
     None,
 }
@@ -195,6 +199,8 @@ impl Action {
             "record" => Action::Record,
             "broadcast" | "live" => Action::Broadcast,
             "shift" => Action::Shift,
+            "automix" => Action::Automix,
+            "automix_skip" => Action::AutomixSkip,
             "none" => Action::None,
             _ => return None,
         })

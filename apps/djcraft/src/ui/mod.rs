@@ -6,6 +6,7 @@ pub mod deck;
 pub mod fx;
 pub mod import;
 pub mod mixer;
+pub mod queue;
 pub mod sampler;
 pub mod settings;
 pub mod smart_playlists;

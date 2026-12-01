@@ -145,6 +145,7 @@ pub enum SidebarTab {
     Folders,
     Sampler,
     History,
+    Queue,
 }
 
 pub struct BrowserUi {
@@ -212,6 +213,7 @@ pub struct DjCraftApp {
     pub last_cue_save: Instant,
     pub frame_count: u64,
     pub broadcast: crate::broadcast::BroadcastUi,
+    pub queue: crate::queue_ctl::QueueState,
 }
 
 impl DjCraftApp {
@@ -297,6 +299,7 @@ impl DjCraftApp {
             last_cue_save: Instant::now(),
             frame_count: 0,
             broadcast: Default::default(),
+            queue: crate::queue_ctl::QueueState::new(config.automix),
             paths,
             config,
             engine,
@@ -1200,6 +1203,16 @@ impl DjCraftApp {
                     crate::broadcast::toggle(self);
                 }
             }
+            Action::Automix => {
+                if on {
+                    self.toggle_automix();
+                }
+            }
+            Action::AutomixSkip => {
+                if on {
+                    self.automix_skip();
+                }
+            }
             Shift | Action::None => {}
         }
         let _ = range;
@@ -1260,6 +1273,7 @@ impl eframe::App for DjCraftApp {
         self.poll_scanner();
         self.engine.collect_garbage();
         self.mark_played_if_needed();
+        self.tick_automix();
         self.release_expired_jog_bend();
         crate::broadcast::tick(self);
         if self.browser.dirty {
@@ -1377,6 +1391,8 @@ fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<
         Record => ("record".into(), None, None, None),
         Action::Broadcast => ("broadcast".into(), None, None, None),
         Shift => ("shift".into(), None, None, None),
+        Action::Automix => ("automix".into(), None, None, None),
+        Action::AutomixSkip => ("automix_skip".into(), None, None, None),
         Action::None => ("none".into(), None, None, None),
     }
 }

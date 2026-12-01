@@ -40,6 +40,8 @@ pub struct AppConfig {
     pub limiter: bool,
     /// Live streaming (Icecast / Shoutcast). The password is stored here in plain text.
     pub broadcast: djcraft_broadcast::BroadcastConfig,
+    /// Automix / queue settings.
+    pub automix: crate::automix::AutomixConfig,
 }
 
 impl Default for AppConfig {
@@ -60,6 +62,7 @@ impl Default for AppConfig {
             ui_scale: 1.0,
             limiter: true,
             broadcast: djcraft_broadcast::BroadcastConfig::default(),
+            automix: crate::automix::AutomixConfig::default(),
         }
     }
 }

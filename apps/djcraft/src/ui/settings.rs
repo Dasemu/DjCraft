@@ -461,6 +461,7 @@ fn shortcuts_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ("Play/pause focused deck", "Space"),
                 ("Focus next deck", "Tab"),
                 ("Load selected to focused deck", "Enter"),
+                ("Add selected track to the queue", "Ctrl+Enter"),
                 ("Browse library", "↑ ↓ PgUp PgDn"),
                 ("Crossfader", "← →"),
                 ("Record", "F5"),

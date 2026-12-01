@@ -27,6 +27,8 @@ pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ui.vertical(|ui| {
                     if app.browser.tab == SidebarTab::Sampler {
                         super::sampler::panel(app, ui);
+                    } else if app.browser.tab == SidebarTab::Queue {
+                        super::queue::panel(app, ui);
                     } else {
                         track_table(app, ui);
                     }
@@ -36,14 +38,19 @@ pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
 }
 
 fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (tab, label) in [
             (SidebarTab::Playlists, "Playlists"),
             (SidebarTab::Folders, "Folders"),
             (SidebarTab::History, "History"),
             (SidebarTab::Sampler, "Sampler"),
+            (SidebarTab::Queue, "Queue"),
         ] {
-            if ui.selectable_label(app.browser.tab == tab, RichText::new(label).small()).clicked() {
+            let r = ui.selectable_label(app.browser.tab == tab, RichText::new(label).small());
+            if tab == SidebarTab::Queue {
+                super::queue::tab_drop(app, &r);
+            }
+            if r.clicked() {
                 app.browser.tab = tab;
                 if tab == SidebarTab::History {
                     app.browser.dirty = true;
@@ -59,6 +66,7 @@ fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         SidebarTab::Sampler => {
             ui.label(RichText::new("12 pads, mixed into the master bus.").small().color(theme::DIM));
         }
+        SidebarTab::Queue => super::queue::sidebar(app, ui),
     });
 }
 
@@ -322,6 +330,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let mut add_to_playlist: Option<(i64, i64)> = None;
     let mut remove_from_playlist: Option<(i64, i64)> = None;
     let mut rating: Option<(i64, u8)> = None;
+    let mut queue_add: Option<(i64, bool)> = None;
     let mut new_selected = selected;
     let playlist_ctx = app.browser.query.playlist;
     let playlists = app.browser.playlists.clone();
@@ -419,6 +428,14 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     }
                 }
                 ui.separator();
+                if ui.button("Add to queue").clicked() {
+                    queue_add = Some((row.id, false));
+                    ui.close_menu();
+                }
+                if ui.button("Play next").clicked() {
+                    queue_add = Some((row.id, true));
+                    ui.close_menu();
+                }
                 ui.menu_button("Add to playlist", |ui| {
                     for pl in &playlists {
                         if ui.button(&pl.name).clicked() {
@@ -458,6 +475,9 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     }
     if let Some((d, row)) = load_to {
         app.load_row_to_deck(d, &row);
+    }
+    if let Some((id, next)) = queue_add {
+        app.queue_add(id, next);
     }
     if let Some((pl, id)) = add_to_playlist {
         let _ = app.library.lock().add_to_playlist(pl, id);

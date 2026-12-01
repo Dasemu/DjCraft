@@ -539,6 +539,9 @@ mod tests {
             sample_rate: 8000,
             bpm_confidence: 1.0,
             gain_db: 0.0,
+            loudness_lufs: None,
+            loudness_range_lu: None,
+            true_peak_dbtp: None,
             waveform: djcraft_analysis::WaveformSummary::default(),
         };
         lib.lock().set_analysis(id, &analysis).unwrap();
