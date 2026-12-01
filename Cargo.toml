@@ -7,6 +7,7 @@ members = [
     "crates/djcraft-library",
     "crates/djcraft-midi",
     "crates/djcraft-app",
+    "crates/djcraft-broadcast",
 ]
 default-members = ["crates/djcraft-app"]
 
@@ -24,6 +25,7 @@ djcraft-analysis = { path = "crates/djcraft-analysis" }
 djcraft-engine = { path = "crates/djcraft-engine" }
 djcraft-library = { path = "crates/djcraft-library" }
 djcraft-midi = { path = "crates/djcraft-midi" }
+djcraft-broadcast = { path = "crates/djcraft-broadcast" }
 
 anyhow = "1"
 thiserror = "2"
@@ -52,6 +54,7 @@ egui = "0.31"
 rfd = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
 tempfile = "3"
+vorbis-enc = "0.1"
 
 [profile.release]
 opt-level = 3

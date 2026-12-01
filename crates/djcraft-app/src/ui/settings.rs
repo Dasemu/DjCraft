@@ -173,6 +173,9 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         });
 
         ui.separator();
+        save |= super::broadcast::settings_section(app, ui);
+
+        ui.separator();
         ui.heading("Library");
         ui.horizontal(|ui| {
             if ui.button("Add music folder…").clicked() {
@@ -353,6 +356,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ("Phones vol", Action::HeadphoneVolume),
                 ("Browse", Action::BrowseScroll),
                 ("Record", Action::Record),
+                ("Broadcast", Action::Broadcast),
                 ("Shift", Action::Shift),
             ];
             egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {

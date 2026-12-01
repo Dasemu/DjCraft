@@ -27,6 +27,8 @@ const COMMAND_QUEUE: usize = 2048;
 const GARBAGE_QUEUE: usize = 256;
 /// Recording ring: ~10 s at 48 kHz stereo.
 const RECORD_RING: usize = 1 << 20;
+/// Broadcast ring: ~10 s at 48 kHz stereo (absorbs encoder/network hiccups).
+const BROADCAST_RING: usize = 1 << 20;
 
 /// Snapshot of engine configuration (immutable after construction).
 #[derive(Debug, Clone, Copy)]
@@ -49,6 +51,9 @@ pub struct Engine {
     rec_tx: rtrb::Producer<f32>,
     recording: bool,
     recorded_frames: u64,
+    bc_tx: rtrb::Producer<f32>,
+    broadcasting: bool,
+    bc_dropped: u64,
     shared: Arc<SharedState>,
     deck_bufs: Vec<Vec<f32>>,
     sampler_buf: Vec<f32>,
@@ -64,6 +69,7 @@ pub struct EngineHandle {
     garbage_rx: Mutex<rtrb::Consumer<Arc<Track>>>,
     rec_rx: Mutex<Option<rtrb::Consumer<f32>>>,
     recorder: Mutex<Option<Recorder>>,
+    bc_rx: Mutex<Option<rtrb::Consumer<f32>>>,
     shared: Arc<SharedState>,
     sample_rate: u32,
 }
@@ -74,6 +80,7 @@ impl Engine {
         let (cmd_tx, cmd_rx) = rtrb::RingBuffer::<Command>::new(COMMAND_QUEUE);
         let (garbage_tx, garbage_rx) = rtrb::RingBuffer::<Arc<Track>>::new(GARBAGE_QUEUE);
         let (rec_tx, rec_rx) = rtrb::RingBuffer::<f32>::new(RECORD_RING);
+        let (bc_tx, bc_rx) = rtrb::RingBuffer::<f32>::new(BROADCAST_RING);
         let shared = Arc::new(SharedState::new(NUM_DECKS, NUM_SAMPLER_PADS, sample_rate));
         let engine = Engine {
             sample_rate,
@@ -86,6 +93,9 @@ impl Engine {
             rec_tx,
             recording: false,
             recorded_frames: 0,
+            bc_tx,
+            broadcasting: false,
+            bc_dropped: 0,
             shared: shared.clone(),
             deck_bufs: (0..NUM_DECKS).map(|_| vec![0.0; MAX_BLOCK_FRAMES * 2]).collect(),
             sampler_buf: vec![0.0; MAX_BLOCK_FRAMES * 2],
@@ -99,6 +109,7 @@ impl Engine {
             garbage_rx: Mutex::new(garbage_rx),
             rec_rx: Mutex::new(Some(rec_rx)),
             recorder: Mutex::new(None),
+            bc_rx: Mutex::new(Some(bc_rx)),
             shared,
             sample_rate,
         };
@@ -252,6 +263,7 @@ impl Engine {
                 }
                 self.recording = on;
             }
+            SetBroadcasting(on) => self.broadcasting = on,
 
             StopAll => {
                 for d in self.decks.iter_mut() {
@@ -468,6 +480,21 @@ impl Engine {
             }
             self.recorded_frames += (pushed / 2) as u64;
         }
+        if self.broadcasting {
+            self.push_broadcast(n);
+        }
+    }
+
+    /// Copy the finished master block into the broadcast ring. Push-or-drop:
+    /// only whole frames are written so L/R never get out of step.
+    fn push_broadcast(&mut self, n: usize) {
+        let want = n * 2;
+        let fit = want.min(self.bc_tx.slots()) & !1;
+        for s in &self.master_buf[..fit] {
+            // Cannot fail: `fit` slots were free and we are the only producer.
+            let _ = self.bc_tx.push(*s);
+        }
+        self.bc_dropped += (want - fit) as u64;
     }
 
     fn publish(&self, frames: usize, start: Instant) {
@@ -490,6 +517,8 @@ impl Engine {
         st.limiter_gr_db.set(self.mixer.limiter_gr_db());
         st.recording.store(self.recording, Ordering::Relaxed);
         st.recorded_frames.store(self.recorded_frames, Ordering::Relaxed);
+        st.broadcasting.store(self.broadcasting, Ordering::Relaxed);
+        st.broadcast_dropped_samples.store(self.bc_dropped, Ordering::Relaxed);
         st.buffer_frames.store(frames as u32, Ordering::Relaxed);
 
         let elapsed = start.elapsed().as_secs_f32();
@@ -577,6 +606,30 @@ impl EngineHandle {
     /// Frames written by the recorder so far.
     pub fn recording_frames(&self) -> u64 {
         self.recorder.lock().as_ref().map(|r| r.frames()).unwrap_or(0)
+    }
+
+    /// Take the broadcast ring consumer and enable the master-bus broadcast tap.
+    ///
+    /// The ring carries interleaved stereo `f32` at the engine sample rate. Stale
+    /// samples from a previous session are flushed. Hand the consumer back with
+    /// [`EngineHandle::return_broadcast_tap`] when done. Independent of recording.
+    pub fn take_broadcast_tap(&self) -> Result<rtrb::Consumer<f32>, String> {
+        let mut consumer =
+            self.bc_rx.lock().take().ok_or_else(|| "broadcast tap already in use".to_string())?;
+        while consumer.pop().is_ok() {}
+        self.send(Command::SetBroadcasting(true));
+        Ok(consumer)
+    }
+
+    /// Disable the broadcast tap and give the ring consumer back to the handle.
+    pub fn return_broadcast_tap(&self, consumer: rtrb::Consumer<f32>) {
+        self.send(Command::SetBroadcasting(false));
+        *self.bc_rx.lock() = Some(consumer);
+    }
+
+    /// Whether the broadcast consumer is currently checked out.
+    pub fn broadcast_tap_active(&self) -> bool {
+        self.bc_rx.lock().is_none()
     }
 }
 
@@ -684,5 +737,51 @@ mod tests {
         let reader = hound::WavReader::open(&path).unwrap();
         assert!(reader.len() >= 512 * 2 * 30, "len {}", reader.len());
         assert!(!handle.is_recording());
+    }
+
+    #[test]
+    fn broadcast_tap_runs_alongside_recording() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mix.wav");
+        let (mut engine, handle) = Engine::new(48_000);
+        handle.send(Command::LoadTrack(0, tone_track(48_000, 2.0, 120.0, 440.0)));
+        handle.send(Command::Play(0));
+        let mut tap = handle.take_broadcast_tap().unwrap();
+        assert!(handle.take_broadcast_tap().is_err(), "only one consumer at a time");
+        handle.start_recording(&path).unwrap();
+        let mut out = vec![0.0f32; 512 * 2];
+        for _ in 0..10 {
+            engine.process(&mut out, 2);
+        }
+        // The tap carries exactly what went to the output, in order.
+        assert_eq!(tap.slots(), 512 * 2 * 10);
+        let mut last = Vec::new();
+        while let Ok(s) = tap.pop() {
+            last.push(s);
+        }
+        assert_eq!(&last[last.len() - 1024..], &out[..]);
+        let st = handle.shared();
+        assert!(st.broadcasting.load(Ordering::Relaxed));
+        assert!(st.recording.load(Ordering::Relaxed));
+        assert_eq!(st.broadcast_dropped_samples.load(Ordering::Relaxed), 0);
+
+        // Nobody drains: the ring fills, the engine drops whole frames and counts them.
+        let blocks = BROADCAST_RING / 1024 + 4;
+        for _ in 0..blocks {
+            engine.process(&mut out, 2);
+        }
+        let dropped = st.broadcast_dropped_samples.load(Ordering::Relaxed);
+        assert!(dropped > 0);
+        assert_eq!(dropped % 2, 0, "only whole frames are dropped");
+        assert_eq!(tap.slots() as u64 + dropped, (blocks * 1024) as u64);
+
+        handle.return_broadcast_tap(tap);
+        engine.process(&mut out, 2);
+        assert!(!st.broadcasting.load(Ordering::Relaxed));
+        assert!(!handle.broadcast_tap_active());
+        handle.stop_recording().unwrap();
+        // Re-taking flushes the stale samples.
+        let tap = handle.take_broadcast_tap().unwrap();
+        assert_eq!(tap.slots(), 0);
     }
 }

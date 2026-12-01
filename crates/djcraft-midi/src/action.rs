@@ -100,6 +100,8 @@ pub enum Action {
     BrowseDown,
     /// Toggle recording.
     Record,
+    /// Toggle live streaming (connect / disconnect).
+    Broadcast,
     /// Shift modifier.
     Shift,
     /// Mapping has no action (placeholder).
@@ -191,6 +193,7 @@ impl Action {
             "browse_up" => Action::BrowseUp,
             "browse_down" => Action::BrowseDown,
             "record" => Action::Record,
+            "broadcast" | "live" => Action::Broadcast,
             "shift" => Action::Shift,
             "none" => Action::None,
             _ => return None,
@@ -217,4 +220,16 @@ pub struct ControlEvent {
     pub pressed: bool,
     /// Shift was held.
     pub shift: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn broadcast_action_parses() {
+        assert_eq!(Action::parse("broadcast", None, None, None), Some(Action::Broadcast));
+        assert_eq!(Action::parse("LIVE", None, None, None), Some(Action::Broadcast));
+        assert!(!Action::Broadcast.is_continuous());
+    }
 }
