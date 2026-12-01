@@ -866,6 +866,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-control-protocol"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde_json",
+ "subtle",
+]
+
+[[package]]
+name = "craft-jsonrpc"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "craft-mcp"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "craft-jsonrpc",
+ "serde_json",
+]
+
+[[package]]
+name = "craft-mcp-server"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -996,6 +1031,7 @@ dependencies = [
  "djcraft-engine",
  "djcraft-library",
  "djcraft-midi",
+ "djcraft-session",
  "eframe",
  "egui",
  "env_logger",
@@ -1003,6 +1039,7 @@ dependencies = [
  "parking_lot",
  "rfd",
  "serde",
+ "serde_json",
  "toml",
 ]
 
@@ -1057,9 +1094,12 @@ name = "djcraft-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "craft-mcp",
+ "craft-mcp-server",
  "crossbeam-channel",
  "djcraft-analysis",
  "djcraft-library",
+ "djcraft-session",
  "hound",
  "parking_lot",
  "serde",
@@ -1120,6 +1160,31 @@ dependencies = [
  "crossbeam-channel",
  "midir",
  "serde",
+ "toml",
+]
+
+[[package]]
+name = "djcraft-session"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "craft-control-protocol",
+ "craft-mcp",
+ "crossbeam-channel",
+ "directories",
+ "djcraft-analysis",
+ "djcraft-broadcast",
+ "djcraft-clap-host",
+ "djcraft-dsp",
+ "djcraft-engine",
+ "djcraft-library",
+ "djcraft-midi",
+ "hound",
+ "log",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tempfile",
  "toml",
 ]
 
@@ -3723,6 +3788,12 @@ dependencies = [
  "rustversion",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "subtle"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "symphonia"

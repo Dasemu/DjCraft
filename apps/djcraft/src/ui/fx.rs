@@ -46,7 +46,7 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                     );
                                 });
                             if builtin_clicked && plugin.is_some() {
-                                crate::plugins::unassign(app, target, slot);
+                                let _ = crate::plugins::unassign(app, target, slot);
                             }
                             if kind != fx.kind {
                                 app.set_fx(target, slot, |f| f.kind = kind);
@@ -56,7 +56,10 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                             }
                         });
                         if let Some(id) = chosen_plugin {
-                            crate::plugins::assign(app, target, slot, &id);
+                            // A failure stays visible in the slot panel ("Plugin failed").
+                            if let Err(e) = crate::plugins::assign(app, target, slot, &id) {
+                                app.set_status(e);
+                            }
                         }
                         if plugin.is_some() {
                             super::plugins::slot_panel(app, ui, target, slot, fx.mix, accent);

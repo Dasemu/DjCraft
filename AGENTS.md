@@ -73,12 +73,14 @@ Layers, checked by `cargo xtask layers`; nothing below L6 depends on egui, efram
 | L0 | `djcraft-dsp`, `djcraft-midi`, `djcraft-clap-test-plugin` | Real-time DSP (filters, EQ, effects, limiter, time-stretch, the hosted-plugin slot boundary); controller mappings and MIDI I/O; a test-only CLAP plugin the host tests load (never shipped) |
 | L1 | `djcraft-analysis`, `djcraft-clap-host` | Decoding, tempo and beat grid, key, waveform, loudness; the CLAP effect plugin host (`docs/PLUGINS.md`) |
 | L2 | `djcraft-engine`, `djcraft-library`, `djcraft-broadcast` | Decks, mixer, sampler, recorder, timecode control and audio device I/O (cpal); the SQLite track library and importers; the Icecast source client |
+| L3 | `djcraft-session` | The headless session (engine + audio stream or offline engine, library, loader, deck/mixer/FX/sampler state, automix, broadcast glue), the command registry, the MIDI-to-command bridge, the control channel and file confinement for automation |
 | L5 | `djcraft-cli` (`apps/djcraft-cli`) | Headless command-line tool |
 | L6 | `djcraft` (`apps/djcraft`) | The desktop app (eframe/egui) |
 
 - Directories are `crates/<name>` and `apps/<name>`; packages are `djcraft-<name>` (the desktop app is `djcraft`). A new crate is registered in `LAYERS` in `xtask/src/main.rs`.
 - Threading contract (`docs/ARCHITECTURE.md`): the UI sends `Command`s to the audio thread through a lock-free queue, the audio thread publishes state through atomics in `SharedState`, and tracks are `Arc<Track>` that are never freed on the audio thread. Anything reachable from `Engine::process` must not allocate, lock, log or do I/O.
-- User-visible actions go through `DjCraftApp::handle_control` (`apps/djcraft/src/app.rs`), which keyboard shortcuts and MIDI share. A command registry with an automation interface (rule 14) does not exist yet; `ROADMAP.md` tracks it.
+- User-visible actions are registered commands (`crates/session/src/commands.rs`; window-only ones in `apps/djcraft/src/ui_commands.rs`). Keyboard shortcuts and MIDI dispatch them (`DjCraftApp::run` / `handle_control` via `djcraft_session::midi_bridge`), and so do `djcraft-cli run`, `djcraft-cli mcp` and the app's `--control` channel (`docs/automation.md`, `docs/control-protocol.md`). A new action is a new command there, not app code. The app holds a `Session` and derefs to it, so deck, mixer and library state has one copy.
+- Paths that automation commands read or write go through `Session::access` (`FileAccess`), which `djcraft-cli mcp` confines to its `--automation-read-root` / `--automation-write-root`.
 - Settings and the library live in the folders `djcraft_library::paths` resolves (`DJCRAFT_CONFIG_DIR` and `DJCRAFT_DATA_DIR` override them, which tests use). The application id is `ai.storyteller.djcraft`.
 - Progress: `ROADMAP.md`. Building and running: `docs/development.md`. Releases: `docs/releasing.md`.
 

@@ -28,6 +28,7 @@ const LAYERS: &[(&str, u8)] = &[
     ("djcraft-broadcast", 2),
     ("djcraft-engine", 2),
     ("djcraft-library", 2),
+    ("djcraft-session", 3),
     ("djcraft-cli", 5),
     ("djcraft", 6),
 ];

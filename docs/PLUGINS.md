@@ -26,6 +26,11 @@ ports of 8 channels each per direction are accepted.
    plugin's latency.
 4. The master chain is in **Settings → Plugins (CLAP) → Master effects**.
 
+Without the window, the `fx.plugin.*` commands (`docs/automation.md`) do the same: scan, list, load,
+unload, set a parameter, retry and inspect a slot, from `djcraft-cli run`, the MCP server or the
+control channel. A confined automation session loads plugins only from inside its read roots and
+does not scan the standard folders outside them; headless sessions keep no scan cache.
+
 Slot assignments and each plugin's state (`clap.state`, or its parameter values when it has no
 state) are saved in the app config when DjCraft exits and restored at the next start, and after an
 audio device change (plugins are re-created at the new sample rate).

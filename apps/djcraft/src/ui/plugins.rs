@@ -129,7 +129,9 @@ pub fn slot_panel(
         }
     }
     if retry {
-        plugins::retry(app, target, slot);
+        if let Err(e) = plugins::retry(app, target, slot) {
+            app.set_status(e);
+        }
     }
 
     let mut changes: Vec<(u32, f64)> = Vec::new();
@@ -176,7 +178,9 @@ pub fn slot_panel(
         }
     });
     for (id, v) in changes {
-        plugins::set_param(app, target, slot, id, v);
+        if let Err(e) = plugins::set_param(app, target, slot, id, v) {
+            app.set_status(e);
+        }
     }
     if let Some(m) = new_mix {
         app.set_fx(target, slot, |f| f.mix = m);
@@ -217,32 +221,32 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             }
         });
     }
-    let mut rescan = None;
     if let Some(i) = remove {
-        app.config.plugins.folders.remove(i);
-        rescan = Some(false);
+        plugins::remove_folder(app, i);
     }
+    let mut rescan = false;
     ui.horizontal(|ui| {
         if ui.button("Add folder…").clicked() {
             if let Some(d) = rfd::FileDialog::new().pick_folder() {
-                if !app.config.plugins.folders.contains(&d) {
-                    app.config.plugins.folders.push(d);
+                match plugins::add_folder(app, d) {
+                    Ok(()) => plugins::rescan(app, false),
+                    Err(e) => app.set_status(format!("Plugin folder not added: {e}")),
                 }
-                rescan = Some(false);
             }
         }
         if ui.button("Rescan").on_hover_text("Load every plugin again, including ones that failed").clicked()
         {
-            rescan = Some(true);
+            rescan = true;
         }
     });
-    if let Some(force) = rescan {
-        plugins::rescan(app, force);
-        app.set_status(format!(
+    if rescan {
+        plugins::rescan(app, true);
+        let msg = format!(
             "Plugin scan: {} found, {} failed",
             app.plugins.report.plugins.len(),
             app.plugins.report.failures.len()
-        ));
+        );
+        app.set_status(msg);
     }
 
     let report = &app.plugins.report;
