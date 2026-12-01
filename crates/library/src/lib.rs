@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod build_info;
 pub mod db;
 pub mod model;
 pub mod paths;

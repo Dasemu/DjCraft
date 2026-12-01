@@ -475,7 +475,7 @@ fn about_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let mut open = app.show_about;
     egui::Window::new("About DjCraft").open(&mut open).collapsible(false).show(ctx, |ui| {
         ui.label(RichText::new("DjCraft").size(24.0).strong().color(theme::ACCENT));
-        ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+        ui.label(format!("Version {}", djcraft_library::build_info::describe()));
         ui.label("Open-source DJ software written in Rust.");
         ui.label("Lock-free real-time engine · WSOLA key lock · BPM & key analysis · MIDI learn");
         ui.hyperlink_to("github.com/Dasemu/DjCraft", "https://github.com/Dasemu/DjCraft");

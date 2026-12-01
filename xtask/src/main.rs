@@ -5,8 +5,12 @@
 //! * `layers`: the crate layering rules (see `LAYERS`)
 //! * `assets`: every committed asset has a row in `ATTRIBUTION.md`
 //! * `licences`: every dependency's licence is on the suite allowlist
+//! * `version [set X.Y.Z]`: print or set the workspace version (`docs/releasing.md`)
+//! * `ico` / `icns`: pack rendered PNGs into the Windows and macOS icon files (`packaging/icons.sh`)
 
+mod icons;
 mod licences;
+mod version;
 
 use serde_json::Value;
 use std::process::{Command, ExitCode};
@@ -154,7 +158,9 @@ fn main() -> ExitCode {
         Some("layers") => layers(),
         Some("assets") => assets(),
         Some("licences" | "licenses") => licences::check(),
-        _ => Err("usage: cargo xtask <ci|test|layers|assets|licences>".into()),
+        Some("version") => version::run(args.get(1..).unwrap_or_default()),
+        Some(kind @ ("ico" | "icns")) => icons::run(kind, args.get(1..).unwrap_or_default()),
+        _ => Err("usage: cargo xtask <ci|test|layers|assets|licences|version|ico|icns>".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

@@ -31,7 +31,7 @@ fn parse_args() -> CliArgs {
                 std::process::exit(0);
             }
             "-V" | "--version" => {
-                println!("djcraft {}", env!("CARGO_PKG_VERSION"));
+                println!("djcraft {}", djcraft_library::build_info::describe());
                 std::process::exit(0);
             }
             "--add-folder" => {
