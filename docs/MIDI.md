@@ -69,6 +69,99 @@ value = 8                 # loop length in beats
 Encoders: `relative` expects two's complement (1…63 up, 65…127 down), `relativesigned` expects sign-bit
 encoding (0x01 up, 0x41 down). `jog` is `relative` scaled for platters.
 
+## Controller feedback (LEDs and meters)
+
+DjCraft can drive controller LEDs, LED rings and level meters over MIDI **output**. Pick the output port in
+the MIDI window (default: the port whose name matches the input device; choose *Off* to disable). Messages
+are only sent when a value changes, with a full refresh on connect or when the mapping changes; meters are
+limited to about 30 updates per second. Sending happens on a worker thread, so a slow device never stalls
+the interface.
+
+Scope: MIDI note/CC devices only. HID-only controllers (custom USB protocols) are out of scope.
+
+Each `[[outputs]]` entry binds a state to a message. Files without `[[outputs]]` keep working unchanged.
+
+| Field | Meaning |
+|-------|---------|
+| `state` | what to mirror, see below |
+| `type`, `channel`, `number` | message to send (`note` or `cc`, 0-based channel) |
+| `on` / `off` | value sent when true / false (defaults 127 / 0) |
+| `deck` | 1-based deck for per-deck states (default 1) |
+| `index` | hot cue 1-8, FX slot 1-3 or sampler pad 1-12 |
+| `min` / `max` | `vu` and `vu_master` only: value at silence (default 0) and at full scale (default 127). Use `max = 8` for an 8-LED ring |
+
+States: `playing`, `cue` (lit when parked at the cue point, blinking while the cue button previews),
+`sync`, `master`, `keylock`, `slip`, `quantize`, `pfl`, `loop_active`, `hot_cue` (lit when set, needs
+`index`), `fx_enabled` (needs `index`), `loaded`, `end_warning` (blinks during the last 30 s of a playing
+track, faster in the last 10 s), `beat` (flashes on every beat of a playing deck), `vu` (channel level),
+`vu_master`, `recording`, `sampler_pad` (needs `index`; lit while playing) and `shift`.
+Levels use a dB scale from -48 dB (silence) to 0 dB (full scale).
+
+Optional raw messages: `[[init]]` entries are sent when the output connects (for controllers that need a
+mode switch), and every mapped output is set to `off` (meters to `min`) followed by the `[[shutdown]]`
+entries on disconnect and exit. Both use `type`, `channel`, `number`, `value`.
+
+Most controllers light a button's LED when they receive the same note the button sends, so an output usually
+shares `type`/`channel`/`number` with the matching control. **Learn output** in the MIDI window does exactly
+that: choose a state (and the deck / index), press the button, done. **LED test** lights every mapped output
+for a second.
+
+```toml
+[[init]]
+type = "cc"
+channel = 0
+number = 0x7F
+value = 1
+
+[[outputs]]
+state = "playing"
+type = "note"
+channel = 0
+number = 0x0B
+deck = 1
+
+[[outputs]]
+state = "cue"
+type = "note"
+channel = 0
+number = 0x0C
+deck = 1
+
+[[outputs]]
+state = "hot_cue"
+type = "note"
+channel = 0
+number = 0x60
+deck = 1
+index = 1
+
+[[outputs]]
+state = "end_warning"
+type = "note"
+channel = 0
+number = 0x0D     # a separate warning LED
+deck = 1
+
+[[outputs]]
+state = "vu"
+type = "cc"
+channel = 0
+number = 0x02
+deck = 1
+max = 8           # 8-segment ring
+
+[[outputs]]
+state = "vu_master"
+type = "cc"
+channel = 6
+number = 0x02
+```
+
+The built-in generic mapping (`assets/mappings/generic-2deck.toml`) mirrors play, cue, sync, key lock, slip,
+headphone cue, loop and the eight hot cues for both decks.
+
+Two outputs sharing one note fight each other (the last change wins), so give each LED a single state.
+
 ## Tips
 
 * Map **shift** first; then any control can have a second binding with `shift = true`.

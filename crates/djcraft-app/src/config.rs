@@ -13,6 +13,9 @@ pub struct AppConfig {
     pub audio: AudioConfig,
     /// MIDI input port name (substring match).
     pub midi_device: Option<String>,
+    /// MIDI output port for controller feedback (substring match). `None` = the port
+    /// matching the input device, empty string = feedback off.
+    pub midi_output_device: Option<String>,
     /// Path to the active MIDI mapping file.
     pub midi_mapping: Option<PathBuf>,
     /// Number of visible decks (2 or 4).
@@ -42,6 +45,7 @@ impl Default for AppConfig {
         Self {
             audio: AudioConfig::default(),
             midi_device: None,
+            midi_output_device: None,
             midi_mapping: None,
             decks: 2,
             tempo_range: 8.0,

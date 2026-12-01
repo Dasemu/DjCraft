@@ -180,6 +180,7 @@ pub struct MidiState {
     pub devices: Vec<String>,
     pub error: Option<String>,
     pub activity: Instant,
+    pub feedback: crate::midi_feedback::FeedbackRuntime,
 }
 
 pub struct DjCraftApp {
@@ -276,6 +277,7 @@ impl DjCraftApp {
                 devices: djcraft_midi::list_inputs(),
                 error: None,
                 activity: Instant::now() - Duration::from_secs(10),
+                feedback: Default::default(),
             },
             focused_deck: 0,
             show_settings: false,
@@ -860,16 +862,16 @@ impl DjCraftApp {
     pub fn connect_midi(&mut self) {
         self.midi.conn = None;
         self.midi.error = None;
-        let Some(name) = self.config.midi_device.clone() else {
-            return;
-        };
-        match MidiConnection::open(&name, self.midi.tx.clone()) {
-            Ok(c) => {
-                log::info!("MIDI connected: {}", c.name);
-                self.midi.conn = Some(c);
+        if let Some(name) = self.config.midi_device.clone() {
+            match MidiConnection::open(&name, self.midi.tx.clone()) {
+                Ok(c) => {
+                    log::info!("MIDI connected: {}", c.name);
+                    self.midi.conn = Some(c);
+                }
+                Err(e) => self.midi.error = Some(e.to_string()),
             }
-            Err(e) => self.midi.error = Some(e.to_string()),
         }
+        self.connect_midi_output();
     }
 
     fn poll_midi(&mut self) {
@@ -877,6 +879,14 @@ impl DjCraftApp {
         for msg in msgs {
             self.midi.activity = Instant::now();
             self.midi.last_msg = Some((msg, Instant::now()));
+            if self.midi.feedback.learn.is_some() {
+                if let Some((kind, channel, number, _v, pressed)) = Dispatcher::decode(&msg) {
+                    if pressed || kind != djcraft_midi::ControlKind::Note {
+                        self.learn_output(kind, channel, number);
+                    }
+                }
+                continue;
+            }
             if let Some(action) = self.midi.learn {
                 if let Some((kind, channel, number, _v, pressed)) = Dispatcher::decode(&msg) {
                     if !pressed && kind == djcraft_midi::ControlKind::Note {
@@ -915,6 +925,7 @@ impl DjCraftApp {
             }
             let events = self.midi.dispatcher.dispatch(&msg);
             for ev in events {
+                self.midi.feedback.observe(&ev);
                 self.handle_control(ev);
             }
         }
@@ -1202,6 +1213,7 @@ impl eframe::App for DjCraftApp {
             self.handle_load_result(res);
         }
         self.poll_midi();
+        self.update_midi_feedback();
         self.poll_scanner();
         self.engine.collect_garbage();
         self.mark_played_if_needed();
@@ -1222,6 +1234,7 @@ impl eframe::App for DjCraftApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.shutdown_midi_feedback();
         self.save_all_cues();
         if self.engine.is_recording() {
             let _ = self.engine.stop_recording();
