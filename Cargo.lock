@@ -866,6 +866,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-audio"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "craft-media",
+ "craft-xml",
+ "log",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "craft-control-protocol"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
@@ -923,6 +934,16 @@ source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995f
 dependencies = [
  "craft-jpeg",
  "craft-media",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-xml"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=aefb39847582b2515a995fb2300ddcb8dba0c377#aefb39847582b2515a995fb2300ddcb8dba0c377"
+dependencies = [
+ "quick-xml",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -1075,6 +1096,7 @@ dependencies = [
 name = "djcraft-analysis"
 version = "0.1.0"
 dependencies = [
+ "craft-audio",
  "djcraft-dsp",
  "hound",
  "rayon",
@@ -1197,6 +1219,7 @@ name = "djcraft-session"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "craft-audio",
  "craft-control-protocol",
  "craft-mcp",
  "crossbeam-channel",

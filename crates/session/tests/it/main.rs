@@ -5,6 +5,7 @@ mod commands;
 mod control;
 mod hostile;
 mod midi;
+mod opus;
 mod plugins;
 mod video;
 
