@@ -64,12 +64,9 @@ pub struct Paths {
 
 impl Paths {
     pub fn detect() -> Paths {
-        let dirs = directories::ProjectDirs::from("org", "djcraft", "DjCraft");
-        match dirs {
-            Some(d) => {
-                Paths { config_dir: d.config_dir().to_path_buf(), data_dir: d.data_dir().to_path_buf() }
-            }
-            None => Paths { config_dir: PathBuf::from(".djcraft"), data_dir: PathBuf::from(".djcraft") },
+        Paths {
+            config_dir: djcraft_library::paths::config_dir(),
+            data_dir: djcraft_library::paths::data_dir(),
         }
     }
 

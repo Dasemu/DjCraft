@@ -55,7 +55,7 @@ fn main() -> eframe::Result<()> {
             .with_title("DjCraft")
             .with_inner_size([1600.0, 920.0])
             .with_min_inner_size([1100.0, 680.0])
-            .with_app_id("org.djcraft.DjCraft"),
+            .with_app_id(djcraft_library::paths::APP_ID),
         vsync: true,
         ..Default::default()
     };

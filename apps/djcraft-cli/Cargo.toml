@@ -1,0 +1,33 @@
+[package]
+name = "djcraft-cli"
+description = "DjCraft command-line tool: analyse tracks and manage the library without the GUI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "djcraft-cli"
+path = "src/main.rs"
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+djcraft-analysis.workspace = true
+djcraft-library.workspace = true
+clap.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+hound.workspace = true
+tempfile.workspace = true
