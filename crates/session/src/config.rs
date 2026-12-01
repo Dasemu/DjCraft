@@ -64,7 +64,7 @@ impl Default for AppConfig {
             recordings_dir: None,
             auto_gain: true,
             ui_scale: 1.0,
-            theme: crate::themes::DEFAULT_THEME.into(),
+            theme: "dark".into(),
             limiter: true,
             broadcast: djcraft_broadcast::BroadcastConfig::default(),
             automix: crate::automix::AutomixConfig::default(),

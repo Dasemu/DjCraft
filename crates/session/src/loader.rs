@@ -33,29 +33,46 @@ pub struct LoadResult {
 
 pub struct Loader {
     tx: Sender<LoadRequest>,
+    res_tx: Sender<LoadResult>,
     rx: Receiver<LoadResult>,
+    /// The loader thread could not be started: load on the calling thread instead.
+    inline: bool,
+}
+
+impl Default for Loader {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Loader {
     pub fn new() -> Loader {
         let (tx, req_rx) = crossbeam_channel::unbounded::<LoadRequest>();
         let (res_tx, rx) = crossbeam_channel::unbounded::<LoadResult>();
-        std::thread::Builder::new()
+        let thread_tx = res_tx.clone();
+        let spawned = std::thread::Builder::new()
             .name("djcraft-loader".into())
             .spawn(move || {
                 for req in req_rx.iter() {
                     let res = load(req);
-                    if res_tx.send(res).is_err() {
+                    if thread_tx.send(res).is_err() {
                         break;
                     }
                 }
             })
-            .expect("spawn loader");
-        Loader { tx, rx }
+            .is_ok();
+        if !spawned {
+            log::error!("could not start the loader thread; tracks load on the calling thread");
+        }
+        Loader { tx, res_tx, rx, inline: !spawned }
     }
 
     pub fn request(&self, req: LoadRequest) {
-        let _ = self.tx.send(req);
+        if self.inline {
+            let _ = self.res_tx.send(load(req));
+        } else {
+            let _ = self.tx.send(req);
+        }
     }
 
     pub fn poll(&self) -> Vec<LoadResult> {
@@ -63,7 +80,12 @@ impl Loader {
     }
 }
 
-fn load(req: LoadRequest) -> LoadResult {
+/// Decode, analyse if needed and resample one file on the calling thread.
+pub fn load(req: LoadRequest) -> LoadResult {
+    load_inner(req)
+}
+
+fn load_inner(req: LoadRequest) -> LoadResult {
     let library_id = req.row.as_ref().map(|r| r.id);
     let audio = match decode::decode_file(&req.path) {
         Ok(a) => a,

@@ -3,7 +3,7 @@
 use super::theme::hot_cue_colors;
 use super::{theme, widgets};
 use crate::app::DjCraftApp;
-use crate::performance::{beats_label, color_to_u32, PadMode, NUM_PADS};
+use crate::performance::{beats_label, color_to_u32, CueColors, PadMode, NUM_PADS};
 use djcraft_engine::deck::{KEY_CUE_SEMITONES, LOOP_ROLL_BEATS};
 use djcraft_engine::state::NO_SLICE;
 use djcraft_engine::Command;

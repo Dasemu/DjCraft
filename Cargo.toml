@@ -18,6 +18,7 @@ djcraft-engine = { path = "crates/engine" }
 djcraft-library = { path = "crates/library" }
 djcraft-midi = { path = "crates/midi" }
 djcraft-broadcast = { path = "crates/broadcast" }
+djcraft-session = { path = "crates/session" }
 
 anyhow = "1"
 thiserror = "2"
@@ -48,6 +49,12 @@ chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
 vorbis-enc = "0.1"
+
+# Command registry and automation (djcraft-session, djcraft-cli): the suite's control protocol,
+# MCP server and automation file roots (storytold/craft-libs, MIT OR Apache-2.0).
+craft-control-protocol = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+craft-mcp = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+craft-mcp-server = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

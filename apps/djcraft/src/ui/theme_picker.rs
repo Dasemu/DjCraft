@@ -32,7 +32,10 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
             .clicked()
         {
             match app.themes.open_folder() {
-                Ok(()) => app.set_status(format!("Themes folder: {}", app.themes.dir().display())),
+                Ok(()) => {
+                    let dir = app.themes.dir().display().to_string();
+                    app.set_status(format!("Themes folder: {dir}"));
+                }
                 Err(e) => app.set_status(format!("Cannot open the themes folder: {e}")),
             }
         }
