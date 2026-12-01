@@ -165,6 +165,8 @@ pub struct BrowserUi {
     pub history: Vec<TrackRow>,
     pub editing_playlist: Option<i64>,
     pub rename_buf: String,
+    pub smart: crate::ui::smart_playlists::SmartUi,
+    pub import: crate::ui::import::ImportUi,
 }
 
 pub struct MidiState {
@@ -262,6 +264,8 @@ impl DjCraftApp {
                 history: Vec::new(),
                 editing_playlist: None,
                 rename_buf: String::new(),
+                smart: Default::default(),
+                import: Default::default(),
             },
             midi: MidiState {
                 conn: None,
@@ -308,6 +312,8 @@ impl DjCraftApp {
         for folder in cli.add_folders {
             app.add_library_folder(folder);
         }
+        // Imports run one after another on a background thread.
+        app.run_cli_imports(cli.imports);
         for (i, file) in cli.files.into_iter().enumerate().take(NUM_DECKS) {
             if i >= app.visible_decks() {
                 app.config.decks = 4;
@@ -617,6 +623,7 @@ impl DjCraftApp {
         self.browser.track_count = lib.track_count().unwrap_or(0);
         self.browser.history = lib.history(200).unwrap_or_default();
         drop(lib);
+        crate::ui::smart_playlists::refresh(self);
         if let Some(sel) = self.browser.selected {
             if sel >= self.browser.rows.len() {
                 self.browser.selected =
@@ -625,6 +632,30 @@ impl DjCraftApp {
         }
         self.browser.dirty = false;
         self.browser.analyzed_since_refresh = 0;
+    }
+
+    /// Run `--import-*` command-line requests (sequentially, in the background).
+    fn run_cli_imports(&mut self, imports: Vec<(djcraft_library::import::ImportKind, PathBuf)>) {
+        if imports.is_empty() {
+            return;
+        }
+        let lib = self.library.clone();
+        let tx = self.browser.import.sender();
+        self.browser.import.mark_running();
+        self.set_status("Importing…");
+        let _ = std::thread::Builder::new().name("djcraft-import".into()).spawn(move || {
+            let mut total = djcraft_library::import::ImportReport::default();
+            for (kind, path) in imports {
+                match djcraft_library::import::run_import(&lib, kind, &path) {
+                    Ok(r) => total.merge(&r),
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("{}: {e}", path.display())));
+                        return;
+                    }
+                }
+            }
+            let _ = tx.send(Ok(total));
+        });
     }
 
     pub fn add_library_folder(&mut self, folder: PathBuf) {
@@ -651,7 +682,7 @@ impl DjCraftApp {
             Some(Scanner::start(roots, self.library.clone(), self.browser.scan_tx.clone()));
     }
 
-    fn start_analysis_only(&mut self) {
+    pub(crate) fn start_analysis_only(&mut self) {
         let pending = self.library.lock().unanalyzed().map(|v| v.len()).unwrap_or(0);
         if pending > 0 && self.browser.scanner.is_none() {
             self.browser.scan_status = format!("Analysing {pending} tracks…");

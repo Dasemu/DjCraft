@@ -3,9 +3,11 @@
 pub mod browser;
 pub mod deck;
 pub mod fx;
+pub mod import;
 pub mod mixer;
 pub mod sampler;
 pub mod settings;
+pub mod smart_playlists;
 pub mod theme;
 pub mod waveform;
 pub mod widgets;

@@ -7,6 +7,8 @@ use egui::{Align, Color32, Layout, RichText, Sense};
 use std::path::PathBuf;
 
 pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
+    super::import::poll(app);
+    super::smart_playlists::editor_window(app, ctx);
     egui::TopBottomPanel::bottom("browser")
         .resizable(true)
         .default_height(300.0)
@@ -64,6 +66,7 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let all = app.browser.query.playlist.is_none();
     if ui.selectable_label(all, format!("All tracks ({})", app.browser.track_count)).clicked() {
         app.browser.query.playlist = None;
+        app.browser.smart.selected = None;
         app.browser.dirty = true;
     }
     let playlists = app.browser.playlists.clone();
@@ -99,6 +102,10 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 app.browser.rename_buf = pl.name.clone();
                 ui.close_menu();
             }
+            if ui.button("Export to M3U8…").clicked() {
+                super::import::export_playlist(app, pl.id, &pl.name);
+                ui.close_menu();
+            }
             if ui.button("Delete").clicked() {
                 let _ = app.library.lock().delete_playlist(pl.id);
                 if app.browser.query.playlist == Some(pl.id) {
@@ -109,6 +116,7 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             }
         });
     }
+    super::smart_playlists::section(app, ui);
     ui.separator();
     ui.horizontal(|ui| {
         let r = ui.add(
@@ -166,6 +174,7 @@ fn folders(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     if ui.button("⟳ Rescan all").clicked() {
         app.rescan_all();
     }
+    super::import::menu(app, ui);
     if app.browser.scanner.is_some() && ui.button("Cancel scan").clicked() {
         if let Some(s) = &app.browser.scanner {
             s.cancel();

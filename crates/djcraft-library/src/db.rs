@@ -81,6 +81,18 @@ CREATE TABLE IF NOT EXISTS history (
 CREATE TABLE IF NOT EXISTS roots (
     path TEXT PRIMARY KEY
 );
+CREATE TABLE IF NOT EXISTS smart_playlists (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    definition TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS import_locks (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    bpm INTEGER NOT NULL DEFAULT 0,
+    key INTEGER NOT NULL DEFAULT 0,
+    grid INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -89,7 +101,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 /// The library database.
 pub struct Library {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 fn now() -> i64 {
@@ -214,10 +226,22 @@ impl Library {
             Some(k) => (Some(k.root as i64), Some(k.minor as i64), Some(camelot_num(&k))),
             None => (None, None, None),
         };
+        // Values imported from other software (see `import_locks`) are never replaced by
+        // the automatic analysis.
         self.conn.execute(
-            "UPDATE tracks SET duration=?2, bpm=COALESCE(?3, bpm), key_root=COALESCE(?4, key_root),
-             key_minor=COALESCE(?5, key_minor), key_camelot_num=COALESCE(?6, key_camelot_num),
-             gain_db=?7, first_beat=?8, analyzed=1, waveform=?9 WHERE id=?1",
+            "UPDATE tracks SET duration=?2,
+             bpm=CASE WHEN EXISTS(SELECT 1 FROM import_locks l WHERE l.track_id=?1 AND l.bpm=1)
+                 THEN bpm ELSE COALESCE(?3, bpm) END,
+             key_root=CASE WHEN EXISTS(SELECT 1 FROM import_locks l WHERE l.track_id=?1 AND l.key=1)
+                 THEN key_root ELSE COALESCE(?4, key_root) END,
+             key_minor=CASE WHEN EXISTS(SELECT 1 FROM import_locks l WHERE l.track_id=?1 AND l.key=1)
+                 THEN key_minor ELSE COALESCE(?5, key_minor) END,
+             key_camelot_num=CASE WHEN EXISTS(SELECT 1 FROM import_locks l WHERE l.track_id=?1 AND l.key=1)
+                 THEN key_camelot_num ELSE COALESCE(?6, key_camelot_num) END,
+             gain_db=?7,
+             first_beat=CASE WHEN EXISTS(SELECT 1 FROM import_locks l WHERE l.track_id=?1 AND l.grid=1)
+                 THEN first_beat ELSE ?8 END,
+             analyzed=1, waveform=?9 WHERE id=?1",
             params![
                 id,
                 a.duration_secs,
@@ -567,11 +591,12 @@ impl Library {
     }
 }
 
-const TRACK_COLUMNS: &str = "t.id, t.path, t.title, t.artist, t.album, t.genre, t.year, t.duration, t.bpm,
+pub(crate) const TRACK_COLUMNS: &str =
+    "t.id, t.path, t.title, t.artist, t.album, t.genre, t.year, t.duration, t.bpm,
     t.key_root, t.key_minor, t.gain_db, t.first_beat, t.rating, t.play_count, t.last_played, t.added,
     t.analyzed, t.file_size, t.mtime, t.bitrate, t.comment, t.color";
 
-fn row_to_track(r: &Row<'_>) -> rusqlite::Result<TrackRow> {
+pub(crate) fn row_to_track(r: &Row<'_>) -> rusqlite::Result<TrackRow> {
     let key_root: Option<i64> = r.get(9)?;
     let key_minor: Option<i64> = r.get(10)?;
     let key = match (key_root, key_minor) {
