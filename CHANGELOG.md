@@ -4,7 +4,7 @@
 
 - ArtCraft suite conventions: `apps/` + `crates/<name>` layout, MIT OR Apache-2.0, shared rules in
   `AGENTS.md`, shared CI and release workflows, `cargo xtask`, application id `ai.storyteller.djcraft`.
-  The settings folder moved; minimum Rust is 1.88.
+  The settings folder moved; minimum Rust is 1.95 (the craft-libs crates need it).
 - `djcraft-cli`: `analyze`, `scan`, `list`, `paths`.
 - Beat grid editor, memory cues and saved loops with labels and colours, pad modes.
 - Smart playlists; import from Rekordbox XML, iTunes XML, Serato crates and M3U; M3U8 export.
@@ -14,6 +14,14 @@
 - Timecode control (relative mode) and input pass-through.
 - Auto gain from EBU R128 integrated loudness; loudness range and true peak are measured.
 - Packaging for Linux (AppImage, deb, rpm, tar.gz, Flatpak, Arch), Windows (MSI, zip) and macOS (DMG).
+- Command registry: every action is a registered command that the keyboard, MIDI, the CLI and
+  automation clients dispatch. The application logic moved to the headless `djcraft-session` crate.
+- Automation: `djcraft-cli commands`, `run` and `mcp` (file access confined to
+  `--automation-read-root` / `--automation-write-root`), and `djcraft --control PORT`.
+- Stems (vocals, drums, bass, other) with per-stem gain, mute, solo, acapella and instrumental;
+  `djcraft-cli stems`.
+- CLAP effect plugins in the FX slots.
+- Theme tokens; dark, club, light and colour-blind themes; user themes as TOML files.
 
 ## 0.1.0 — initial release
 

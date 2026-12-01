@@ -59,6 +59,20 @@ por el mezclador
 
 **Feedback de controladora** — LEDs y vúmetros siguen al software por salida MIDI
 
+**Stems** — voz, batería, bajo y resto separados al cargar la pista, con ganancia, mute y solo por stem y
+acapella / instrumental con una pulsación. La separación es procesado de señal, no un modelo neuronal, así
+que hay algo de mezcla entre stems. Ver [docs/STEMS.md](docs/STEMS.md)
+
+**Efectos por plugin** — plugins de efecto CLAP en cualquier ranura de FX; si un plugin falla se puentea,
+no tumba la app. Ver [docs/PLUGINS.md](docs/PLUGINS.md)
+
+**Temas** — oscuro, club, claro y para daltonismo incluidos, y los tuyos como ficheros TOML con recarga en
+caliente. Ver [docs/THEMES.md](docs/THEMES.md)
+
+**Automatización** — cada acción es un comando registrado: mezclas guionizadas sin interfaz con
+`djcraft-cli run`, control de la app por un canal local, o un agente conectado con `djcraft-cli mcp` con
+acceso a ficheros limitado a las carpetas que indiques. Ver [docs/automation.md](docs/automation.md)
+
 ## Instalación
 
 Binarios para Windows, macOS (Intel y Apple Silicon) y Linux en la página de
@@ -74,7 +88,7 @@ cargo build --release
 ./target/release/djcraft-cli      # analizar pistas y gestionar la biblioteca sin interfaz
 ```
 
-Requisitos: Rust 1.85+. En Linux además `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
+Requisitos: Rust 1.95+. En Linux además `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
 (nombres de Debian/Ubuntu). Windows y macOS no necesitan nada más que Rust. Ver [docs/development.md](docs/development.md).
 
 ```bash
