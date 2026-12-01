@@ -29,7 +29,18 @@ jobs:
             target: x86_64-apple-darwin
             archive: tar.gz
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses the SHA-256 object format. actions/checkout runs
+      # `git init` (SHA-1) and then fetches, which cannot work against a SHA-256
+      # remote, so clone manually: `git clone` adopts the server's object format.
+      - name: Checkout
+        shell: bash
+        env:
+          REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git clone --quiet "https://x-access-token:${{ github.token }}@github.com/$REPO" .
+          git checkout --quiet --detach "$REF"
+          git log --oneline -1
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
