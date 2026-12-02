@@ -95,6 +95,13 @@ pub fn audit(t: &Tokens) -> Vec<Check> {
     add("border on panel", t.border, t.panel, CONTROL_MIN);
     add("accent on panel", t.accent, t.panel, CONTROL_MIN);
     add("focus ring on panel", t.focus_ring, t.panel, CONTROL_MIN);
+    // Accessibility: the keyboard focus ring is drawn just outside the focused control, on
+    // whatever surface surrounds it.
+    for (n, bg) in
+        [("background", t.bg), ("raised", t.panel_light), ("sunken", t.well), ("striped", t.striped)]
+    {
+        add(&format!("focus ring on {n}"), t.focus_ring, bg, CONTROL_MIN);
+    }
     add("knob pointer on knob", t.knob_pointer, t.knob_body, CONTROL_MIN);
     for (n, c) in [("A", t.deck_a), ("B", t.deck_b), ("C", t.deck_c), ("D", t.deck_d)] {
         add(&format!("deck {n} accent on panel"), c, t.panel, CONTROL_MIN);

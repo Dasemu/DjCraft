@@ -13,6 +13,13 @@ pub struct SmartUi {
     editor: Option<Editor>,
 }
 
+impl SmartUi {
+    /// Closes the rule editor without saving (Escape).
+    pub fn close_editor(&mut self) {
+        self.editor = None;
+    }
+}
+
 struct Editor {
     sp: SmartPlaylist,
     /// Definition the count was computed for.
@@ -44,7 +51,7 @@ pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         if r.clicked() {
             app.run("library.filter", json!({"smart": sp.id}));
         }
-        r.context_menu(|ui| {
+        super::a11y::context_menu(ui, &r, &mut |ui| {
             if ui.button(tr("Edit rules…")).clicked() {
                 app.browser_ui.smart.editor = Some(Editor { sp: sp.clone(), evaluated: None, count: 0 });
                 ui.close_menu();
@@ -76,20 +83,26 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let mut save = false;
     let mut cancel = false;
     let title = if ed.sp.id == 0 { tr("New smart playlist") } else { tr("Edit smart playlist") };
-    egui::Window::new(title).open(&mut open).collapsible(false).resizable(true).default_width(560.0).show(
+    let mut entry: Option<egui::Response> = None;
+    let shown = egui::Window::new(title).open(&mut open).collapsible(false).resizable(true).default_width(560.0).show(
         ctx,
         |ui| {
             ui.horizontal(|ui| {
                 ui.label(tr("Name"));
-                ui.add(egui::TextEdit::singleline(&mut ed.sp.name).desired_width(240.0));
+                let r = ui.add(egui::TextEdit::singleline(&mut ed.sp.name).desired_width(240.0));
+                super::a11y::name(&r, tr("Name"));
+                entry = Some(r);
             });
             ui.horizontal(|ui| {
                 ui.label(tr("Match"));
                 let label = if ed.sp.match_all { "all" } else { "any" };
-                egui::ComboBox::from_id_salt("sp_match").selected_text(label).width(60.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut ed.sp.match_all, true, tr("all"));
-                    ui.selectable_value(&mut ed.sp.match_all, false, tr("any"));
-                });
+                let combo =
+                    egui::ComboBox::from_id_salt("sp_match").selected_text(label).width(60.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut ed.sp.match_all, true, tr("all"));
+                        ui.selectable_value(&mut ed.sp.match_all, false, tr("any"));
+                    });
+                let value = if ed.sp.match_all { tr("all") } else { tr("any") };
+                super::a11y::combo(&combo.response, tr("Match all or any of the rules"), value);
                 ui.label(tr("of these rules"));
             });
             ui.separator();
@@ -106,7 +119,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(tr("Sort"));
-                egui::ComboBox::from_id_salt("sp_sort").selected_text(tr(ed.sp.sort.label())).width(90.0).show_ui(
+                let combo = egui::ComboBox::from_id_salt("sp_sort").selected_text(tr(ed.sp.sort.label())).width(90.0).show_ui(
                     ui,
                     |ui| {
                         for s in djcraft_library::SortBy::ALL {
@@ -114,13 +127,15 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                         }
                     },
                 );
+                super::a11y::combo(&combo.response, tr("Sort"), tr(ed.sp.sort.label()));
                 ui.checkbox(&mut ed.sp.descending, tr("descending"));
                 let mut limited = ed.sp.limit.is_some();
                 if ui.checkbox(&mut limited, tr("limit to")).changed() {
                     ed.sp.limit = if limited { Some(100) } else { None };
                 }
                 if let Some(l) = ed.sp.limit.as_mut() {
-                    ui.add(egui::DragValue::new(l).range(1..=100_000).suffix(tr(" tracks")));
+                    let r = ui.add(egui::DragValue::new(l).range(1..=100_000).suffix(tr(" tracks")));
+                    super::a11y::name(&r, tr("Number of tracks"));
                 }
             });
             ui.separator();
@@ -143,6 +158,9 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             );
         },
     );
+    if let (Some(w), Some(e)) = (shown, entry) {
+        app.view.a11y.window(super::a11y::Window::SmartPlaylist, w.response.rect, &e);
+    }
     if save {
         ed.sp.name = ed.sp.name.trim().to_string();
         let mut params = json!({"name": ed.sp.name, "definition": ed.sp});
@@ -161,26 +179,28 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
 }
 
 fn rule_row(ui: &mut egui::Ui, i: usize, rule: &mut Rule, remove: &mut Option<usize>) {
-    egui::ComboBox::from_id_salt(("sp_field", i)).selected_text(tr(rule.field.label())).width(150.0).show_ui(
-        ui,
-        |ui| {
+    let combo = egui::ComboBox::from_id_salt(("sp_field", i))
+        .selected_text(tr(rule.field.label()))
+        .width(150.0)
+        .show_ui(ui, |ui| {
             for f in Field::ALL {
                 ui.selectable_value(&mut rule.field, f, tr(f.label()));
             }
-        },
-    );
+        });
+    super::a11y::combo(&combo.response, &trf!("Rule {n} field", n = i + 1), tr(rule.field.label()));
     let ops = rule.field.operators();
     if !ops.contains(&rule.op) {
         rule.op = ops.first().copied().unwrap_or(Operator::Is);
     }
-    egui::ComboBox::from_id_salt(("sp_op", i)).selected_text(tr(rule.op.label())).width(120.0).show_ui(
-        ui,
-        |ui| {
+    let combo = egui::ComboBox::from_id_salt(("sp_op", i))
+        .selected_text(tr(rule.op.label()))
+        .width(120.0)
+        .show_ui(ui, |ui| {
             for op in ops {
                 ui.selectable_value(&mut rule.op, *op, tr(op.label()));
             }
-        },
-    );
+        });
+    super::a11y::combo(&combo.response, &trf!("Rule {n} comparison", n = i + 1), tr(rule.op.label()));
     let hint = match rule.field {
         Field::Key => tr("8A or Am"),
         Field::Analyzed => tr("yes / no"),
@@ -189,12 +209,16 @@ fn rule_row(ui: &mut egui::Ui, i: usize, rule: &mut Rule, remove: &mut Option<us
         Field::Bpm | Field::Year | Field::Rating | Field::PlayCount | Field::Added => tr("number"),
         _ => tr("text"),
     };
-    ui.add(egui::TextEdit::singleline(&mut rule.value).hint_text(hint).desired_width(110.0));
+    let r = ui.add(egui::TextEdit::singleline(&mut rule.value).hint_text(hint).desired_width(110.0));
+    super::a11y::name(&r, &trf!("Rule {n} value ({hint})", n = i + 1, hint = hint));
     if rule.op == Operator::Between {
         ui.label(tr("and"));
-        ui.add(egui::TextEdit::singleline(&mut rule.value2).hint_text(hint).desired_width(90.0));
+        let r = ui.add(egui::TextEdit::singleline(&mut rule.value2).hint_text(hint).desired_width(90.0));
+        super::a11y::name(&r, &trf!("Rule {n} second value ({hint})", n = i + 1, hint = hint));
     }
-    if ui.small_button("✕").on_hover_text(tr("Remove rule")).clicked() {
+    let r = ui.small_button("✕").on_hover_text(tr("Remove rule"));
+    super::a11y::button(&r, &trf!("Remove rule {n}", n = i + 1));
+    if r.clicked() {
         *remove = Some(i);
     }
 }

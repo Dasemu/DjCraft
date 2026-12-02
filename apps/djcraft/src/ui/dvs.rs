@@ -80,6 +80,17 @@ pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) -> bool {
             tr("No timecode signal").to_string()
         }
     ));
+    // Accessibility: the mode text, the deck, and the signal in words (not only the LED).
+    let name = trf!("{mode}: timecode control, deck {deck}", mode = text, deck = crate::app::deck_letter(d));
+    super::a11y::button(&resp, &name);
+    let signal_text = if mode == DvsMode::Off {
+        String::new()
+    } else if signal {
+        tr("Signal OK.").to_string()
+    } else {
+        tr("No timecode signal.").to_string()
+    };
+    super::a11y::describe(&resp, &format!("{} {signal_text}", mode_description(st)));
     let clicked = resp.clicked();
     if mode != DvsMode::Off {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
@@ -118,7 +129,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     egui::Grid::new("dvs_input_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         ui.label(tr("Input device"));
         let current = app.config.audio.input_device.clone().unwrap_or_else(|| tr("None (no input)").into());
-        egui::ComboBox::from_id_salt("dvs_in_dev").selected_text(&current).width(300.0).show_ui(ui, |ui| {
+        let combo_a11y = egui::ComboBox::from_id_salt("dvs_in_dev").selected_text(&current).width(300.0).show_ui(ui, |ui| {
             if ui.selectable_label(app.config.audio.input_device.is_none(), tr("None (no input)")).clicked() {
                 super::dispatch::set_setting(app, "audio.input_device", serde_json::Value::Null);
             }
@@ -132,6 +143,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 }
             }
         });
+        super::a11y::combo(&combo_a11y.response, tr("Timecode input device"), &current);
         ui.end_row();
 
         ui.label(tr("Input channels"));
@@ -258,7 +270,7 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
             Some(p) => trf!("Inputs {first}/{second}", first = p * 2 + 1, second = p * 2 + 2),
             None => tr("None").to_string(),
         };
-        egui::ComboBox::from_id_salt(("dvs_pair", d)).selected_text(pair_label(s.input_pair)).show_ui(
+        let combo_a11y = egui::ComboBox::from_id_salt(("dvs_pair", d)).selected_text(pair_label(s.input_pair)).show_ui(
             ui,
             |ui| {
                 ui.selectable_value(&mut s.input_pair, None, tr("None"));
@@ -267,11 +279,12 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
                 }
             },
         );
+        super::a11y::combo(&combo_a11y.response, &trf!("Timecode input, deck {deck}", deck = crate::app::deck_letter(d)), &pair_label(s.input_pair));
         ui.end_row();
 
         ui.label(tr("Timecode"));
         let fmt = s.format();
-        egui::ComboBox::from_id_salt(("dvs_fmt", d)).selected_text(tr(fmt.label())).width(240.0).show_ui(
+        let combo_a11y = egui::ComboBox::from_id_salt(("dvs_fmt", d)).selected_text(tr(fmt.label())).width(240.0).show_ui(
             ui,
             |ui| {
                 for f in TimecodeFormat::ALL {
@@ -281,11 +294,13 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
                 }
             },
         );
+        super::a11y::combo(&combo_a11y.response, &trf!("Timecode format, deck {deck}", deck = crate::app::deck_letter(d)), tr(s.format().label()));
         ui.end_row();
 
         if s.format() == TimecodeFormat::Custom {
             ui.label(tr("Carrier"));
-            ui.add(egui::DragValue::new(&mut s.custom_hz).range(100.0..=10_000.0).speed(5.0).suffix(" Hz"));
+            let r = ui.add(egui::DragValue::new(&mut s.custom_hz).range(100.0..=10_000.0).speed(5.0).suffix(" Hz"));
+            super::a11y::name(&r, &trf!("Carrier frequency, deck {deck}", deck = crate::app::deck_letter(d)));
             ui.end_row();
         }
 
@@ -309,7 +324,9 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
         ui.end_row();
 
         ui.label(tr("Threshold"));
-        ui.add(egui::Slider::new(&mut s.threshold_db, -80.0..=-20.0).suffix(tr(" dBFS"))).on_hover_text(
+        let r = ui.add(egui::Slider::new(&mut s.threshold_db, -80.0..=-20.0).suffix(tr(" dBFS")));
+        super::a11y::name(&r, &trf!("Threshold, deck {deck}", deck = crate::app::deck_letter(d)));
+        r.on_hover_text(
             tr("Minimum input level accepted as timecode. Lower it for quiet phono-level inputs."),
         );
         ui.end_row();

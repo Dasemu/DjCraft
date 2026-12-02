@@ -10,6 +10,10 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Accessibility: the tree as JSON (`ui.accessibility_tree`) and its tests.
+#[cfg(test)]
+mod a11y_tests;
+mod a11y_tree;
 mod app;
 #[cfg(test)]
 mod command_coverage;

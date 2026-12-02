@@ -7,7 +7,7 @@ use crate::app::DjCraftApp;
 use djcraft_clap_host::{ParamInfo, PluginDescriptor};
 use djcraft_dsp::plugin::PluginFault;
 use djcraft_engine::FxTarget;
-use djcraft_i18n::{en, tr, trnf};
+use djcraft_i18n::{en, tr, trf, trnf};
 use egui::{Color32, RichText};
 use serde_json::json;
 
@@ -74,7 +74,9 @@ fn param_editor(ui: &mut egui::Ui, p: &ParamInfo, value: f64, text: Option<Strin
             if let Some(t) = text {
                 slider = slider.custom_formatter(move |_, _| t.clone());
             }
-            ui.add(slider).changed()
+            let r = ui.add(slider);
+            super::a11y::name(&r, &p.name);
+            r.changed()
         })
         .inner;
     changed.then_some(v)
@@ -164,13 +166,30 @@ pub fn slot_panel(
                 false,
             )
             .on_hover_text(&p.name);
+            // Accessibility: the plugin's own parameter name and value text, and the slot.
+            let text =
+                texts.get(params.iter().position(|q| q.id == p.id).unwrap_or(usize::MAX)).cloned().flatten();
+            let name = trf!("{param}: effect {slot}", param = p.name, slot = slot + 1);
+            super::a11y::slider(
+                &r,
+                &super::a11y::SliderValue {
+                    name: &name,
+                    value: f64::from(v),
+                    min: p.min,
+                    max: p.max,
+                    step: (p.max - p.min).abs() / 50.0,
+                    text: text.unwrap_or_else(|| format!("{v:.2}")),
+                },
+            );
             if r.changed() {
                 let v = if p.stepped { f64::from(v).round() } else { f64::from(v) };
                 changes.push((p.id, v));
             }
         }
         let mut m = mix;
-        if widgets::knob_colored(ui, &mut m, 0.0, 1.0, 0.5, tr("Mix"), 24.0, accent, false).changed() {
+        let r = widgets::knob_colored(ui, &mut m, 0.0, 1.0, 0.5, tr("Mix"), 24.0, accent, false);
+        super::a11y::slider(&r, &super::a11y::percent(&trf!("Mix: effect {slot}", slot = slot + 1), m));
+        if r.changed() {
             new_mix = Some(m);
         }
         if !params.is_empty() {

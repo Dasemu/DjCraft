@@ -186,26 +186,33 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             Some(s) => s.clone(),
         };
         let mut chosen: Option<serde_json::Value> = None;
-        egui::ComboBox::from_id_salt("midi_out_dev").selected_text(current).width(260.0).show_ui(ui, |ui| {
-            if ui
-                .selectable_label(app.config.midi_output_device.is_none(), tr("Auto (same as input)"))
-                .clicked()
-            {
-                chosen = Some(serde_json::json!({"mode": "auto"}));
-            }
-            if ui.selectable_label(app.config.midi_output_device.as_deref() == Some(""), tr("Off")).clicked()
-            {
-                chosen = Some(serde_json::json!({"mode": "off"}));
-            }
-            for d in &app.midi.feedback.devices {
+        let current_name = current.clone();
+        let combo_a11y = egui::ComboBox::from_id_salt("midi_out_dev")
+            .selected_text(current)
+            .width(260.0)
+            .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(app.config.midi_output_device.as_deref() == Some(d.as_str()), d)
+                    .selectable_label(app.config.midi_output_device.is_none(), tr("Auto (same as input)"))
                     .clicked()
                 {
-                    chosen = Some(serde_json::json!({"mode": "device", "name": d}));
+                    chosen = Some(serde_json::json!({"mode": "auto"}));
                 }
-            }
-        });
+                if ui
+                    .selectable_label(app.config.midi_output_device.as_deref() == Some(""), tr("Off"))
+                    .clicked()
+                {
+                    chosen = Some(serde_json::json!({"mode": "off"}));
+                }
+                for d in &app.midi.feedback.devices {
+                    if ui
+                        .selectable_label(app.config.midi_output_device.as_deref() == Some(d.as_str()), d)
+                        .clicked()
+                    {
+                        chosen = Some(serde_json::json!({"mode": "device", "name": d}));
+                    }
+                }
+            });
+        crate::ui::a11y::combo(&combo_a11y.response, tr("MIDI output device"), &current_name);
         if ui.button("⟳").on_hover_text(tr("Refresh output list")).clicked() {
             app.run("midi.output_devices.refresh", serde_json::json!({}));
         }
@@ -278,7 +285,9 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             if state.needs_index() {
                 ui.label(tr("Index"));
                 let mut index = app.midi.feedback.learn_index;
-                if ui.add(egui::DragValue::new(&mut index).range(1..=8)).changed() {
+                let r = ui.add(egui::DragValue::new(&mut index).range(1..=8));
+                crate::ui::a11y::name(&r, tr("Index"));
+                if r.changed() {
                     let id = crate::window_commands::output_state_id(state);
                     app.run("midi.output.learn", serde_json::json!({"state": id, "index": index}));
                 }

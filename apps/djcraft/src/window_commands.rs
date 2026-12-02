@@ -390,6 +390,30 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
             ok()
         },
     },
+    // Accessibility: the window's accessibility tree (rule 21; docs/ACCESSIBILITY.md).
+    CommandSpec {
+        id: "ui.accessibility_tree",
+        label: "Accessibility tree",
+        help: "The window's accessibility tree, as screen readers get it: each node's role, name, value, states (pressed, checked, disabled, expanded, selected, live), whether it is editable, adjustable and focusable, and its bounds in points. `flat` lists the nodes without nesting; `focusable` keeps only the nodes that take keyboard focus (and implies `flat`).",
+        params: &[
+            opt("flat", ParamType::Bool, "a list of nodes instead of a tree"),
+            opt("focusable", ParamType::Bool, "only the nodes that take focus"),
+        ],
+        effect: Effect::Query,
+        enabled: always,
+        run: |app, a| {
+            let tree = crate::a11y_tree::capture(app)?;
+            let focusable = a.opt_bool("focusable").unwrap_or(false);
+            if !focusable && !a.opt_bool("flat").unwrap_or(false) {
+                return Ok(tree);
+            }
+            let nodes: Vec<Value> = crate::a11y_tree::flatten(&tree)
+                .into_iter()
+                .filter(|n| !focusable || n["focusable"] == json!(true))
+                .collect();
+            Ok(json!({"focus": tree["focus"], "nodes": nodes}))
+        },
+    },
     CommandSpec {
         id: "ui.video_mixer.toggle",
         label: "Video mixer window",

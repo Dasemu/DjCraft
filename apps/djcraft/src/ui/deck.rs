@@ -1,10 +1,11 @@
 //! Deck panel: header, waveforms, jog wheel, transport, hot cues, loops, tempo, FX.
 
-use super::{deck_color, deck_name, fmt_time, theme, waveform, widgets};
+use super::{a11y, deck_color, deck_name, fmt_time, theme, waveform, widgets};
+use crate::app::deck_letter;
 use crate::app::{DjCraftApp, AUTO_LOOP_SIZES};
 use crate::config::TEMPO_RANGES;
 use crate::performance::CueColors;
-use djcraft_i18n::{msg, tr, trf};
+use djcraft_i18n::{msg, tr, trf, trn};
 use egui::{Align, Color32, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -18,16 +19,22 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, height: f32) {
     ));
     let compact = height < 420.0;
     let width = ui.available_width();
-    let resp = frame.show(ui, |ui| {
-        ui.set_min_height(height - 14.0);
-        ui.set_max_height(height - 14.0);
-        ui.set_max_width(width - 14.0);
-        header(app, ui, d, accent);
-        super::video::deck_preview(app, ui, d);
-        waveforms(app, ui, d, accent, compact, height);
-        ui.add_space(4.0);
-        controls(app, ui, d, accent, compact);
+    // Accessibility: the deck is a named region of the tree (and an F6 stop).
+    let region = a11y::Region::Deck(d);
+    let ctx = ui.ctx().clone();
+    let resp = a11y::group(&ctx, region.id(), egui::accesskit::Role::Region, &region.name(), || {
+        frame.show(ui, |ui| {
+            ui.set_min_height(height - 14.0);
+            ui.set_max_height(height - 14.0);
+            ui.set_max_width(width - 14.0);
+            header(app, ui, d, accent);
+            super::video::deck_preview(app, ui, d);
+            waveforms(app, ui, d, accent, compact, height);
+            ui.add_space(4.0);
+            controls(app, ui, d, accent, compact);
+        })
     });
+    app.view.a11y.region_rect(region, resp.response.rect);
     // Drag & drop a browser row onto the deck.
     let r = ui.interact(resp.response.rect, ui.id().with(("deckdrop", d)), Sense::hover());
     if let Some(id) = r.dnd_release_payload::<i64>() {
@@ -75,13 +82,16 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
         } else {
             tr("No track loaded — drag a track here or press Enter").to_string()
         };
+        let title_text = title.clone();
         let title_label = ui.add(
             egui::Label::new(
                 RichText::new(title).strong().size(theme::tokens().font_title).color(theme::tokens().text),
             )
             .sense(Sense::click()),
         );
-        title_label.context_menu(|ui| {
+        a11y::name(&title_label, &trf!("{title}, deck {deck}", title = title_text, deck = deck_letter(d)));
+        a11y::describe(&title_label, tr("Shift+F10: menu (eject)"));
+        a11y::context_menu(ui, &title_label, &mut |ui| {
             if ui.add_enabled(loaded || deck.loading, egui::Button::new(tr("Eject track"))).clicked() {
                 eject = true;
                 ui.close_menu();
@@ -188,6 +198,23 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     let h = if compact { 64.0 } else { (height * 0.24).clamp(96.0, 170.0) };
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click_and_drag());
     waveform::scrolling(ui, rect, wave.as_deref(), pos, dur, zoom, accent, &markers);
+    // Accessibility: the waveform is the deck's position slider; its keys seek and zoom.
+    app.view.a11y.region_entry(a11y::Region::Deck(d), resp.id);
+    a11y::slider(
+        &resp,
+        &a11y::SliderValue {
+            name: &trf!("Deck {deck} waveform", deck = deck_letter(d)),
+            value: pos,
+            min: 0.0,
+            max: dur.max(0.0),
+            step: 1.0,
+            text: trf!("{position} of {duration}", position = fmt_time(pos), duration = fmt_time(dur)),
+        },
+    );
+    a11y::describe(&resp, &waveform::describe_grid(markers.grid.as_deref(), loaded));
+    for (id, params) in waveform_keys(&resp, d, app.decks[d].zoom_secs) {
+        app.run(id, params);
+    }
     // Drag on the waveform = nudge/scratch; wheel = zoom (ctrl) or nudge.
     if resp.drag_started() {
         app.run("deck.jog.touch", json!({"deck": d + 1, "on": true}));
@@ -220,9 +247,75 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
         Sense::hover(),
     );
     let frac = if dur > 0.0 { pos / dur } else { 0.0 };
-    if let Some(f) = waveform::overview(ui, d, orect, wave.as_deref(), frac, accent, &markers, dur) {
+    let (seek, oresp) = waveform::overview(ui, d, orect, wave.as_deref(), frac, accent, &markers, dur);
+    if let Some(f) = seek {
         app.run("deck.seek", json!({"deck": d + 1, "fraction": f.clamp(0.0, 1.0)}));
     }
+    // Accessibility: the overview is a position slider in per cent of the track.
+    let name = trf!("Deck {deck} track overview", deck = deck_letter(d));
+    let text = trf!("{percent} % played", percent = format!("{:.0}", frac * 100.0));
+    a11y::slider(
+        &oresp,
+        &a11y::SliderValue { name: &name, value: frac, min: 0.0, max: 1.0, step: 0.01, text },
+    );
+    waveform::marker_nodes(ui.ctx(), &oresp, &markers, dur);
+    if let Some(f) = a11y::slider_keys(
+        &oresp,
+        frac as f32,
+        0.0,
+        1.0,
+        0.0,
+        a11y::Steps { step: 0.01, fine: 0.001, page: 0.1 },
+    ) {
+        app.run("deck.seek", json!({"deck": d + 1, "fraction": f64::from(f).clamp(0.0, 1.0)}));
+    }
+}
+
+/// Keys of the focused scrolling waveform: Left/Right move the playhead a second (Shift: a tenth),
+/// PageUp/PageDown jump four beats, Home/End go to the start/end, + and − zoom.
+fn waveform_keys(resp: &egui::Response, d: usize, zoom: f32) -> Vec<(&'static str, serde_json::Value)> {
+    let mut out = Vec::new();
+    let deck = d + 1;
+    let (inc, dec) = resp.ctx.input(|i| {
+        (
+            i.has_accesskit_action_request(resp.id, egui::accesskit::Action::Increment),
+            i.has_accesskit_action_request(resp.id, egui::accesskit::Action::Decrement),
+        )
+    });
+    if inc || dec {
+        out.push(("deck.seek.relative", json!({"deck": deck, "seconds": if inc { 1.0 } else { -1.0 }})));
+    }
+    if !resp.has_focus() {
+        return out;
+    }
+    a11y::keep_arrows(resp);
+    resp.ctx.input(|i| {
+        let step = if i.modifiers.shift { 0.1 } else { 1.0 };
+        let right = (i.num_presses(egui::Key::ArrowRight) + i.num_presses(egui::Key::ArrowUp)) as f64;
+        let left = (i.num_presses(egui::Key::ArrowLeft) + i.num_presses(egui::Key::ArrowDown)) as f64;
+        if right != left {
+            out.push(("deck.seek.relative", json!({"deck": deck, "seconds": (right - left) * step})));
+        }
+        if i.key_pressed(egui::Key::PageUp) {
+            out.push(("deck.beat_jump", json!({"deck": deck, "beats": 4})));
+        }
+        if i.key_pressed(egui::Key::PageDown) {
+            out.push(("deck.beat_jump", json!({"deck": deck, "beats": -4})));
+        }
+        if i.key_pressed(egui::Key::Home) {
+            out.push(("deck.seek", json!({"deck": deck, "fraction": 0.0})));
+        }
+        if i.key_pressed(egui::Key::End) {
+            out.push(("deck.seek", json!({"deck": deck, "fraction": 1.0})));
+        }
+        let zoom_in = i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals);
+        let zoom_out = i.key_pressed(egui::Key::Minus);
+        if zoom_in || zoom_out {
+            let z = (zoom * if zoom_in { 0.8 } else { 1.25 }).clamp(1.0, 60.0);
+            out.push(("deck.view", json!({"deck": deck, "zoom_secs": z})));
+        }
+    });
+    out
 }
 
 fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, compact: bool) {
@@ -327,6 +420,8 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
 
     // Interaction: inner area scratches, outer rim nudges.
     let scratching = st.scratching.load(Ordering::Relaxed);
+    let playing_now = st.playing.load(Ordering::Relaxed);
+    let track_secs = (st.frames.get() / sr).max(0.0);
     let bend_held = app.decks[d].bend_dir != 0;
     let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
     if response.drag_started() {
@@ -371,6 +466,46 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             cmds.push(("deck.nudge", json!({"deck": d + 1, "rate": 1.0})));
         }
     }
+    // Accessibility: the jog wheel by keyboard. Left/Right held bend the tempo (as the rim does);
+    // Shift+Left/Right move the playhead a little (as turning the platter does).
+    let state = if scratching {
+        tr("scratching")
+    } else if playing_now {
+        tr("playing")
+    } else {
+        tr("stopped")
+    };
+    a11y::slider(
+        &response,
+        &a11y::SliderValue {
+            name: &trf!("Deck {deck} jog wheel", deck = deck_letter(d)),
+            value: pos_secs,
+            min: 0.0,
+            max: track_secs,
+            step: 0.05,
+            text: trf!("{position}, {state}", position = fmt_time(pos_secs), state = state),
+        },
+    );
+    a11y::describe(
+        &response,
+        tr("Left/Right held: bend the tempo · Shift+Left/Right: move the playhead a little"),
+    );
+    if let Some(dir) = a11y::arrow_hold(&response) {
+        cmds.push(("deck.bend", json!({"deck": d + 1, "direction": dir})));
+    }
+    if response.has_focus() {
+        let (back, fwd) = response.ctx.input(|i| {
+            if i.modifiers.shift {
+                (i.num_presses(egui::Key::ArrowLeft), i.num_presses(egui::Key::ArrowRight))
+            } else {
+                (0, 0)
+            }
+        });
+        if back != fwd {
+            let secs = (fwd as f64 - back as f64) * 0.05;
+            cmds.push(("deck.seek.relative", json!({"deck": d + 1, "seconds": secs})));
+        }
+    }
     for (id, params) in cmds {
         app.run(id, params);
     }
@@ -384,18 +519,22 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     let size = if compact { Vec2::new(50.0, 30.0) } else { Vec2::new(64.0, 34.0) };
     // Commands run after the row is drawn, so the widgets read one consistent state.
     let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
+    let letter = deck_letter(d);
     ui.horizontal(|ui| {
         let cue = widgets::big_button(ui, tr("CUE"), false, theme::tokens().warn, size);
-        if cue.is_pointer_button_down_on() && cue.drag_started() || cue.clicked() && !cue.dragged() {
-            // handled below
-        }
-        if cue.drag_started() || (cue.clicked()) {
+        a11y::button(&cue, &trf!("CUE, deck {deck}", deck = letter));
+        // Keyboard: Space or Enter held on the focused button holds the cue, as the mouse does.
+        let cue_key = a11y::key_hold(&cue);
+        if cue.drag_started() || (cue.clicked() && !a11y::clicked_by_key(&cue)) || cue_key == Some(true) {
             cmds.push(("deck.cue", json!({"deck": d + 1, "pressed": true})));
         }
-        if cue.drag_stopped() {
+        if cue.drag_stopped() || cue_key == Some(false) {
             cmds.push(("deck.cue", json!({"deck": d + 1, "pressed": false})));
         }
-        if widgets::big_button(ui, if playing { "⏸" } else { "▶" }, playing, accent, size).clicked() {
+        let play = widgets::big_button(ui, if playing { "⏸" } else { "▶" }, playing, accent, size);
+        a11y::toggle(&play, &trf!("Play, deck {deck}", deck = letter), playing);
+        app.view.a11y.transport_ids[d] = [Some(play.id), Some(cue.id)];
+        if play.clicked() {
             cmds.push(("deck.play", json!({"deck": d + 1})));
         }
         let synced = st.synced.load(Ordering::Relaxed);
@@ -406,48 +545,67 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             theme::tokens().good,
             Vec2::new(if compact { 50.0 } else { 56.0 }, size.y),
         );
+        a11y::toggle(&sync, &trf!("SYNC, deck {deck}", deck = letter), synced);
+        a11y::describe(&sync, tr("Shift+F10: make this deck the master"));
         if sync.clicked() {
             cmds.push(("deck.sync", json!({"deck": d + 1})));
         }
-        if sync.secondary_clicked() {
+        if sync.secondary_clicked() || a11y::secondary_key(&sync) {
             cmds.push(("deck.master", json!({"deck": d + 1})));
         }
         sync.on_hover_text(tr("Click: sync to master · Right-click: make master"));
         let deck = &app.decks[d];
-        if widgets::toggle(ui, tr("KEY"), deck.keylock, theme::tokens().accent)
-            .on_hover_text(tr("Key lock (master tempo)"))
-            .clicked()
-        {
-            cmds.push(("deck.keylock", json!({"deck": d + 1})));
+        let toggles = [
+            (
+                tr("KEY"),
+                deck.keylock,
+                tr("Key lock (master tempo)"),
+                trf!("KEY: key lock, deck {deck}", deck = letter),
+            ),
+            (tr("SLIP"), deck.slip, tr("Slip mode"), trf!("SLIP: slip mode, deck {deck}", deck = letter)),
+            (
+                tr("Q"),
+                deck.quantize,
+                tr("Quantise cues & loops to the beat grid"),
+                trf!("Q: quantise, deck {deck}", deck = letter),
+            ),
+            (
+                tr("FX"),
+                deck.show_fx,
+                tr("Show effects"),
+                trf!("FX: show effects, deck {deck}", deck = letter),
+            ),
+            (
+                tr("GRID"),
+                deck.perf.show_grid,
+                tr("Beat grid editor: tempo, anchors and re-analysis"),
+                trf!("GRID: beat grid editor, deck {deck}", deck = letter),
+            ),
+        ];
+        for (i, (label, on, tip, name)) in toggles.into_iter().enumerate() {
+            let r = widgets::toggle(ui, label, on, theme::tokens().accent).on_hover_text(tip);
+            a11y::toggle(&r, &name, on);
+            if r.clicked() {
+                cmds.push(match i {
+                    0 => ("deck.keylock", json!({"deck": d + 1})),
+                    1 => ("deck.slip", json!({"deck": d + 1})),
+                    2 => ("deck.quantize", json!({"deck": d + 1})),
+                    3 => ("deck.view", json!({"deck": d + 1, "fx": !on})),
+                    _ => ("deck.view", json!({"deck": d + 1, "grid": !on})),
+                });
+            }
         }
-        if widgets::toggle(ui, tr("SLIP"), app.decks[d].slip, theme::tokens().accent)
-            .on_hover_text(tr("Slip mode"))
-            .clicked()
-        {
-            cmds.push(("deck.slip", json!({"deck": d + 1})));
-        }
-        if widgets::toggle(ui, tr("Q"), app.decks[d].quantize, theme::tokens().accent)
-            .on_hover_text(tr("Quantise cues & loops to the beat grid"))
-            .clicked()
-        {
-            cmds.push(("deck.quantize", json!({"deck": d + 1})));
-        }
-        if widgets::toggle(ui, tr("FX"), app.decks[d].show_fx, theme::tokens().accent)
-            .on_hover_text(tr("Show effects"))
-            .clicked()
-        {
-            cmds.push(("deck.view", json!({"deck": d + 1, "fx": !app.decks[d].show_fx})));
-        }
-        if widgets::toggle(ui, tr("GRID"), app.decks[d].perf.show_grid, theme::tokens().accent)
-            .on_hover_text(tr("Beat grid editor: tempo, anchors and re-analysis"))
-            .clicked()
-        {
-            cmds.push(("deck.view", json!({"deck": d + 1, "grid": !app.decks[d].perf.show_grid})));
-        }
-        let r = widgets::toggle(ui, "◀◀", false, theme::tokens().accent).on_hover_text(tr("Reverse (hold)"));
-        if r.drag_started() || r.is_pointer_button_down_on() {
+        let reversing = st.reverse.load(Ordering::Relaxed);
+        let r =
+            widgets::toggle(ui, "◀◀", reversing, theme::tokens().accent).on_hover_text(tr("Reverse (hold)"));
+        a11y::toggle(&r, &trf!("Reverse, deck {deck} (hold)", deck = letter), reversing);
+        let key = a11y::key_hold(&r);
+        if r.drag_started() || r.is_pointer_button_down_on() || key == Some(true) {
             cmds.push(("deck.reverse", json!({"deck": d + 1, "on": true})));
-        } else if r.drag_stopped() || (!r.is_pointer_button_down_on() && st.reverse.load(Ordering::Relaxed)) {
+        } else if r.drag_stopped()
+            || key == Some(false)
+            || (!r.is_pointer_button_down_on() && !a11y::key_held(&r) && reversing)
+        {
             cmds.push(("deck.reverse", json!({"deck": d + 1, "on": false})));
         }
     });
@@ -461,21 +619,28 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let active = st.loop_active.load(Ordering::Relaxed);
     let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
     let deck = json!({"deck": d + 1});
+    let letter = deck_letter(d);
     ui.horizontal(|ui| {
-        if widgets::toggle(ui, tr("IN"), false, theme::tokens().good).clicked() {
+        let r = widgets::toggle(ui, tr("IN"), false, theme::tokens().good);
+        a11y::button(&r, &trf!("IN: loop in, deck {deck}", deck = letter));
+        if r.clicked() {
             cmds.push(("deck.loop.in", deck.clone()));
         }
-        if widgets::toggle(ui, tr("OUT"), false, theme::tokens().good).clicked() {
+        let r = widgets::toggle(ui, tr("OUT"), false, theme::tokens().good);
+        a11y::button(&r, &trf!("OUT: loop out, deck {deck}", deck = letter));
+        if r.clicked() {
             cmds.push(("deck.loop.out", deck.clone()));
         }
-        if widgets::toggle(ui, tr("RELOOP"), active, theme::tokens().good)
-            .on_hover_text(tr("Exit / re-enter loop"))
-            .clicked()
-        {
+        let r = widgets::toggle(ui, tr("RELOOP"), active, theme::tokens().good)
+            .on_hover_text(tr("Exit / re-enter loop"));
+        a11y::toggle(&r, &trf!("RELOOP: loop on, deck {deck}", deck = letter), active);
+        if r.clicked() {
             cmds.push(("deck.loop.reloop", deck.clone()));
         }
         ui.add_space(6.0);
-        if ui.small_button("½").clicked() {
+        let r = ui.small_button("½");
+        a11y::button(&r, &trf!("Halve the loop, deck {deck}", deck = letter));
+        if r.clicked() {
             cmds.push(("deck.loop.halve", deck.clone()));
         }
         let beats = AUTO_LOOP_SIZES[app.decks[d].loop_size_idx];
@@ -487,17 +652,24 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             theme::tokens().good,
             Vec2::new(78.0, 22.0),
         );
+        a11y::toggle(&r, &trf!("LOOP {beats}: auto loop, deck {deck}", beats = label, deck = letter), active);
         if r.clicked() {
             cmds.push(("deck.loop.auto", deck.clone()));
         }
-        if ui.small_button("×2").clicked() {
+        let r = ui.small_button("×2");
+        a11y::button(&r, &trf!("Double the loop, deck {deck}", deck = letter));
+        if r.clicked() {
             cmds.push(("deck.loop.double", deck.clone()));
         }
         ui.add_space(6.0);
-        if ui.small_button("◀ 4").on_hover_text(tr("Beat jump back")).clicked() {
+        let r = ui.small_button("◀ 4").on_hover_text(tr("Beat jump back"));
+        a11y::button(&r, &trf!("Beat jump back 4, deck {deck}", deck = letter));
+        if r.clicked() {
             cmds.push(("deck.beat_jump", json!({"deck": d + 1, "beats": -4})));
         }
-        if ui.small_button("4 ▶").on_hover_text(tr("Beat jump forward")).clicked() {
+        let r = ui.small_button("4 ▶").on_hover_text(tr("Beat jump forward"));
+        a11y::button(&r, &trf!("Beat jump forward 4, deck {deck}", deck = letter));
+        if r.clicked() {
             cmds.push(("deck.beat_jump", json!({"deck": d + 1, "beats": 4})));
         }
         let _ = accent;
@@ -554,16 +726,62 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         if response.double_clicked() {
             app.run("deck.tempo.set", json!({"deck": d + 1, "slider": 0.0}));
         }
+        // Accessibility: the tempo fader by keyboard, in steps of 0.1 % (Shift: 0.01 %, page: 1 %).
+        let letter = deck_letter(d);
+        let slider = app.decks[d].tempo_slider as f32;
+        let r = range.max(0.01) as f32;
+        a11y::slider(
+            &response,
+            &a11y::SliderValue {
+                name: &trf!("Tempo, deck {deck}", deck = letter),
+                value: pct,
+                min: -range,
+                max: range,
+                step: 0.1,
+                text: trf!("{value} %", value = format!("{pct:+.2}")),
+            },
+        );
+        let steps = a11y::Steps { step: 0.1 / r, fine: 0.01 / r, page: 1.0 / r };
+        if let Some(v) = a11y::slider_keys(&response, slider, -1.0, 1.0, 0.0, steps) {
+            app.run("deck.tempo.set", json!({"deck": d + 1, "slider": f64::from(v)}));
+        }
         // Range selector.
         let idx = app.tempo_range_index();
-        if ui.small_button(format!("±{}%", TEMPO_RANGES[idx])).on_hover_text(tr("Tempo range")).clicked() {
+        let range_label = format!("±{}%", TEMPO_RANGES[idx]);
+        let rr = ui.small_button(&range_label).on_hover_text(tr("Tempo range"));
+        a11y::button(&rr, &trf!("{range}: tempo range, deck {deck}", range = range_label, deck = letter));
+        if rr.clicked() {
             let next = TEMPO_RANGES[(idx + 1) % TEMPO_RANGES.len()];
             super::dispatch::set_setting(app, "tempo_range", next);
         }
         // Pitch (key shift) in semitones when key lock is on.
         let mut semis = app.decks[d].pitch_semis;
-        if widgets::knob_colored(ui, &mut semis, -12.0, 12.0, 0.0, tr("Key"), 26.0, accent, true).changed() {
-            app.run("deck.pitch.set", json!({"deck": d + 1, "semitones": semis.round()}));
+        let kr = widgets::knob_colored(ui, &mut semis, -12.0, 12.0, 0.0, tr("Key"), 26.0, accent, true);
+        let shift = semis.round() as i64;
+        let text = match shift {
+            0 => tr("no key shift").to_string(),
+            s if s > 0 => trn(s.unsigned_abs(), "{n} semitone up", "{n} semitones up"),
+            s => trn(s.unsigned_abs(), "{n} semitone down", "{n} semitones down"),
+        };
+        a11y::slider(
+            &kr,
+            &a11y::SliderValue {
+                name: &trf!("Key: key shift, deck {deck}", deck = letter),
+                value: f64::from(semis),
+                min: -12.0,
+                max: 12.0,
+                step: 1.0,
+                text,
+            },
+        );
+        if kr.changed() {
+            let before = app.decks[d].pitch_semis;
+            let mut target = semis.round();
+            // A key step is a whole semitone (the knob's own step is a fiftieth of its range).
+            if kr.has_focus() && target == before.round() && semis != before {
+                target = (before.round() + (semis - before).signum()).clamp(-12.0, 12.0);
+            }
+            app.run("deck.pitch.set", json!({"deck": d + 1, "semitones": target}));
         }
     });
 }

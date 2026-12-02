@@ -1,5 +1,6 @@
 //! Sampler pads UI.
 
+use super::a11y::{self, Named};
 use super::theme::hot_cue_colors;
 use super::{theme, widgets};
 use crate::app::DjCraftApp;
@@ -13,7 +14,9 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr("SAMPLER")).strong().color(theme::tokens().accent));
         let mut v = app.mixer.sampler_vol;
-        if widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, tr("Vol"), 26.0).changed() {
+        let r = widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, tr("Vol"), 26.0);
+        a11y::slider(&r, &a11y::percent(tr("Vol: sampler volume"), v));
+        if r.changed() {
             app.run("sampler.volume.set", json!({"value": v}));
         }
         ui.label(
@@ -46,6 +49,13 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             let colors = hot_cue_colors();
             let color = colors[i % colors.len()];
             let r = widgets::pad(ui, &name, color, playing, Vec2::new(w, 36.0));
+            let full = if loaded {
+                trf!("{name}: sampler pad {pad}", name = app.pads[i].name, pad = i + 1)
+            } else {
+                trf!("{name}: empty sampler pad, press to load a sample", name = name)
+            };
+            a11y::toggle(&r, &full, playing);
+            a11y::describe(&r, tr("Shift+F10: menu (load, stop, loop, volume)"));
             if r.clicked() {
                 if loaded {
                     app.run("sampler.pad.trigger", json!({"pad": i + 1}));
@@ -56,7 +66,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     app.run("sampler.pad.load", json!({"pad": i + 1, "path": super::dispatch::path_arg(&p)}));
                 }
             }
-            r.context_menu(|ui| {
+            a11y::context_menu(ui, &r, &mut |ui| {
                 if ui.button(tr("Load sample…")).clicked() {
                     if let Some(p) = rfd::FileDialog::new().pick_file() {
                         app.run(
@@ -75,7 +85,11 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     app.run("sampler.pad.loop", json!({"pad": i + 1, "on": looped}));
                 }
                 let mut vol = app.pads[i].volume;
-                if ui.add(egui::Slider::new(&mut vol, 0.0..=1.0).text(tr("Volume"))).changed() {
+                if ui
+                    .add(egui::Slider::new(&mut vol, 0.0..=1.0).text(tr("Volume")))
+                    .labelled(&trf!("Volume, sampler pad {pad}", pad = i + 1))
+                    .changed()
+                {
                     app.run("sampler.pad.volume", json!({"pad": i + 1, "value": vol}));
                 }
             });

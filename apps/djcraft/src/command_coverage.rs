@@ -38,6 +38,7 @@ const AUTOMATION_ONLY: &[(&str, &str)] = &[
     ("broadcast.now_playing", "no panel control yet: an override of the title sent to listeners"),
     ("settings.get", "a query: the settings window draws the same state"),
     ("ui.theme.list", "a query: the theme picker lists them"),
+    ("ui.accessibility_tree", "a query: assistive technology reads the same tree from the platform"),
     ("language.list", "a query: the language picker in Settings lists them"),
     ("session.advance", "renders time in an offline session; the window runs in real time"),
     ("render.start", "offline sessions only; the window records with record.toggle"),

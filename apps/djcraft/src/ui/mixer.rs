@@ -1,13 +1,23 @@
 //! Mixer panel: channel strips (gain, EQ, filter, fader, PFL) + crossfader.
 
-use super::{deck_color, theme, widgets};
-use crate::app::{eq_to_knob, knob_to_eq, DjCraftApp};
-use djcraft_i18n::tr;
+use super::{a11y, deck_color, theme, widgets};
+use crate::app::{deck_letter, eq_to_knob, knob_to_eq, DjCraftApp};
+use djcraft_i18n::{tr, trf};
 use egui::{Align, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 
 pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, height: f32) {
+    // Accessibility: the mixer is a named region of the tree (and an F6 stop).
+    let region = a11y::Region::Mixer;
+    let ctx = ui.ctx().clone();
+    let resp = a11y::group(&ctx, region.id(), egui::accesskit::Role::Region, &region.name(), || {
+        panel_body(app, ui, height)
+    });
+    app.view.a11y.region_rect(region, resp.response.rect);
+}
+
+fn panel_body(app: &mut DjCraftApp, ui: &mut egui::Ui, height: f32) -> egui::InnerResponse<()> {
     theme::panel_frame().show(ui, |ui| {
         ui.set_min_height(height - 14.0);
         ui.set_max_height(height - 14.0);
@@ -33,34 +43,63 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, height: f32) {
             for (label, key) in
                 [(tr("Smooth"), "equal_power"), (tr("Linear"), "linear"), (tr("Cut"), "sharp")]
             {
-                if ui
-                    .selectable_label(app.config.crossfader_curve == key, RichText::new(label).small())
-                    .clicked()
-                {
+                let on = app.config.crossfader_curve == key;
+                let r = ui.selectable_label(on, RichText::new(label).small());
+                a11y::toggle(&r, &trf!("{curve}: crossfader curve", curve = label), on);
+                if r.clicked() {
                     app.run("mixer.crossfader_curve.set", json!({"curve": key}));
                 }
             }
         });
-    });
+    })
+}
+
+/// The filter knob's value in words: off, or how far low-pass or high-pass it is.
+fn filter_text(v: f32) -> String {
+    let pct = format!("{:.0}", v.abs() * 100.0);
+    if v.abs() < 0.005 {
+        tr("off").to_string()
+    } else if v < 0.0 {
+        trf!("low-pass {percent} %", percent = pct)
+    } else {
+        trf!("high-pass {percent} %", percent = pct)
+    }
 }
 
 fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
     let accent = deck_color(d);
     let knob = 34.0;
+    let letter = deck_letter(d);
     ui.label(RichText::new(format!("{}", crate::app::deck_letter(d))).strong().color(accent));
     let mut gain = app.decks[d].gain_db;
-    if widgets::knob_colored(ui, &mut gain, -24.0, 12.0, 0.0, tr("Gain"), knob, accent, true).changed() {
+    let r = widgets::knob_colored(ui, &mut gain, -24.0, 12.0, 0.0, tr("Gain"), knob, accent, true);
+    app.view.a11y.region_entry(a11y::Region::Mixer, r.id);
+    a11y::slider(&r, &a11y::decibels(&trf!("Gain, deck {deck}", deck = letter), gain, -24.0, 12.0));
+    if r.changed() {
         app.run("deck.gain.set", json!({"deck": d + 1, "db": gain}));
     }
+    let names = [
+        trf!("Low: low EQ, deck {deck}", deck = letter),
+        trf!("Mid: mid EQ, deck {deck}", deck = letter),
+        trf!("Hi: high EQ, deck {deck}", deck = letter),
+    ];
     for (band, label) in [tr("Hi"), tr("Mid"), tr("Low")].iter().enumerate().map(|(i, l)| (2 - i, l)) {
         let mut k = eq_to_knob(app.decks[d].eq[band]);
-        if widgets::knob_colored(ui, &mut k, 0.0, 1.0, 0.5, label, knob, accent, true).changed() {
+        let r = widgets::knob_colored(ui, &mut k, 0.0, 1.0, 0.5, label, knob, accent, true);
+        let db = knob_to_eq(k);
+        let mut v = a11y::decibels(&names[band], db, -26.0, djcraft_dsp::eq::MAX_BOOST_DB);
+        (v.value, v.min, v.max, v.step) = (f64::from(k), 0.0, 1.0, 0.02);
+        if db <= djcraft_dsp::eq::KILL_DB {
+            v.text = tr("kill").to_string();
+        }
+        a11y::slider(&r, &v);
+        if r.changed() {
             let band = ["low", "mid", "high"][band];
             app.run("mixer.channel.eq.set", json!({"deck": d + 1, "band": band, "db": knob_to_eq(k)}));
         }
     }
     let mut filter = app.decks[d].filter;
-    if widgets::knob_colored(
+    let r = widgets::knob_colored(
         ui,
         &mut filter,
         -1.0,
@@ -70,16 +109,28 @@ fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
         knob,
         theme::tokens().filter,
         true,
-    )
-    .changed()
-    {
+    );
+    a11y::slider(
+        &r,
+        &a11y::SliderValue {
+            name: &trf!("Filter, deck {deck}", deck = letter),
+            value: f64::from(filter),
+            min: -1.0,
+            max: 1.0,
+            step: 0.04,
+            text: filter_text(filter),
+        },
+    );
+    if r.changed() {
         app.run("mixer.channel.filter.set", json!({"deck": d + 1, "value": filter}));
     }
     // PFL.
     let shared = app.engine.shared().clone();
     let st = &shared.decks[d];
     let pfl = st.pfl.load(Ordering::Relaxed);
-    if widgets::toggle(ui, "🎧", pfl, theme::tokens().good).on_hover_text(tr("Headphone cue")).clicked() {
+    let r = widgets::toggle(ui, "🎧", pfl, theme::tokens().good).on_hover_text(tr("Headphone cue"));
+    a11y::toggle(&r, &trf!("Headphone cue, deck {deck}", deck = letter), pfl);
+    if r.clicked() {
         app.run("mixer.channel.pfl", json!({"deck": d + 1, "on": !pfl}));
     }
     // Fader + meter.
@@ -111,14 +162,27 @@ fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
         if response.double_clicked() {
             app.run("mixer.channel.volume.set", json!({"deck": d + 1, "value": 1.0}));
         }
+        a11y::slider(&response, &a11y::percent(&trf!("Volume, deck {deck}", deck = letter), v));
+        if let Some(t) = a11y::slider_keys(&response, v, 0.0, 1.0, 1.0, a11y::Steps::of_range(0.0, 1.0)) {
+            app.run("mixer.channel.volume.set", json!({"deck": d + 1, "value": t}));
+        }
         let (l, r) = (st.peak_l.get(), st.peak_r.get());
-        widgets::vu_vertical(ui, l, r, Vec2::new(12.0, fader_h));
+        widgets::vu_vertical(ui, l, r, Vec2::new(12.0, fader_h), &trf!("Level, deck {deck}", deck = letter));
     });
     // Crossfader assignment.
     let assign = app.decks[d].xfader_assign;
     ui.horizontal(|ui| {
-        for (label, side, name) in [("A", -1i8, "left"), ("—", 0, "thru"), ("B", 1, "right")] {
-            if ui.selectable_label(assign == side, RichText::new(label).small()).clicked() {
+        let names = [
+            trf!("A: crossfader side A, deck {deck}", deck = letter),
+            trf!("Thru: not on the crossfader, deck {deck}", deck = letter),
+            trf!("B: crossfader side B, deck {deck}", deck = letter),
+        ];
+        for (i, (label, side, name)) in
+            [("A", -1i8, "left"), ("—", 0, "thru"), ("B", 1, "right")].into_iter().enumerate()
+        {
+            let r = ui.selectable_label(assign == side, RichText::new(label).small());
+            a11y::toggle(&r, &names[i], assign == side);
+            if r.clicked() {
                 app.run("mixer.channel.crossfader_assign", json!({"deck": d + 1, "side": name}));
             }
         }
@@ -166,5 +230,26 @@ fn crossfader(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     }
     if response.double_clicked() {
         app.run("mixer.crossfader.set", json!({"value": 0.5}));
+    }
+    // Accessibility: a slider from A (0 %) to B (100 %); Delete centres it.
+    let x = app.mixer.crossfader;
+    let text = if (x - 0.5).abs() < 0.005 {
+        tr("centre").to_string()
+    } else {
+        trf!("{percent} % towards B", percent = format!("{:.0}", x * 100.0))
+    };
+    a11y::slider(
+        &response,
+        &a11y::SliderValue {
+            name: tr("Crossfader"),
+            value: f64::from(x),
+            min: 0.0,
+            max: 1.0,
+            step: 0.02,
+            text,
+        },
+    );
+    if let Some(t) = a11y::slider_keys(&response, x, 0.0, 1.0, 0.5, a11y::Steps::of_range(0.0, 1.0)) {
+        app.run("mixer.crossfader.set", json!({"value": t}));
     }
 }

@@ -4,6 +4,7 @@
 //! also works from the keyboard layer, a controller mapping and automation. Buttons are plain
 //! egui buttons: Tab reaches them and Space/Enter presses them.
 
+use super::a11y::{self, Named};
 use super::{theme, widgets};
 use crate::app::DjCraftApp;
 use djcraft_i18n::{tr, trf};
@@ -22,6 +23,8 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
     let local_bpm = map.as_deref().map(|m| m.bpm_at(pos)).unwrap_or(0.0);
     let variable = map.as_deref().is_some_and(|m| m.is_variable());
     let fine = |ui: &Ui| ui.input(|i| i.modifiers.shift);
+    // Accessibility: names say what each short or symbol label does, and on which deck.
+    let letter = crate::app::deck_letter(d);
 
     ui.horizontal(|ui| {
         if compact {
@@ -30,7 +33,9 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             ui.label(RichText::new(tr("GRID")).small().strong().color(theme::tokens().dim));
         }
         let taps = app.decks[d].perf.tap.count();
-        if widgets::toggle(ui, tr("TAP"), false, theme::tokens().accent)
+        let tap = widgets::toggle(ui, tr("TAP"), false, theme::tokens().accent);
+        a11y::button(&tap, &trf!("TAP: tap the grid tempo, deck {deck}", deck = letter));
+        if tap
             .on_hover_text(trf!(
                 "Tap tempo for the grid segment at the playhead (average of up to 8 intervals) · taps: {taps}",
                 taps = taps
@@ -40,25 +45,26 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             app.run("deck.grid.tap", json!({"deck": deck_no}));
         }
         ui.add_enabled_ui(has_grid, |ui| {
-            if ui.small_button("×2").on_hover_text(tr("Double every tempo of the grid")).clicked() {
+            if ui.small_button("×2").named(&trf!("Double the grid tempo, deck {deck}", deck = letter)).on_hover_text(tr("Double every tempo of the grid")).clicked() {
                 app.run("deck.grid.scale", json!({"deck": deck_no, "factor": "double"}));
             }
-            if ui.small_button("÷2").on_hover_text(tr("Halve every tempo of the grid")).clicked() {
+            if ui.small_button("÷2").named(&trf!("Halve the grid tempo, deck {deck}", deck = letter)).on_hover_text(tr("Halve every tempo of the grid")).clicked() {
                 app.run("deck.grid.scale", json!({"deck": deck_no, "factor": "halve"}));
             }
             if ui
                 .small_button(tr("1ST"))
+                .named(&trf!("1ST: put a beat at the playhead, deck {deck}", deck = letter))
                 .on_hover_text(tr("Put a beat at the playhead (a steady grid moves its first beat here)"))
                 .clicked()
             {
                 app.run("deck.grid.first_beat_here", json!({"deck": deck_no}));
             }
-            if ui.small_button("◀").on_hover_text(tr("Move the whole grid earlier (5 ms, shift: 1 ms)")).clicked()
+            if ui.small_button("◀").named(&trf!("Move the grid earlier, deck {deck}", deck = letter)).on_hover_text(tr("Move the whole grid earlier (5 ms, shift: 1 ms)")).clicked()
             {
                 let ms = if fine(ui) { -1.0 } else { -5.0 };
                 app.run("deck.grid.shift", json!({"deck": deck_no, "ms": ms}));
             }
-            if ui.small_button("▶").on_hover_text(tr("Move the whole grid later (5 ms, shift: 1 ms)")).clicked()
+            if ui.small_button("▶").named(&trf!("Move the grid later, deck {deck}", deck = letter)).on_hover_text(tr("Move the whole grid later (5 ms, shift: 1 ms)")).clicked()
             {
                 let ms = if fine(ui) { 1.0 } else { 5.0 };
                 app.run("deck.grid.shift", json!({"deck": deck_no, "ms": ms}));
@@ -66,6 +72,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             for (label, delta) in [("−.1", -0.1), ("−.01", -0.01)] {
                 if ui
                     .small_button(label)
+                    .named(&trf!("{step}: lower the segment tempo, deck {deck}", step = label, deck = letter))
                     .on_hover_text(tr("Lower the tempo of the segment at the playhead"))
                     .clicked()
                 {
@@ -77,6 +84,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             for (label, delta) in [("+.01", 0.01), ("+.1", 0.1)] {
                 if ui
                     .small_button(label)
+                    .named(&trf!("{step}: raise the segment tempo, deck {deck}", step = label, deck = letter))
                     .on_hover_text(tr("Raise the tempo of the segment at the playhead"))
                     .clicked()
                 {
@@ -103,6 +111,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
         ui.add_enabled_ui(has_grid, |ui| {
             if ui
                 .small_button(tr("ADD"))
+                .named(&trf!("ADD: anchor the nearest beat at the playhead, deck {deck}", deck = letter))
                 .on_hover_text(tr(
                     "Add an anchor: pin the nearest beat to the playhead (put the playhead on a beat first)",
                 ))
@@ -112,6 +121,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             }
             if ui
                 .small_button("A◀")
+                .named(&trf!("Move the nearest anchor earlier, deck {deck}", deck = letter))
                 .on_hover_text(tr("Move the anchor nearest the playhead earlier (5 ms, shift: 1 ms)"))
                 .clicked()
             {
@@ -120,6 +130,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             }
             if ui
                 .small_button("A▶")
+                .named(&trf!("Move the nearest anchor later, deck {deck}", deck = letter))
                 .on_hover_text(tr("Move the anchor nearest the playhead later (5 ms, shift: 1 ms)"))
                 .clicked()
             {
@@ -129,6 +140,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             ui.add_enabled_ui(variable, |ui| {
                 if ui
                     .small_button(tr("DEL"))
+                    .named(&trf!("DEL: delete the nearest anchor, deck {deck}", deck = letter))
                     .on_hover_text(tr("Delete the anchor nearest the playhead"))
                     .clicked()
                 {
@@ -144,10 +156,12 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             }
             let resp = ui
                 .add(egui::DragValue::new(&mut bpm).range(20.0..=400.0).speed(0.05).max_decimals(2))
+                .labelled(&trf!("Segment tempo in BPM, deck {deck}", deck = letter))
                 .on_hover_text(tr("Segment tempo: the BPM SET gives the grid segment at the playhead"));
             let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let set = ui
                 .small_button(tr("SET"))
+                .named(&trf!("SET: give the segment this tempo, deck {deck}", deck = letter))
                 .on_hover_text(tr("Give the segment at the playhead this tempo"))
                 .clicked();
             let edited = (edited || resp.changed()) && !(set || enter);
@@ -159,6 +173,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
         ui.add_enabled_ui(loaded && !app.decks[d].grid.analysing(), |ui| {
             if ui
                 .small_button(tr("STEADY"))
+                .named(&trf!("STEADY: re-analyse as one tempo, deck {deck}", deck = letter))
                 .on_hover_text(tr("Re-analyse the grid as one steady tempo"))
                 .clicked()
             {
@@ -166,6 +181,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
             }
             if ui
                 .small_button(tr("VARIABLE"))
+                .named(&trf!("VARIABLE: re-analyse following the tempo, deck {deck}", deck = letter))
                 .on_hover_text(tr(
                     "Re-analyse the grid following a tempo that moves (live recordings, tempo changes)",
                 ))

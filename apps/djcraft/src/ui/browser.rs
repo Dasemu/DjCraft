@@ -1,5 +1,6 @@
 //! Library browser: sidebar (playlists / folders / sampler / history) + track table.
 
+use super::a11y::{self, Named};
 use super::theme::deck_colors;
 use super::{fmt_time_short, theme, widgets};
 use crate::app::{DjCraftApp, SidebarTab};
@@ -12,6 +13,27 @@ use std::path::PathBuf;
 
 pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
     super::smart_playlists::editor_window(app, ctx);
+    let region = a11y::Region::Browser;
+    let a11y_ctx = ctx.clone();
+    let panel = a11y::group(&a11y_ctx, region.id(), egui::accesskit::Role::Region, &region.name(), || {
+        panel_body(app, ctx)
+    });
+    app.view.a11y.region_rect(region, panel.response.rect);
+    // The panel's resize edge (egui's own drag handle): drag only, so it is named for what it is.
+    let handle = egui::Id::new("browser").with("__resize");
+    if let Some(r) = ctx.read_response(handle) {
+        a11y::surface(
+            ctx,
+            handle,
+            r.rect,
+            egui::accesskit::Role::Splitter,
+            tr("Library height (drag)"),
+            None,
+        );
+    }
+}
+
+fn panel_body(app: &mut DjCraftApp, ctx: &egui::Context) -> egui::InnerResponse<()> {
     egui::TopBottomPanel::bottom("browser")
         .resizable(true)
         .default_height(300.0)
@@ -41,7 +63,7 @@ pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
                     }
                 });
             });
-        });
+        })
 }
 
 fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
@@ -93,6 +115,7 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         let selected = app.browser.query.playlist == Some(pl.id);
         if app.view.renaming == Some(pl.id) {
             let r = ui.text_edit_singleline(&mut app.view.rename_text);
+            a11y::name(&r, &trf!("New name for {playlist}", playlist = pl.name));
             if r.lost_focus() {
                 if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !app.view.rename_text.trim().is_empty() {
                     let name = app.view.rename_text.trim().to_string();
@@ -111,7 +134,7 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         if let Some(id) = r.dnd_release_payload::<i64>() {
             app.run("library.playlist.add", json!({"playlist": pl.id, "track_id": *id}));
         }
-        r.context_menu(|ui| {
+        a11y::context_menu(ui, &r, &mut |ui| {
             if ui.button(tr("Rename")).clicked() {
                 app.view.renaming = Some(pl.id);
                 app.view.rename_text = pl.name.clone();
@@ -135,8 +158,11 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 .hint_text(tr("New playlist"))
                 .desired_width(140.0),
         );
+        a11y::name(&r, tr("New playlist name"));
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (ui.button("+").clicked() || enter) && !app.view.new_playlist.trim().is_empty() {
+        if (ui.button("+").named(tr("Create the playlist")).clicked() || enter)
+            && !app.view.new_playlist.trim().is_empty()
+        {
             let name = app.view.new_playlist.trim().to_string();
             app.run("library.playlist.create", json!({"name": name}));
             app.view.new_playlist.clear();
@@ -159,7 +185,7 @@ fn folders(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         if r.clicked() {
             app.run("library.filter", json!({"folder": root}));
         }
-        r.context_menu(|ui| {
+        a11y::context_menu(ui, &r, &mut |ui| {
             if ui.button(tr("Rescan")).clicked() {
                 app.run("library.scan", json!({}));
                 ui.close_menu();
@@ -208,43 +234,52 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 .hint_text(tr("🔍 Search title, artist, album, genre…"))
                 .desired_width(260.0),
         );
+        // Accessibility: the hint is the visible label; F6 lands here.
+        a11y::name(&r, tr("Search title, artist, album, genre"));
+        app.view.a11y.region_entry(a11y::Region::Browser, r.id);
         if r.changed() {
             app.run("library.search", json!({"text": text, "limit": 1}));
         }
-        if !app.browser.query.text.is_empty() && ui.small_button("✕").clicked() {
+        if !app.browser.query.text.is_empty() && ui.small_button("✕").named(tr("Clear the search")).clicked()
+        {
             app.run("library.search", json!({"text": "", "limit": 1}));
         }
         ui.label(RichText::new(tr("Sort")).small().color(theme::tokens().dim));
         let mut sort = app.browser.query.sort;
-        egui::ComboBox::from_id_salt("sort").selected_text(tr(sort.label())).width(90.0).show_ui(ui, |ui| {
-            for s in SortBy::ALL {
-                ui.selectable_value(&mut sort, s, tr(s.label()));
-            }
-        });
+        let combo = egui::ComboBox::from_id_salt("sort").selected_text(tr(sort.label())).width(90.0).show_ui(
+            ui,
+            |ui| {
+                for s in SortBy::ALL {
+                    ui.selectable_value(&mut sort, s, tr(s.label()));
+                }
+            },
+        );
+        a11y::combo(&combo.response, tr("Sort"), tr(app.browser.query.sort.label()));
         if sort != app.browser.query.sort {
             let desc = app.browser.query.descending;
             app.run("library.sort", json!({"by": sort_id(sort), "descending": desc}));
         }
-        if ui.selectable_label(app.browser.query.descending, "⇅").on_hover_text(tr("Reverse order")).clicked()
-        {
+        let rev = ui.selectable_label(app.browser.query.descending, "⇅").on_hover_text(tr("Reverse order"));
+        a11y::toggle(&rev, tr("Reverse order"), app.browser.query.descending);
+        if rev.clicked() {
             let (by, desc) = (sort_id(app.browser.query.sort), !app.browser.query.descending);
             app.run("library.sort", json!({"by": by, "descending": desc}));
         }
         // Key-compatible filter against the focused deck.
         let active = app.browser.query.compatible_key.is_some();
-        if ui
+        let r = ui
             .selectable_label(active, RichText::new(tr("♯ Key match")).small())
-            .on_hover_text(tr("Only show tracks harmonically compatible with the focused deck"))
-            .clicked()
-        {
+            .on_hover_text(tr("Only show tracks harmonically compatible with the focused deck"));
+        a11y::toggle(&r, tr("Key match: only tracks in a key compatible with the focused deck"), active);
+        if r.clicked() {
             app.run("library.filter", json!({"key_match": !active}));
         }
         let bpm_active = app.browser.query.bpm_range.is_some();
-        if ui
+        let r = ui
             .selectable_label(bpm_active, RichText::new(tr("± BPM")).small())
-            .on_hover_text(tr("Only show tracks within ±8% of the focused deck's BPM"))
-            .clicked()
-        {
+            .on_hover_text(tr("Only show tracks within ±8% of the focused deck's BPM"));
+        a11y::toggle(&r, tr("BPM match: only tracks within 8 % of the focused deck's tempo"), bpm_active);
+        if r.clicked() {
             app.run("library.filter", json!({"bpm_match": !bpm_active}));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -294,6 +329,8 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let total_fixed: f32 = cols.iter().map(|c| c.1).sum::<f32>() + 8.0 * cols.len() as f32;
     let flex = ((ui.available_width() - total_fixed) / 2.0).max(80.0);
     let widths: Vec<f32> = cols.iter().map(|c| if c.1 == 0.0 { flex } else { c.1 }).collect();
+    // Accessibility: the column names, for the header and for each cell.
+    let col_names = [tr("Deck"), tr("Title"), tr("Artist"), tr("BPM"), tr("Key"), tr("Time"), tr("Rating")];
     ui.horizontal(|ui| {
         for (i, (label, _)) in cols.iter().enumerate() {
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(widths[i], 18.0), Sense::click());
@@ -313,6 +350,8 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 6 => Some(SortBy::Rating),
                 _ => None,
             };
+            let sorted = sort.filter(|s| *s == app.browser.query.sort).map(|_| app.browser.query.descending);
+            a11y::table::header(&resp, col_names[i], i, sorted);
             if let (true, Some(s)) = (resp.clicked(), sort) {
                 let desc = app.browser.query.sort == s && !app.browser.query.descending;
                 app.run("library.sort", json!({"by": sort_id(s), "descending": desc}));
@@ -344,12 +383,16 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             scroll = scroll.vertical_scroll_offset((y - 100.0).max(0.0));
         }
     }
+    let table_top = ui.cursor().min;
+    let mut focus_row: Option<usize> = None;
+    let mut key_load = false;
     scroll.show_rows(ui, row_h, rows.len(), |ui, range| {
         for i in range {
             let row = &rows[i];
             let is_sel = selected == Some(i);
-            let (rect, resp) =
-                ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::click());
+            // A stable id per track, so keyboard focus stays on a row as the list scrolls.
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::hover());
+            let resp = ui.interact(rect, egui::Id::new(("track-row", row.id)), Sense::click());
             let painter = ui.painter();
             let deck_idx = loaded_ids.iter().position(|id| *id == Some(row.id));
             let bg = if is_sel {
@@ -391,14 +434,37 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 (Some(a), Some(b)) => a.is_compatible(&b),
                 _ => false,
             };
+            // A compatible key is marked with ✓ as well as the colour.
+            let key_text = if key_ok { format!("{} ✓", row.camelot()) } else { row.camelot() };
             let cells = [
                 (super::video::browser_title(&video_ids, row), text_color),
                 (row.artist.clone(), theme::tokens().dim),
                 (row.bpm.map(|b| format!("{b:.1}")).unwrap_or_else(|| "–".into()), text_color),
-                (row.camelot(), if key_ok { theme::tokens().good } else { text_color }),
+                (key_text, if key_ok { theme::tokens().good } else { text_color }),
                 (fmt_time_short(row.duration_secs), theme::tokens().dim),
                 ("★".repeat(row.rating as usize), theme::tokens().warn),
             ];
+            let state = RowState { index: i, selected: is_sel, deck: deck_idx, key_ok };
+            row_node(&resp, state, row, &cells, &widths, &col_names);
+            if resp.has_focus() {
+                a11y::keep_arrows(&resp);
+                let (up, down, enter) = ui.input(|inp| {
+                    (
+                        inp.key_pressed(egui::Key::ArrowUp),
+                        inp.key_pressed(egui::Key::ArrowDown),
+                        inp.key_pressed(egui::Key::Enter) && !inp.modifiers.ctrl && !inp.modifiers.command,
+                    )
+                });
+                if up && i > 0 {
+                    focus_row = Some(i - 1);
+                } else if down && i + 1 < rows.len() {
+                    focus_row = Some(i + 1);
+                }
+                if enter {
+                    new_selected = Some(i);
+                    key_load = true;
+                }
+            }
             for (c, (text, color)) in cells.iter().enumerate() {
                 let w = widths[c + 1];
                 let clip = egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, row_h));
@@ -418,7 +484,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 load_to = Some((focused, row.clone()));
             }
             resp.dnd_set_drag_payload(row.id);
-            resp.context_menu(|ui| {
+            a11y::context_menu(ui, &resp, &mut |ui| {
                 for d in 0..n_decks {
                     if ui.button(trf!("Load to deck {deck}", deck = crate::app::deck_letter(d))).clicked() {
                         load_to = Some((d, row.clone()));
@@ -468,10 +534,28 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
     });
 
+    a11y::table::frame(
+        ui.ctx(),
+        ui.id().with("track-table"),
+        egui::Rect::from_min_max(table_top, ui.min_rect().max),
+        tr("Tracks"),
+        rows.len(),
+        col_names.len(),
+    );
+    // Keyboard: Up/Down on a focused row select and focus the next one; Enter loads it.
+    if let Some(i) = focus_row {
+        new_selected = Some(i);
+        if let Some(row) = rows.get(i) {
+            ui.memory_mut(|m| m.request_focus(egui::Id::new(("track-row", row.id))));
+        }
+    }
     if new_selected != selected {
         if let Some(i) = new_selected {
             app.run("library.select", json!({"index": i + 1}));
         }
+    }
+    if key_load {
+        app.run("deck.load.selected", json!({"deck": app.focused_deck + 1}));
     }
     if let Some((d, row)) = load_to {
         app.run("deck.load", json!({"deck": d + 1, "track_id": row.id}));
@@ -489,4 +573,49 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         app.run("library.rating.set", json!({"track_id": id, "rating": r}));
     }
     let _ = widgets::toggle; // keep module import used in all builds
+}
+
+/// Where a row is and what marks it.
+struct RowState {
+    index: usize,
+    selected: bool,
+    /// The deck the track is loaded on.
+    deck: Option<usize>,
+    /// Its key is compatible with the focused deck's.
+    key_ok: bool,
+}
+
+/// A track row's accessibility node: the row (selected or not) and a cell per column.
+fn row_node(
+    resp: &egui::Response,
+    state: RowState,
+    row: &TrackRow,
+    cells: &[(String, Color32); 6],
+    widths: &[f32],
+    columns: &[&str; 7],
+) {
+    let mut x = resp.rect.left();
+    let mut nodes = Vec::with_capacity(7);
+    let RowState { index: i, selected, deck, key_ok } = state;
+    let deck_text =
+        deck.map(|d| trf!("on deck {deck}", deck = crate::app::deck_letter(d))).unwrap_or_default();
+    for (c, w) in widths.iter().enumerate() {
+        let r = egui::Rect::from_min_size(egui::pos2(x, resp.rect.top()), egui::vec2(*w, resp.rect.height()));
+        x += w + 8.0;
+        let value = if c == 0 {
+            deck_text.clone()
+        } else {
+            cells.get(c - 1).map(|(t, _)| t.clone()).unwrap_or_default()
+        };
+        nodes.push((columns[c].to_string(), value, r));
+    }
+    let mut name = trf!("{title}, {artist}", title = row.title, artist = row.artist);
+    if !deck_text.is_empty() {
+        name = trf!("{track}, {deck}", track = name, deck = deck_text);
+    }
+    if key_ok {
+        name = trf!("{track}, key compatible", track = name);
+    }
+    a11y::table::row(resp, i, selected, &name, &nodes);
+    a11y::describe(resp, tr("Up/Down: select · Enter: load to the focused deck · Ctrl+Enter: add to the queue · Shift+F10: menu"));
 }

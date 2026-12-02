@@ -346,7 +346,7 @@ session has none of them:
 
 <!-- commands:window:begin -->
 
-27 window commands (`djcraft --control` and the keyboard run them; `djcraft-cli` has no window).
+28 window commands (`djcraft --control` and the keyboard run them; `djcraft-cli` has no window).
 Generated like the table above: `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft command_coverage`.
 
 | Id | What it does | Parameters | Effect |
@@ -377,5 +377,6 @@ Generated like the table above: `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft com
 | `ui.theme.export` | Write the selected theme, in full, as a TOML file to edit (see docs/THEMES.md). | `path` path | files |
 | `ui.theme.open_folder` | Open the folder of theme files in the system's file manager. | — | changes |
 | `ui.video_output.geometry` | Remember where the video output window is and how big (a window event, saved when the window closes or settings are next saved). | `x` number -100000–100000; `y` number -100000–100000; `width` number 1–100000; `height` number 1–100000; [`monitor_width` number 1–100000]; [`monitor_height` number 1–100000] | changes |
+| `ui.accessibility_tree` | The window's accessibility tree, as screen readers get it: each node's role, name, value, states (pressed, checked, disabled, expanded, selected, live), whether it is editable, adjustable and focusable, and its bounds in points. `flat` lists the nodes without nesting; `focusable` keeps only the nodes that take keyboard focus (and implies `flat`). | [`flat` boolean]; [`focusable` boolean] | query |
 | `ui.video_mixer.toggle` | Show or hide the video mixer window. | [`show` boolean] | changes |
 <!-- commands:window:end -->

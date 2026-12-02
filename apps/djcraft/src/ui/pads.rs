@@ -1,5 +1,6 @@
 //! Performance pads (with mode selector). The beat grid editor is in `grid_editor.rs`.
 
+use super::a11y::{self, Named};
 use super::theme::hot_cue_colors;
 use super::{theme, widgets};
 use crate::app::DjCraftApp;
@@ -31,7 +32,7 @@ pub fn row(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, compact: bool, acc
 fn mode_selector(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, compact: bool) {
     let cur = app.decks[d].perf.pad_mode;
     let mut chosen = cur;
-    egui::ComboBox::from_id_salt(("padmode", d))
+    let combo = egui::ComboBox::from_id_salt(("padmode", d))
         .width(if compact { 52.0 } else { 64.0 })
         .selected_text(RichText::new(tr(cur.label())).size(theme::tokens().font_small).strong())
         .show_ui(ui, |ui| {
@@ -41,6 +42,7 @@ fn mode_selector(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, compact: boo
         })
         .response
         .on_hover_text(tr(cur.help()));
+    a11y::combo(&combo, &trf!("Pad mode, deck {deck}", deck = crate::app::deck_letter(d)), tr(cur.label()));
     if chosen != cur {
         let name = djcraft_midi::action::PAD_MODE_NAMES.get(chosen.index()).copied().unwrap_or("hot_cue");
         app.run("deck.pad_mode.set", json!({"deck": d + 1, "mode": name}));
@@ -92,6 +94,16 @@ fn pad(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize, size: Vec2, 
         }
     };
     let r = widgets::pad(ui, &label, color, lit, size);
+    // Accessibility: the pad's label, what it does in this mode, and the deck.
+    let pad_name = trf!(
+        "{label}: {mode} pad {n}, deck {deck}",
+        label = label,
+        mode = tr(mode.label()),
+        n = i + 1,
+        deck = crate::app::deck_letter(d)
+    );
+    a11y::toggle(&r, &pad_name, lit);
+    a11y::describe(&r, tr("Space or Enter: press (hold to preview) · Delete: clear · Shift+F10: menu"));
     let r = match mode {
         PadMode::HotCue if cue_set => r.on_hover_text(if perf.cue_label(i).is_empty() {
             trf!("Hot cue {n} · right-click: label, colour, delete", n = i + 1)
@@ -111,18 +123,22 @@ fn pad(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize, size: Vec2, 
 
     // Press/release edge detection (primary button, no shift).
     let shift = ui.input(|inp| inp.modifiers.shift);
-    let down = r.is_pointer_button_down_on() && ui.input(|inp| inp.pointer.primary_down()) && !shift;
+    // Space or Enter held on the focused pad press it as the mouse button does.
+    a11y::key_hold(&r);
+    let down = (r.is_pointer_button_down_on() && ui.input(|inp| inp.pointer.primary_down()) && !shift)
+        || a11y::key_held(&r);
     let was = app.view.pad_held[d][i];
     let pad_cmd = |pressed: bool| json!({"deck": d + 1, "index": i + 1, "pressed": pressed});
     if down != was {
         app.view.pad_held[d][i] = down;
         app.run("deck.pad", pad_cmd(down));
-    } else if !down && !was && !shift && r.clicked() {
+    } else if !down && !was && !shift && r.clicked() && !a11y::clicked_by_key(&r) {
         // Press and release inside one frame: still a tap.
         app.run("deck.pad", pad_cmd(true));
         app.run("deck.pad", pad_cmd(false));
     }
-    if shift && r.clicked() {
+    let delete_key = r.has_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Delete));
+    if (shift && r.clicked()) || delete_key {
         match mode {
             PadMode::HotCue => app.run("deck.hot_cue.delete", json!({"deck": d + 1, "index": i + 1})),
             PadMode::SavedLoop => app.run("deck.saved_loop.delete", json!({"deck": d + 1, "index": i + 1})),
@@ -132,10 +148,10 @@ fn pad(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize, size: Vec2, 
 
     match mode {
         PadMode::HotCue if cue_set => {
-            r.context_menu(|ui| hot_cue_menu(app, ui, d, i));
+            a11y::context_menu(ui, &r, &mut |ui| hot_cue_menu(app, ui, d, i));
         }
         PadMode::SavedLoop => {
-            r.context_menu(|ui| saved_loop_menu(app, ui, d, i));
+            a11y::context_menu(ui, &r, &mut |ui| saved_loop_menu(app, ui, d, i));
         }
         _ => {}
     }
@@ -159,6 +175,7 @@ fn hot_cue_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) {
         let mut label = meta.label.clone();
         if ui
             .add(egui::TextEdit::singleline(&mut label).char_limit(MAX_LABEL_CHARS).desired_width(120.0))
+            .labelled(&trf!("Hot cue {n} label", n = i + 1))
             .changed()
         {
             app.run("deck.hot_cue.style", with(json!({"label": label})));
@@ -168,6 +185,7 @@ fn hot_cue_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) {
         for (k, c) in hot_cue_colors().iter().enumerate() {
             let selected = meta.color.map(|v| v == color_to_u32(*c)).unwrap_or(k == i);
             let (rect, resp) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
+            a11y::toggle(&resp, &trf!("Colour {n}", n = k + 1), selected);
             ui.painter().rect_filled(rect, 3.0, *c);
             if selected {
                 ui.painter().rect_stroke(
@@ -200,6 +218,7 @@ fn saved_loop_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) 
             let mut label = l.label.clone();
             if ui
                 .add(egui::TextEdit::singleline(&mut label).char_limit(MAX_LABEL_CHARS).desired_width(120.0))
+                .labelled(&trf!("Saved loop {n} label", n = i + 1))
                 .changed()
             {
                 app.run("deck.saved_loop.label", json!({"deck": d + 1, "index": i + 1, "label": label}));

@@ -1,8 +1,9 @@
 //! Waveform rendering: scrolling detail view and full-track overview.
 
-use super::theme;
 use super::theme::hot_cue_colors;
+use super::{a11y, fmt_time, theme};
 use djcraft_analysis::{TempoMap, WaveformSummary};
+use djcraft_i18n::{tr, trf};
 use egui::{Color32, CornerRadius, Pos2, Rect, Stroke, Ui};
 
 pub struct WaveMarkers {
@@ -261,8 +262,66 @@ pub fn scrolling(
     }
 }
 
+/// What the waveform's beat grid says, for its accessibility description, with the keys.
+pub fn describe_grid(grid: Option<&TempoMap>, loaded: bool) -> String {
+    let keys = tr("Left/Right: move 1 s (Shift: 0.1 s) · PageUp/PageDown: jump 4 beats · Home/End: start/end · + and −: zoom");
+    match grid {
+        Some(g) if g.is_variable() => trf!("Variable beat grid. {keys}", keys = keys),
+        Some(g) => trf!("Beat grid at {bpm} BPM. {keys}", bpm = format!("{:.2}", g.bpm_at(0.0)), keys = keys),
+        None if loaded => trf!("No beat grid. {keys}", keys = keys),
+        None => tr("No track loaded").to_string(),
+    }
+}
+
+/// The cue, hot cue and loop markers of the overview as accessibility nodes under it ("Hot cue 1
+/// at 0:32.0"), so they are not only coloured lines.
+pub fn marker_nodes(ctx: &egui::Context, parent: &egui::Response, markers: &WaveMarkers, duration: f64) {
+    if duration <= 0.0 {
+        return;
+    }
+    let rect = parent.rect;
+    let at = |t: f64| {
+        let x = rect.left() + (t / duration).clamp(0.0, 1.0) as f32 * rect.width();
+        Rect::from_min_max(Pos2::new(x - 1.0, rect.top()), Pos2::new(x + 1.0, rect.bottom()))
+    };
+    let mut nodes: Vec<(egui::Id, Rect, String)> = Vec::new();
+    if let Some(c) = markers.cue {
+        nodes.push((parent.id.with("cue"), at(c), trf!("Cue at {time}", time = fmt_time(c))));
+    }
+    for (i, hc) in markers.hot_cues.iter().enumerate() {
+        if let Some(t) = hc {
+            let label = markers.hot_cue_labels.get(i).map(String::as_str).unwrap_or("");
+            let name = if label.is_empty() {
+                trf!("Hot cue {n} at {time}", n = i + 1, time = fmt_time(*t))
+            } else {
+                trf!("Hot cue {n} at {time}: {label}", n = i + 1, time = fmt_time(*t), label = label)
+            };
+            nodes.push((parent.id.with(("hot_cue", i)), at(*t), name));
+        }
+    }
+    if let Some((s, e)) = markers.loop_region {
+        nodes.push((
+            parent.id.with("loop"),
+            at(s).union(at(e)),
+            trf!("Active loop from {start} to {end}", start = fmt_time(s), end = fmt_time(e)),
+        ));
+    }
+    for (i, (s, e, _)) in markers.saved_loops.iter().enumerate() {
+        nodes.push((
+            parent.id.with(("saved_loop", i)),
+            at(*s).union(at(*e)),
+            trf!("Saved loop from {start} to {end}", start = fmt_time(*s), end = fmt_time(*e)),
+        ));
+    }
+    ctx.with_accessibility_parent(parent.id, || {
+        for (id, r, name) in nodes {
+            a11y::surface(ctx, id, r, egui::accesskit::Role::Label, &name, None);
+        }
+    });
+}
+
 /// Draw the whole-track overview with the current position; returns a click
-/// position as a fraction if the user clicked/dragged.
+/// position as a fraction if the user clicked/dragged, and the overview's response.
 #[allow(clippy::too_many_arguments)]
 pub fn overview(
     ui: &mut Ui,
@@ -273,7 +332,7 @@ pub fn overview(
     accent: Color32,
     markers: &WaveMarkers,
     duration: f64,
-) -> Option<f64> {
+) -> (Option<f64>, egui::Response) {
     let response = ui.interact(rect, ui.id().with(("overview", id_salt)), egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::same(theme::tokens().radius_sm), theme::tokens().wave_bg);
@@ -360,8 +419,8 @@ pub fn overview(
 
     if response.clicked() || response.dragged() {
         if let Some(p) = response.interact_pointer_pos() {
-            return Some(((p.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64);
+            return (Some(((p.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64), response);
         }
     }
-    None
+    (None, response)
 }

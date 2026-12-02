@@ -222,13 +222,30 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             // Row buttons on the right.
             let bx = rect.right() - btn_w - 4.0;
             let mut b = 0.0;
+            // Accessibility: each row is a table row with its cells; its buttons say which track.
+            let columns = [tr("Position"), tr("Title"), tr("Artist"), tr("BPM"), tr("Key"), tr("Time")];
+            let mut cx = rect.left() + 6.0;
+            let cell_nodes: Vec<(String, String, egui::Rect)> = cells
+                .iter()
+                .enumerate()
+                .map(|(c, (text, _))| {
+                    let r = egui::Rect::from_min_size(egui::pos2(cx, rect.top()), egui::vec2(widths[c], row_h));
+                    cx += widths[c] + 8.0;
+                    (columns[c].to_string(), text.clone(), r)
+                })
+                .collect();
+            let row_name = trf!("{n}. {title}, {artist}", n = i + 1, title = row.title, artist = row.artist);
+            super::a11y::table::row(&resp, i, false, &row_name, &cell_nodes);
+            super::a11y::describe(&resp, tr("Enter: load to the focused deck · Shift+F10: menu"));
+            if resp.has_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Enter)) {
+                load = Some((i, app.focused_deck.min(1)));
+            }
             let mut button = |ui: &mut egui::Ui, label: &str, tip: &str, enabled: bool| -> bool {
                 let r = egui::Rect::from_min_size(egui::pos2(bx + b, rect.top() + 1.0), egui::vec2(22.0, row_h - 2.0));
                 b += 24.0;
-                ui.put(r, egui::Button::new(RichText::new(label).small()).small().frame(false).sense(if enabled { Sense::click() } else { Sense::hover() }))
-                    .on_hover_text(tip)
-                    .clicked()
-                    && enabled
+                let resp = ui.put(r, egui::Button::new(RichText::new(label).small()).small().frame(false).sense(if enabled { Sense::click() } else { Sense::hover() }));
+                super::a11y::button(&resp, &trf!("{action}: {title}", action = tip, title = row.title));
+                resp.on_hover_text(tip).clicked() && enabled
             };
             if button(ui, "↑", tr("Move up"), i > 0) {
                 mv = Some((i, i - 1));
@@ -258,7 +275,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             } else if let Some(id) = resp.dnd_release_payload::<i64>() {
                 insert = Some((i, *id));
             }
-            resp.context_menu(|ui| {
+            super::a11y::context_menu(ui, &resp, &mut |ui| {
                 if ui.button(tr("Load to deck A")).clicked() {
                     load = Some((i, 0));
                     ui.close_menu();

@@ -1,5 +1,7 @@
 //! UI composition.
 
+// Accessibility (rule 21): names, keys, focus, live region.
+pub mod a11y;
 pub mod broadcast;
 pub mod browser;
 pub mod deck;
@@ -33,26 +35,58 @@ use egui::{Align, Color32, Layout, RichText};
 use std::sync::atomic::Ordering;
 
 pub fn draw(app: &mut DjCraftApp, ctx: &egui::Context) {
+    a11y::begin_frame(app, ctx);
     // The UI scale is a setting (`settings.set ui_scale`); the zoom follows it.
     if (ctx.zoom_factor() - app.config.ui_scale).abs() > 1e-3 {
         ctx.set_zoom_factor(app.config.ui_scale);
     }
-    top_bar(app, ctx);
+    let top = ctx.clone();
+    a11y::group(
+        &top,
+        a11y::Region::TopBar.id(),
+        egui::accesskit::Role::Toolbar,
+        &a11y::Region::TopBar.name(),
+        || top_bar(app, ctx),
+    );
+    // Accessibility: Tab follows the visual order (decks and mixer, then the library), so the
+    // decks area is drawn before the bottom panels, in the rect they left last frame.
+    let central = app.view.a11y.central_rect;
+    if let Some(rect) = central {
+        central_area(app, ctx, rect);
+    }
     status_bar(app, ctx);
     browser::panel(app, ctx);
+    let avail = egui::emath::GuiRounding::round_ui(ctx.available_rect());
+    match central {
+        None => central_area(app, ctx, avail),
+        Some(rect) if rect != avail => ctx.request_repaint(),
+        Some(_) => {}
+    }
+    app.view.a11y.central_rect = Some(avail);
+    settings::windows(app, ctx);
+    video::windows(app, ctx);
+    a11y::end_frame(app, ctx);
+}
+
+/// The decks and the mixer, as a central panel at `rect`.
+fn central_area(app: &mut DjCraftApp, ctx: &egui::Context, rect: egui::Rect) {
+    let mut ui = egui::Ui::new(
+        ctx.clone(),
+        egui::Id::new((ctx.viewport_id(), "central_panel")),
+        egui::UiBuilder::new().layer_id(egui::LayerId::background()).max_rect(rect),
+    );
+    ui.set_clip_rect(ctx.screen_rect());
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new().fill(theme::tokens().bg).inner_margin(f32::from(theme::tokens().margin_panel)),
         )
-        .show(ctx, |ui| {
+        .show_inside(&mut ui, |ui| {
             decks_area(app, ui);
         });
-    settings::windows(app, ctx);
-    video::windows(app, ctx);
 }
 
 fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
-    egui::TopBottomPanel::top("top")
+    let panel = egui::TopBottomPanel::top("top")
         .frame(egui::Frame::new().fill(theme::tokens().panel).inner_margin(egui::Margin::symmetric(
             theme::tokens().margin_bar_x as i8,
             theme::tokens().margin_bar_y as i8,
@@ -69,7 +103,9 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
 
                 // Deck count toggle.
                 let two = app.visible_decks() == 2;
-                if ui.selectable_label(two, tr("2 decks")).clicked() {
+                let r = ui.selectable_label(two, tr("2 decks"));
+                app.view.a11y.region_entry(a11y::Region::TopBar, r.id);
+                if r.clicked() {
                     dispatch::set_setting(app, "decks", 2);
                 }
                 if ui.selectable_label(!two, tr("4 decks")).clicked() {
@@ -81,19 +117,20 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 let st = app.engine.shared().clone();
                 let (pl, pr) = (st.master_peak_l.get(), st.master_peak_r.get());
                 ui.label(RichText::new(tr("MASTER")).small().color(theme::tokens().dim));
-                widgets::vu_horizontal(ui, pl, pr, 160.0);
-                if st.master_clip.load(Ordering::Relaxed)
-                    && ui
+                widgets::vu_horizontal(ui, pl, pr, 160.0, tr("Master level"));
+                if st.master_clip.load(Ordering::Relaxed) {
+                    let r = ui
                         .add(
                             egui::Button::new(
                                 RichText::new(tr("CLIP")).color(theme::tokens().on_danger).small(),
                             )
                             .fill(theme::tokens().bad),
                         )
-                        .on_hover_text(tr("Click to reset"))
-                        .clicked()
-                {
-                    app.run("mixer.clip.reset", serde_json::json!({}));
+                        .on_hover_text(tr("Click to reset"));
+                    a11y::button(&r, tr("CLIP: the master clipped; press to reset"));
+                    if r.clicked() {
+                        app.run("mixer.clip.reset", serde_json::json!({}));
+                    }
                 }
                 let gr = st.limiter_gr_db.get();
                 if gr > 0.1 {
@@ -105,15 +142,21 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 }
                 ui.add_space(6.0);
                 let mut mv = app.mixer.master;
-                if widgets::knob(ui, &mut mv, 0.0, 1.0, 0.8, tr("Vol"), 28.0).changed() {
+                let r = widgets::knob(ui, &mut mv, 0.0, 1.0, 0.8, tr("Vol"), 28.0);
+                a11y::slider(&r, &a11y::percent(tr("Vol: master volume"), mv));
+                if r.changed() {
                     app.run("mixer.master_volume.set", serde_json::json!({"value": mv}));
                 }
                 let mut hv = app.mixer.headphone_vol;
-                if widgets::knob(ui, &mut hv, 0.0, 1.0, 0.8, tr("Phones"), 28.0).changed() {
+                let r = widgets::knob(ui, &mut hv, 0.0, 1.0, 0.8, tr("Phones"), 28.0);
+                a11y::slider(&r, &a11y::percent(tr("Phones: headphone volume"), hv));
+                if r.changed() {
                     app.run("mixer.headphone_volume.set", serde_json::json!({"value": hv}));
                 }
                 let mut hm = app.mixer.headphone_mix;
-                if widgets::knob(ui, &mut hm, 0.0, 1.0, 0.0, tr("Cue/Mix"), 28.0).changed() {
+                let r = widgets::knob(ui, &mut hm, 0.0, 1.0, 0.0, tr("Cue/Mix"), 28.0);
+                a11y::slider(&r, &a11y::percent(tr("Cue/Mix: headphones from cue to master"), hm));
+                if r.changed() {
                     app.run("mixer.headphone_mix.set", serde_json::json!({"value": hm}));
                 }
 
@@ -129,18 +172,20 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 let fill =
                     if recording { theme::tokens().record_active } else { theme::tokens().panel_light };
                 let rec_text = if recording { theme::readable_on(fill) } else { theme::tokens().text_strong };
-                if ui
+                let r = ui
                     .add(egui::Button::new(RichText::new(rec_label).color(rec_text)).fill(fill))
-                    .on_hover_text(tr("Record master to WAV (F5)"))
-                    .clicked()
-                {
+                    .on_hover_text(tr("Record master to WAV (F5)"));
+                a11y::toggle(&r, tr("REC: record the master to a WAV file"), recording);
+                if r.clicked() {
                     app.run("record.toggle", serde_json::json!({}));
                 }
                 broadcast::live_button(app, ui);
                 video::top_bar_button(app, ui);
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(tr("⚙ Settings")).clicked() {
+                    let r = ui.button(tr("⚙ Settings"));
+                    a11y::button(&r, tr("Settings"));
+                    if r.clicked() {
                         app.run("ui.settings.toggle", serde_json::json!({}));
                     }
                     let midi_on = app.midi.conn.is_some() || app.hid.status.connected; // MIDI or HID
@@ -153,18 +198,32 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     } else {
                         theme::tokens().dim
                     };
-                    if ui
+                    let r = ui
                         .add(egui::Button::new(RichText::new(tr("MIDI")).color(midi_color)))
                         .on_hover_text(if midi_on {
                             tr("MIDI/HID controller connected (click for mapping)")
                         } else {
                             tr("No MIDI or HID controller (click to set up)")
-                        })
-                        .clicked()
-                    {
+                        });
+                    // Connected also shows as a dot, not only as the label's colour.
+                    if midi_on {
+                        let c = egui::pos2(r.rect.right() - 4.0, r.rect.top() + 4.0);
+                        ui.painter().circle_filled(c, 2.5, midi_color);
+                    }
+                    a11y::button(
+                        &r,
+                        if midi_on {
+                            tr("MIDI: controller connected; opens the mapping")
+                        } else {
+                            tr("MIDI: no controller; opens the set-up")
+                        },
+                    );
+                    if r.clicked() {
                         app.run("ui.midi.toggle", serde_json::json!({}));
                     }
-                    if ui.button("?").on_hover_text(tr("Keyboard shortcuts (F1)")).clicked() {
+                    let r = ui.button("?").on_hover_text(tr("Keyboard shortcuts (F1)"));
+                    a11y::button(&r, tr("Keyboard shortcuts"));
+                    if r.clicked() {
                         app.run("ui.shortcuts.toggle", serde_json::json!({}));
                     }
                     // Engine stats.
@@ -203,6 +262,7 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 });
             });
         });
+    app.view.a11y.region_rect(a11y::Region::TopBar, panel.response.rect);
 }
 
 fn status_bar(app: &mut DjCraftApp, ctx: &egui::Context) {

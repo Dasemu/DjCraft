@@ -1,5 +1,6 @@
 //! Broadcast UI: the LIVE button in the top bar and the settings section.
 
+use super::a11y::Named;
 use super::theme;
 use crate::app::DjCraftApp;
 use djcraft_broadcast::{BroadcastState, Codec};
@@ -94,11 +95,12 @@ pub fn live_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             tip.push_str(tr("Click to disconnect."));
         }
     }
-    if ui
-        .add(egui::Button::new(RichText::new(label).color(text_color)).fill(fill))
-        .on_hover_text(tip)
-        .clicked()
-    {
+    let r = ui.add(egui::Button::new(RichText::new(label).color(text_color)).fill(fill));
+    // Accessibility: the state in words (the fill colour is not the only signal).
+    let name = trf!("LIVE: broadcast, {state}", state = tr(state.label()));
+    super::a11y::toggle(&r, &name, state == BroadcastState::Live);
+    super::a11y::describe(&r, &tip);
+    if r.clicked() {
         app.run("broadcast.toggle", serde_json::json!({}));
     }
 }
@@ -117,54 +119,79 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             egui::Grid::new("broadcast_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                 ui.label(tr("Host / port"));
                 ui.horizontal(|ui| {
-                    changed |=
-                        ui.add(egui::TextEdit::singleline(&mut cfg.host).desired_width(220.0)).changed();
-                    changed |= ui.add(egui::DragValue::new(&mut cfg.port).range(1..=65535)).changed();
+                    changed |= ui
+                        .add(egui::TextEdit::singleline(&mut cfg.host).desired_width(220.0))
+                        .labelled(tr("Broadcast host"))
+                        .changed();
+                    changed |= ui
+                        .add(egui::DragValue::new(&mut cfg.port).range(1..=65535))
+                        .labelled(tr("Port"))
+                        .changed();
                     changed |= ui.checkbox(&mut cfg.tls, tr("TLS (https)")).changed();
                 });
                 ui.end_row();
 
                 ui.label(tr("Mount point"));
-                changed |= ui.add(egui::TextEdit::singleline(&mut cfg.mount).desired_width(220.0)).changed();
+                changed |= ui
+                    .add(egui::TextEdit::singleline(&mut cfg.mount).desired_width(220.0))
+                    .labelled(tr("Mount point"))
+                    .changed();
                 ui.end_row();
                 ui.label(tr("User"));
-                changed |= ui.add(egui::TextEdit::singleline(&mut cfg.user).desired_width(220.0)).changed();
+                changed |= ui
+                    .add(egui::TextEdit::singleline(&mut cfg.user).desired_width(220.0))
+                    .labelled(tr("User"))
+                    .changed();
                 ui.end_row();
 
                 ui.label(tr("Password"));
                 changed |= ui
                     .add(egui::TextEdit::singleline(&mut cfg.password).password(true).desired_width(220.0))
+                    .labelled(tr("Password"))
                     .changed();
                 ui.end_row();
 
                 ui.label(tr("Stream name"));
-                changed |= ui.add(egui::TextEdit::singleline(&mut cfg.name).desired_width(300.0)).changed();
+                changed |= ui
+                    .add(egui::TextEdit::singleline(&mut cfg.name).desired_width(300.0))
+                    .labelled(tr("Stream name"))
+                    .changed();
                 ui.end_row();
                 ui.label(tr("Description"));
-                changed |=
-                    ui.add(egui::TextEdit::singleline(&mut cfg.description).desired_width(300.0)).changed();
+                changed |= ui
+                    .add(egui::TextEdit::singleline(&mut cfg.description).desired_width(300.0))
+                    .labelled(tr("Description"))
+                    .changed();
                 ui.end_row();
                 ui.label(tr("Genre"));
-                changed |= ui.add(egui::TextEdit::singleline(&mut cfg.genre).desired_width(220.0)).changed();
+                changed |= ui
+                    .add(egui::TextEdit::singleline(&mut cfg.genre).desired_width(220.0))
+                    .labelled(tr("Genre"))
+                    .changed();
                 ui.end_row();
                 ui.label(tr("Web site"));
-                changed |= ui.add(egui::TextEdit::singleline(&mut cfg.url).desired_width(300.0)).changed();
+                changed |= ui
+                    .add(egui::TextEdit::singleline(&mut cfg.url).desired_width(300.0))
+                    .labelled(tr("Web site"))
+                    .changed();
                 ui.end_row();
 
                 ui.label(tr("Format"));
                 ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("bc_codec").selected_text(cfg.codec.label()).show_ui(
-                        ui,
-                        |ui| {
+                    let codec_label = cfg.codec.label();
+                    let combo = egui::ComboBox::from_id_salt("bc_codec")
+                        .selected_text(cfg.codec.label())
+                        .show_ui(ui, |ui| {
                             for c in Codec::ALL {
                                 if ui.selectable_value(&mut cfg.codec, c, c.label()).changed() {
                                     cfg.bitrate = c.nearest_bitrate(cfg.bitrate);
                                     changed = true;
                                 }
                             }
-                        },
-                    );
-                    egui::ComboBox::from_id_salt("bc_bitrate")
+                        });
+                    super::a11y::combo(&combo.response, tr("Format"), codec_label);
+                    let bitrate_text = trf!("{bitrate} kbps", bitrate = cfg.bitrate_kbps());
+                    let combo = egui::ComboBox::from_id_salt("bc_bitrate")
                         .selected_text(trf!("{bitrate} kbps", bitrate = cfg.bitrate_kbps()))
                         .show_ui(ui, |ui| {
                             for &b in cfg.codec.bitrates() {
@@ -177,6 +204,7 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                                     .changed();
                             }
                         });
+                    super::a11y::combo(&combo.response, tr("Bit rate"), &bitrate_text);
                     ui.label(RichText::new(tr("stereo")).small().color(theme::tokens().dim));
                 });
                 ui.end_row();

@@ -23,7 +23,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 )
             })
             .collect();
-        egui::ComboBox::from_id_salt("theme_picker")
+        let combo_a11y = egui::ComboBox::from_id_salt("theme_picker")
             .selected_text(if current.user { current.name.as_str() } else { tr(&current.name) })
             .show_ui(ui, |ui| {
                 for (id, label) in choices {
@@ -32,6 +32,11 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     }
                 }
             });
+        super::a11y::combo(
+            &combo_a11y.response,
+            tr("Theme"),
+            if current.user { current.name.as_str() } else { tr(&current.name) },
+        );
         if ui
             .button(tr("Open themes folder"))
             .on_hover_text(tr("Theme files (*.toml) in this folder appear in the list and reload when saved"))

@@ -63,19 +63,27 @@ fn call(app: &mut DjCraftApp, id: &str, params: Value) -> Option<Value> {
 }
 
 /// "MIDI | HID" switch at the top of the controller window.
-pub fn tab_bar(app: &mut DjCraftApp, ui: &mut Ui) {
-    ui.horizontal(|ui| {
-        if ui.selectable_label(!app.hid_ui.tab, tr("MIDI")).clicked() {
+/// The MIDI / HID tabs; returns the first one (the window's first control, which takes focus
+/// when the window opens).
+pub fn tab_bar(app: &mut DjCraftApp, ui: &mut Ui) -> egui::Response {
+    let first = ui.horizontal(|ui| {
+        let midi = ui.selectable_label(!app.hid_ui.tab, tr("MIDI"));
+        super::a11y::toggle(&midi, tr("MIDI controllers tab"), !app.hid_ui.tab);
+        if midi.clicked() {
             app.hid_ui.tab = false;
         }
-        if ui.selectable_label(app.hid_ui.tab, tr("HID")).clicked() {
+        let hid = ui.selectable_label(app.hid_ui.tab, tr("HID"));
+        super::a11y::toggle(&hid, tr("HID controllers tab"), app.hid_ui.tab);
+        if hid.clicked() {
             app.hid_ui.tab = true;
             if app.hid.devices.is_empty() {
                 call(app, "hid.devices", json!({}));
             }
         }
+        midi
     });
     ui.separator();
+    first.inner
 }
 
 fn kind_hint(action: Action) -> &'static str {
@@ -118,14 +126,17 @@ fn device_row(app: &mut DjCraftApp, ui: &mut Ui) {
             .map(|d| d.label())
             .unwrap_or_else(|| tr("Pick a device").to_string());
         let mut picked = None;
-        egui::ComboBox::from_id_salt("hid_dev").selected_text(current).width(320.0).show_ui(ui, |ui| {
-            for d in &app.hid.devices {
-                let sel = app.hid.status.device.as_ref().is_some_and(|c| c.path == d.path);
-                if ui.selectable_label(sel, d.label()).clicked() {
-                    picked = Some(d.path.clone());
+        let current_name = current.clone();
+        let combo_a11y =
+            egui::ComboBox::from_id_salt("hid_dev").selected_text(current).width(320.0).show_ui(ui, |ui| {
+                for d in &app.hid.devices {
+                    let sel = app.hid.status.device.as_ref().is_some_and(|c| c.path == d.path);
+                    if ui.selectable_label(sel, d.label()).clicked() {
+                        picked = Some(d.path.clone());
+                    }
                 }
-            }
-        });
+            });
+        super::a11y::combo(&combo_a11y.response, tr("HID device"), &current_name);
         if let Some(path) = picked {
             call(app, "hid.open", json!({"device": path}));
         }
@@ -208,13 +219,14 @@ fn mapping_row(app: &mut DjCraftApp, ui: &mut Ui) {
         }
         if !app.hid.saved.is_empty() {
             let saved: Vec<_> = app.hid.saved.iter().map(|(p, m)| (p.clone(), m.name.clone())).collect();
-            egui::ComboBox::from_id_salt("hid_saved").selected_text(tr("Saved mappings")).show_ui(ui, |ui| {
+            let combo_a11y = egui::ComboBox::from_id_salt("hid_saved").selected_text(tr("Saved mappings")).show_ui(ui, |ui| {
                 for (p, name) in saved {
                     if ui.selectable_label(app.hid.mapping_path.as_ref() == Some(&p), &name).clicked() {
                         call(app, "hid.mapping.load", json!({"path": p}));
                     }
                 }
             });
+            super::a11y::combo(&combo_a11y.response, tr("Saved mappings"), "");
         }
         let mut enabled = app.config.hid_enabled;
         if ui.checkbox(&mut enabled, tr("Enable HID")).changed() {
@@ -429,22 +441,25 @@ fn led_section(app: &mut DjCraftApp, ui: &mut Ui) {
     if app.hid.led.is_none() {
         ui.horizontal_wrapped(|ui| {
             let form = &mut app.hid_ui;
-            egui::ComboBox::from_id_salt("hid_led_state").selected_text(tr(form.led_state.label())).show_ui(
-                ui,
-                |ui| {
+            let combo_a11y = egui::ComboBox::from_id_salt("hid_led_state")
+                .selected_text(tr(form.led_state.label()))
+                .show_ui(ui, |ui| {
                     for s in OutputState::ALL {
                         ui.selectable_value(&mut form.led_state, s, tr(s.label()));
                     }
-                },
-            );
+                });
+            super::a11y::combo(&combo_a11y.response, tr("LED state"), tr(form.led_state.label()));
             if form.led_state.needs_index() {
                 ui.label(tr("Index"));
-                ui.add(egui::DragValue::new(&mut form.led_index).range(1..=8));
+                let r = ui.add(egui::DragValue::new(&mut form.led_index).range(1..=8));
+                super::a11y::name(&r, tr("Index"));
             }
             ui.label(tr("Report id"));
-            ui.add(egui::DragValue::new(&mut form.led_report).range(0..=255));
+            let r = ui.add(egui::DragValue::new(&mut form.led_report).range(0..=255));
+            super::a11y::name(&r, tr("Report id"));
             ui.label(tr("Length"));
-            ui.add(egui::DragValue::new(&mut form.led_length).range(1..=256));
+            let r = ui.add(egui::DragValue::new(&mut form.led_length).range(1..=256));
+            super::a11y::name(&r, tr("Length"));
             if ui.add_enabled(app.hid.status.connected, egui::Button::new(tr("Start finder"))).clicked() {
                 let f = &app.hid_ui;
                 let name = OutputState::ALL
@@ -543,11 +558,18 @@ fn bindings(app: &mut DjCraftApp, ui: &mut Ui) {
                     if c.kind == InputKind::Jog {
                         let mut t = c.ticks_per_rev.unwrap_or(360);
                         ui.label(tr("steps/turn"));
-                        if ui.add(egui::DragValue::new(&mut t).range(1..=65535)).changed() {
+                        let r = ui.add(egui::DragValue::new(&mut t).range(1..=65535));
+                        super::a11y::name(&r, &trf!("Steps per turn, input {n}", n = i + 1));
+                        if r.changed() {
                             set = Some((i, json!({"steps_per_turn": t})));
                         }
                     }
-                    if ui.small_button("✕").clicked() {
+                    let r = ui.small_button("✕");
+                    super::a11y::button(
+                        &r,
+                        &trf!("Remove input {n}: {action}", n = i + 1, action = c.parsed().label()),
+                    );
+                    if r.clicked() {
                         remove = Some(("input", i));
                     }
                 });

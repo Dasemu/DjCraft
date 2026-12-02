@@ -88,6 +88,8 @@ pub struct DjCraftApp {
     pub themes: crate::themes::ThemeManager,
     /// Video decks: textures and the output window (decoding and mixing live on `Session`).
     pub video: crate::video::VideoApp,
+    /// Accessibility: the window's context, for `ui.accessibility_tree`.
+    pub egui_ctx: Option<egui::Context>,
 }
 
 impl std::ops::Deref for DjCraftApp {
@@ -140,6 +142,7 @@ impl DjCraftApp {
             control_access: control_access(&cli),
             themes,
             video: crate::video::VideoApp::default(),
+            egui_ctx: Some(ctx.clone()),
         };
         app.load_midi_mapping();
         app.connect_midi();

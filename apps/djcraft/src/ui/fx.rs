@@ -1,15 +1,20 @@
 //! Effect chain UI (3 slots).
 
-use super::{theme, widgets};
+use super::{a11y, theme, widgets};
 use crate::app::DjCraftApp;
 use djcraft_dsp::effects::FxKind;
 use djcraft_engine::{FxTarget, NUM_FX_SLOTS};
-use djcraft_i18n::tr;
+use djcraft_i18n::{tr, trf};
 use egui::{Color32, RichText};
 use serde_json::json;
 
 pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: Color32) {
     let tgt = super::dispatch::fx_target(target);
+    // Accessibility: whose effects these are, for the controls' names.
+    let owner = match target {
+        FxTarget::Deck(d) => trf!("deck {deck}", deck = crate::app::deck_letter(d)),
+        FxTarget::Master => tr("master").to_string(),
+    };
     ui.horizontal(|ui| {
         for slot in 0..NUM_FX_SLOTS {
             let fx = match target {
@@ -30,7 +35,8 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                             let mut kind = fx.kind;
                             let mut builtin_clicked = false;
                             let selected = plugin.as_ref().map_or(tr(kind.name()), |(_, name)| name.as_str());
-                            egui::ComboBox::from_id_salt(("fx", target, slot))
+                            let selected_name = selected.to_string();
+                            let combo = egui::ComboBox::from_id_salt(("fx", target, slot))
                                 .selected_text(RichText::new(selected).small())
                                 .width(80.0)
                                 .show_ui(ui, |ui| {
@@ -48,6 +54,11 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                         &mut chosen_plugin,
                                     );
                                 });
+                            a11y::combo(
+                                &combo.response,
+                                &trf!("Effect {slot}, {owner}", slot = slot + 1, owner = owner),
+                                &selected_name,
+                            );
                             if builtin_clicked && plugin.is_some() {
                                 app.run("fx.plugin.unload", json!({"target": tgt, "slot": slot + 1}));
                             }
@@ -57,7 +68,13 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                     json!({"target": tgt, "slot": slot + 1, "effect": kind.name()}),
                                 );
                             }
-                            if widgets::toggle(ui, tr("ON"), fx.enabled, accent).clicked() {
+                            let on = widgets::toggle(ui, tr("ON"), fx.enabled, accent);
+                            a11y::toggle(
+                                &on,
+                                &trf!("ON: effect {slot}, {owner}", slot = slot + 1, owner = owner),
+                                fx.enabled,
+                            );
+                            if on.clicked() {
                                 app.run(
                                     "fx.slot.enable",
                                     json!({"target": tgt, "slot": slot + 1, "on": !fx.enabled}),
@@ -74,30 +91,38 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                         }
                         ui.horizontal(|ui| {
                             let names = param_names(fx.kind);
+                            let knob_name = |param: &str| {
+                                trf!(
+                                    "{param}: effect {slot}, {owner}",
+                                    param = param,
+                                    slot = slot + 1,
+                                    owner = owner
+                                )
+                            };
                             let mut p0 = fx.params[0];
-                            if widgets::knob_colored(
+                            let r = widgets::knob_colored(
                                 ui, &mut p0, 0.0, 1.0, 0.5, names[0], 24.0, accent, false,
-                            )
-                            .changed()
-                            {
+                            );
+                            a11y::slider(&r, &a11y::percent(&knob_name(names[0]), p0));
+                            if r.changed() {
                                 app.run(
                                     "fx.slot.param.set",
                                     json!({"target": tgt, "slot": slot + 1, "index": 1, "value": p0}),
                                 );
                             }
                             let mut p1 = fx.params[1];
-                            if widgets::knob_colored(
+                            let r = widgets::knob_colored(
                                 ui, &mut p1, 0.0, 1.0, 0.5, names[1], 24.0, accent, false,
-                            )
-                            .changed()
-                            {
+                            );
+                            a11y::slider(&r, &a11y::percent(&knob_name(names[1]), p1));
+                            if r.changed() {
                                 app.run(
                                     "fx.slot.param.set",
                                     json!({"target": tgt, "slot": slot + 1, "index": 2, "value": p1}),
                                 );
                             }
                             let mut mix = fx.mix;
-                            if widgets::knob_colored(
+                            let r = widgets::knob_colored(
                                 ui,
                                 &mut mix,
                                 0.0,
@@ -107,9 +132,9 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                 24.0,
                                 accent,
                                 false,
-                            )
-                            .changed()
-                            {
+                            );
+                            a11y::slider(&r, &a11y::percent(&knob_name(tr("Mix")), mix));
+                            if r.changed() {
                                 app.run(
                                     "fx.slot.mix.set",
                                     json!({"target": tgt, "slot": slot + 1, "value": mix}),

@@ -24,17 +24,20 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let mut chosen: Option<String> = None;
     ui.label(tr("Language"));
     ui.horizontal_wrapped(|ui| {
-        egui::ComboBox::from_id_salt("language_picker").selected_text(shown).show_ui(ui, |ui| {
-            let is_auto = setting.eq_ignore_ascii_case(djcraft_i18n::AUTO);
-            if ui.selectable_label(is_auto, auto.as_str()).clicked() {
-                chosen = Some(djcraft_i18n::AUTO.to_string());
-            }
-            for (code, name) in &languages {
-                if ui.selectable_label(!is_auto && code.eq_ignore_ascii_case(&setting), *name).clicked() {
-                    chosen = Some((*code).to_string());
+        let shown_name = shown.clone();
+        let combo_a11y =
+            egui::ComboBox::from_id_salt("language_picker").selected_text(shown).show_ui(ui, |ui| {
+                let is_auto = setting.eq_ignore_ascii_case(djcraft_i18n::AUTO);
+                if ui.selectable_label(is_auto, auto.as_str()).clicked() {
+                    chosen = Some(djcraft_i18n::AUTO.to_string());
                 }
-            }
-        });
+                for (code, name) in &languages {
+                    if ui.selectable_label(!is_auto && code.eq_ignore_ascii_case(&setting), *name).clicked() {
+                        chosen = Some((*code).to_string());
+                    }
+                }
+            });
+        super::a11y::combo(&combo_a11y.response, tr("Language"), &shown_name);
         if languages.len() < 2 {
             ui.label(
                 RichText::new(tr("This build has no translations; the interface is in English."))
