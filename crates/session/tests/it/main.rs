@@ -5,6 +5,7 @@ mod broadcast;
 mod commands;
 mod control;
 mod docs;
+mod grid;
 mod hid;
 mod hostile;
 mod midi;

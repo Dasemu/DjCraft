@@ -6,6 +6,7 @@ pub mod deck;
 pub mod dispatch;
 pub mod dvs;
 pub mod fx;
+pub mod grid_editor;
 pub mod hid;
 pub mod import;
 pub mod mixer;

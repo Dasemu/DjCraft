@@ -2,15 +2,17 @@
 
 use super::theme;
 use super::theme::hot_cue_colors;
-use djcraft_analysis::WaveformSummary;
+use djcraft_analysis::{TempoMap, WaveformSummary};
 use egui::{Color32, CornerRadius, Pos2, Rect, Stroke, Ui};
 
 pub struct WaveMarkers {
     pub cue: Option<f64>,
     pub hot_cues: Vec<Option<f64>>,
     pub loop_region: Option<(f64, f64)>,
-    pub grid_anchor: Option<f64>,
-    pub bpm: f64,
+    /// The deck's beat grid (constant or variable).
+    pub grid: Option<std::sync::Arc<TempoMap>>,
+    /// Mark the grid's anchors (while the grid editor is open).
+    pub show_anchors: bool,
     pub slip_position: Option<f64>,
     /// Per hot cue colour (parallel to `hot_cues`; falls back to the pad colour).
     pub hot_cue_colors: Vec<Color32>,
@@ -108,30 +110,52 @@ pub fn scrolling(
         b = end;
     }
 
-    // Beat grid.
-    if markers.bpm > 0.0 {
-        if let Some(anchor) = markers.grid_anchor {
-            let beat = 60.0 / markers.bpm;
-            let first = ((t0 - anchor) / beat).floor() as i64;
-            let last = (((t0 + window_secs) - anchor) / beat).ceil() as i64;
-            if (last - first) < 400 {
-                for k in first..=last {
-                    let t = anchor + k as f64 * beat;
-                    let x = rect.left() + ((t - t0) * px_per_sec) as f32;
-                    if x < rect.left() || x > rect.right() {
-                        continue;
-                    }
-                    let downbeat = k.rem_euclid(4) == 0;
-                    let (c, h) = if downbeat {
-                        (theme::with_alpha(theme::tokens().wave_beat, 140), rect.height())
-                    } else {
-                        (theme::with_alpha(theme::tokens().wave_beat, 50), rect.height() * 0.5)
-                    };
-                    painter.line_segment(
-                        [Pos2::new(x, mid_y - h / 2.0), Pos2::new(x, mid_y + h / 2.0)],
-                        Stroke::new(1.0_f32, c),
-                    );
+    // Beat grid: the real beat positions of the tempo map (a variable grid's beats are not
+    // evenly spaced).
+    if let Some(grid) = markers.grid.as_deref() {
+        let first = grid.beat_at(t0).floor() as i64;
+        let last = grid.beat_at(t0 + window_secs).ceil() as i64;
+        let mut seg = 0usize;
+        if (last - first) < 400 {
+            for k in first..=last {
+                let t = grid.secs_of_beat_hinted(k as f64, &mut seg);
+                let x = rect.left() + ((t - t0) * px_per_sec) as f32;
+                if x < rect.left() || x > rect.right() {
+                    continue;
                 }
+                let downbeat = k.rem_euclid(4) == 0;
+                let (c, h) = if downbeat {
+                    (theme::with_alpha(theme::tokens().wave_beat, 140), rect.height())
+                } else {
+                    (theme::with_alpha(theme::tokens().wave_beat, 50), rect.height() * 0.5)
+                };
+                painter.line_segment(
+                    [Pos2::new(x, mid_y - h / 2.0), Pos2::new(x, mid_y + h / 2.0)],
+                    Stroke::new(1.0_f32, c),
+                );
+            }
+        }
+        // Anchors (grid editor open): a line with a flag at the top.
+        if markers.show_anchors {
+            let c = theme::tokens().warn;
+            for a in grid.anchors() {
+                let x = rect.left() + ((a.secs - t0) * px_per_sec) as f32;
+                if x < rect.left() || x > rect.right() {
+                    continue;
+                }
+                painter.line_segment(
+                    [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
+                    Stroke::new(1.5_f32, theme::with_alpha(c, 200)),
+                );
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        Pos2::new(x, rect.top()),
+                        Pos2::new(x + 7.0, rect.top() + 4.0),
+                        Pos2::new(x, rect.top() + 8.0),
+                    ],
+                    c,
+                    Stroke::NONE,
+                ));
             }
         }
     }

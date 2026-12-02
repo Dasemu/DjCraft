@@ -68,6 +68,8 @@ pub struct Deck {
     pub perf: PerfUi,
     /// Stem gain, mute and solo.
     pub stems: crate::stems::StemControls,
+    /// Variable-tempo beat grids: the grid the deck plays.
+    pub grid: crate::grid::DeckGrid,
 }
 
 impl Deck {
@@ -101,6 +103,7 @@ impl Deck {
             xfader_assign: if idx.is_multiple_of(2) { -1 } else { 1 },
             perf: Default::default(),
             stems: Default::default(),
+            grid: Default::default(),
         }
     }
 

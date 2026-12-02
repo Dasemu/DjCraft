@@ -381,6 +381,21 @@ fn beats_length_uses_bpm() {
 }
 
 #[test]
+fn beats_length_follows_a_variable_grid() {
+    let mut c = cfg(TransitionStyle::Smooth);
+    c.unit = LengthUnit::Beats;
+    c.length = 8.0;
+    let mut w = World::playing_a(c, 30.0, 120.0);
+    // The outgoing track slows to 80 BPM after 10 s: its last 8 beats take 6 s, not 4 s.
+    let grid = djcraft_analysis::TempoMap::new(&[(0.0, 0.0), (10.0, 20.0)], 80.0).map(std::sync::Arc::new);
+    w.decks[0].grid = grid;
+    assert!(w.run_until(40.0, |w| w.count(|a| matches!(a, Action::Eject(0))) == 1));
+    let start = w.first_time(|a| matches!(a, Action::Play(1))).unwrap();
+    let end = w.first_time(|a| matches!(a, Action::Eject(0))).unwrap();
+    assert!((end - start - 6.0).abs() < 0.2, "{}", end - start);
+}
+
+#[test]
 fn beats_without_bpm_falls_back_to_seconds() {
     let mut c = cfg(TransitionStyle::Smooth);
     c.unit = LengthUnit::Beats;

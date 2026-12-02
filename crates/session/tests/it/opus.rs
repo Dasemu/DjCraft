@@ -65,6 +65,14 @@ fn a_music_video_with_opus_sound_loads_on_a_deck() {
     run(&mut s, "session.advance", json!({"seconds": 1.0}));
     let pos = run(&mut s, "deck.state", json!({"deck": 1}))["position_secs"].as_f64().unwrap();
     assert!(pos > 0.5, "the deck does not play: {pos}");
-    let video = run(&mut s, "video.state", json!({}));
+    // The picture opens on the player's own thread: give it time on a busy machine.
+    let mut video = run(&mut s, "video.state", json!({}));
+    for _ in 0..100 {
+        if video["decks"][0]["opening"] != true {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        video = run(&mut s, "video.state", json!({}));
+    }
     assert_eq!(video["decks"][0]["decodable"], true, "{video}");
 }

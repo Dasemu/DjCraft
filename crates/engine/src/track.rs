@@ -1,56 +1,9 @@
 //! In-memory track representation shared between the UI and the audio thread.
 
-use djcraft_analysis::{Key, TrackAnalysis, WaveformSummary};
+use djcraft_analysis::{Key, TempoMap, TrackAnalysis, WaveformSummary};
 use djcraft_dsp::interp::SampleSource;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
-
-/// Rigid beat grid: constant BPM anchored at the first beat.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct BeatGrid {
-    /// Tempo in beats per minute.
-    pub bpm: f64,
-    /// Frame position of the anchor beat (beat #0).
-    pub first_beat_frame: f64,
-}
-
-impl BeatGrid {
-    /// Frames per beat at `sample_rate`.
-    #[inline]
-    pub fn beat_frames(&self, sample_rate: u32) -> f64 {
-        sample_rate as f64 * 60.0 / self.bpm.max(1.0)
-    }
-
-    /// Fractional beat index at `frame` (can be negative before the anchor).
-    #[inline]
-    pub fn beat_at(&self, frame: f64, sample_rate: u32) -> f64 {
-        (frame - self.first_beat_frame) / self.beat_frames(sample_rate)
-    }
-
-    /// Frame position of beat index `beat` (fractional allowed).
-    #[inline]
-    pub fn frame_of_beat(&self, beat: f64, sample_rate: u32) -> f64 {
-        self.first_beat_frame + beat * self.beat_frames(sample_rate)
-    }
-
-    /// Phase within the current beat in `0.0..1.0`.
-    #[inline]
-    pub fn phase_at(&self, frame: f64, sample_rate: u32) -> f64 {
-        self.beat_at(frame, sample_rate).rem_euclid(1.0)
-    }
-
-    /// Phase within the current 4-beat bar in `0.0..1.0`.
-    #[inline]
-    pub fn bar_phase_at(&self, frame: f64, sample_rate: u32) -> f64 {
-        (self.beat_at(frame, sample_rate) / 4.0).rem_euclid(1.0)
-    }
-
-    /// Nearest beat frame to `frame`.
-    #[inline]
-    pub fn nearest_beat_frame(&self, frame: f64, sample_rate: u32) -> f64 {
-        self.frame_of_beat(self.beat_at(frame, sample_rate).round(), sample_rate)
-    }
-}
 
 /// A cue point / hot cue.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -73,8 +26,9 @@ pub struct Track {
     pub samples: Vec<f32>,
     /// Engine sample rate the samples are at.
     pub sample_rate: u32,
-    /// Beat grid, if the tempo was detected.
-    pub beatgrid: Option<BeatGrid>,
+    /// Beat grid (tempo map, seconds), if the tempo was detected. Immutable: an edited grid is a
+    /// new map handed to the deck with `Command::SetGrid`.
+    pub beatgrid: Option<Arc<TempoMap>>,
     /// Musical key.
     pub key: Option<Key>,
     /// Auto-gain in dB.
@@ -107,10 +61,7 @@ impl Track {
         library_id: Option<i64>,
     ) -> Track {
         let resampled = audio.resampled(engine_rate);
-        let beatgrid = analysis.bpm.map(|bpm| BeatGrid {
-            bpm: bpm as f64,
-            first_beat_frame: analysis.first_beat_secs * engine_rate as f64,
-        });
+        let beatgrid = analysis.grid().map(Arc::new);
         Track {
             samples: resampled.samples,
             sample_rate: engine_rate,
@@ -220,15 +171,6 @@ impl<S: SampleSource + ?Sized> SampleSource for LoopedSource<'_, S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn beatgrid_math() {
-        let g = BeatGrid { bpm: 120.0, first_beat_frame: 1000.0 };
-        assert_eq!(g.beat_frames(48_000), 24_000.0);
-        assert!((g.beat_at(25_000.0, 48_000) - 1.0).abs() < 1e-9);
-        assert!((g.phase_at(13_000.0, 48_000) - 0.5).abs() < 1e-9);
-        assert_eq!(g.nearest_beat_frame(26_000.0, 48_000), 25_000.0);
-    }
 
     #[test]
     fn looped_source_wraps() {

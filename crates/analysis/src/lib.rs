@@ -4,7 +4,8 @@
 //! the first beat plays:
 //!
 //! * decoded, engine-rate PCM ([`decode`])
-//! * BPM, confidence and beat grid phase ([`bpm`])
+//! * BPM, confidence and beat grid phase ([`bpm`]), and a variable beat grid for tracks whose
+//!   tempo moves ([`tempo_track`], [`tempo_map`])
 //! * musical key in standard and Camelot notation ([`key`])
 //! * a colour waveform overview with low/mid/high energy per bin ([`waveform`])
 //! * a loudness-based auto-gain value ([`loudness`])
@@ -21,6 +22,8 @@ pub mod key;
 pub mod loudness;
 pub mod stems;
 pub mod stft;
+pub mod tempo_map;
+pub mod tempo_track;
 pub mod waveform;
 
 use serde::{Deserialize, Serialize};
@@ -29,6 +32,7 @@ use std::path::Path;
 pub use bpm::BpmResult;
 pub use decode::DecodedAudio;
 pub use key::Key;
+pub use tempo_map::{TempoAnchor, TempoMap};
 pub use waveform::WaveformSummary;
 
 /// Everything we learn about a track from one analysis pass.
@@ -59,6 +63,20 @@ pub struct TrackAnalysis {
     pub true_peak_dbtp: Option<f32>,
     /// Colour waveform overview.
     pub waveform: WaveformSummary,
+    /// Variable beat grid, only when the tempo moves (then `bpm` is its dominant tempo and
+    /// `first_beat_secs` its first beat). `None`: the grid is `bpm` from `first_beat_secs`.
+    #[serde(default)]
+    pub tempo_map: Option<TempoMap>,
+}
+
+impl TrackAnalysis {
+    /// The beat grid: the variable map, or the constant one from `bpm` and `first_beat_secs`.
+    pub fn grid(&self) -> Option<TempoMap> {
+        match &self.tempo_map {
+            Some(m) => Some(m.clone()),
+            None => self.bpm.and_then(|b| TempoMap::constant(b as f64, self.first_beat_secs)),
+        }
+    }
 }
 
 /// Errors from analysis.
@@ -81,8 +99,8 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
     let sr = audio.sample_rate;
 
     // Run the independent analyses in parallel.
-    let ((bpm_res, key_res), (wave, loud)) = rayon::join(
-        || rayon::join(|| bpm::detect(&mono, sr), || key::detect(&mono, sr)),
+    let (((bpm_res, map), key_res), (wave, loud)) = rayon::join(
+        || rayon::join(|| tempo(&mono, sr), || key::detect(&mono, sr)),
         || {
             rayon::join(
                 || waveform::summarize(&audio.samples, sr, waveform::DEFAULT_BINS_PER_SECOND),
@@ -91,19 +109,39 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
         },
     );
 
+    let confident = bpm_res.confidence >= bpm::MIN_CONFIDENCE;
+    // A variable grid replaces the single number by its dominant tempo and first beat.
+    let variable = map.filter(|m| confident && m.is_variable());
+    let (bpm, first_beat_secs) = match &variable {
+        Some(m) => (Some(m.dominant_bpm(audio.duration_secs()) as f32), m.first_beat_secs()),
+        None => (confident.then_some(bpm_res.bpm), bpm_res.first_beat_secs),
+    };
     Ok(TrackAnalysis {
         duration_secs: audio.duration_secs(),
         sample_rate: sr,
-        bpm: if bpm_res.confidence >= bpm::MIN_CONFIDENCE { Some(bpm_res.bpm) } else { None },
+        bpm,
         bpm_confidence: bpm_res.confidence,
-        first_beat_secs: bpm_res.first_beat_secs,
+        first_beat_secs,
         key: key_res,
         gain_db: loudness::auto_gain_from_report(&loud).unwrap_or(0.0),
         loudness_lufs: loud.integrated_lufs,
         loudness_range_lu: loud.range_lu,
         true_peak_dbtp: loud.true_peak_dbtp,
         waveform: wave,
+        tempo_map: variable,
     })
+}
+
+/// Global tempo and, when the tempo moves, the variable grid (one onset envelope for both).
+fn tempo(mono: &[f32], sr: u32) -> (BpmResult, Option<TempoMap>) {
+    let (env, fps) = bpm::onset_envelope(mono, sr);
+    let global = bpm::detect_from_envelope(&env, fps, sr);
+    let map = if global.confidence >= bpm::MIN_CONFIDENCE {
+        tempo_track::grid(&env, fps, sr, &global, tempo_track::GridMode::Auto)
+    } else {
+        None
+    };
+    (global, map)
 }
 
 /// Decode and analyse a file.

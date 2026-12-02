@@ -336,6 +336,10 @@ impl Library {
                 lock_grid = true;
             }
         }
+        // An imported BPM or grid is one constant tempo: it replaces a variable grid.
+        if lock_bpm || lock_grid {
+            self.store_tempo_map(id, None)?;
+        }
         if lock_bpm || lock_key || lock_grid {
             self.conn.execute(
                 "INSERT INTO import_locks (track_id, bpm, key, grid) VALUES (?1, ?2, ?3, ?4)
@@ -533,6 +537,7 @@ mod tests {
 
         // Later analysis must not replace imported BPM / key / grid.
         let analysis = djcraft_analysis::TrackAnalysis {
+            tempo_map: None,
             duration_secs: 1.0,
             bpm: Some(99.0),
             key: Some(djcraft_analysis::Key::new(0, false)),

@@ -33,6 +33,9 @@ djcraft (app, egui) ──▶ djcraft-engine ──▶ djcraft-dsp
 * **Tracks** are `Arc<Track>` holding interleaved `f32` at the engine sample rate. Loading a deck is a pointer
   move; the previous `Arc` is pushed to a garbage ring and dropped by the UI thread, so the audio thread never
   frees megabytes of memory.
+* **Beat grids** are `Arc<TempoMap>` (see below), immutable like tracks. A grid edit builds a new map on
+  the UI side and sends it with `Command::SetGrid`; the replaced map goes back through a grid garbage
+  queue, so the audio thread never frees one.
 * **Effects** pre-allocate every algorithm in each `FxSlot`; switching effects is a field assignment.
 * **Hosted plugins** (CLAP, `djcraft-clap-host`) are created and activated on the UI thread, move into an
   `FxSlot` inside `Command::FxLoadPlugin`, and leave through a plugin garbage queue to be destroyed on the UI
@@ -57,6 +60,37 @@ grain it searches ±9 ms around the nominal position for the offset that best co
 continuation of the previous grain, then overlap-adds. Output pitch is set by the fractional read step
 (`pitch`), speed by how far the playhead advances per grain (`tempo`); a key shift is therefore
 `pitch = 2^(semitones/12)` with no extra processing. Latency is one hop.
+
+## Beat grids (tempo maps)
+
+`djcraft_analysis::TempoMap` (in the analysis crate, so analysis builds it and the engine, library and
+session use it without a new layer edge) is an ordered list of anchors `(secs, beat, bpm)`; between two
+anchors the tempo is constant, before the first and after the last the nearest tempo extends. A steady
+track is the one-anchor case, so there is one code path. Every anchor but the last derives its tempo from
+its neighbour's beat and time; `TempoMap::new` checks the invariants (finite, strictly increasing time
+and beat, ≥ 50 ms apart, 20–400 BPM, ≤ 4096 anchors) and deserialisation goes through it.
+
+Lookups (`beat_at`, `secs_of_beat`, `bpm_at`, nearest/next/previous beat) take a segment hint: the deck
+keeps the index of the segment under the playhead in a `Cell<usize>` and a lookup checks that segment and
+its neighbours before falling back to a binary search. Measured (release build): about 1.3 ns per lookup on
+a steady grid and 1.8 ns following a playhead on a 4000-anchor grid; 18 ns for a random lookup on the
+4000-anchor grid (binary search). Nothing allocates, locks or logs; a deck makes a handful of lookups per
+block.
+
+What reads the map: `Deck::effective_bpm` (local tempo × tempo slider × bend, which also feeds the
+tempo-synced effects and hosted plugins), beat and bar phase, quantised cues, auto loops and loop rolls
+(`beats` real beats from the snapped start), loop halve/double, beat jump, the slicer window, automix
+transitions measured in beats, and the waveform. **Sync**: a synced deck plays at master effective BPM /
+its own local BPM, recomputed every rendered block (at most 4096 frames), so it follows tempo changes on
+either side; a phase lock adds at most ±4 % rate (closing a beat-phase error in about 0.25 s, not shown in
+the BPM) because a change inside a block is followed a block late. A pitch bend on the synced deck
+suspends the lock and the offset it leaves is held, so nudging still works.
+
+The session (`crates/session/src/grid.rs`) holds the one copy of each deck's map that the GUI draws and
+automation reads (`deck.grid.get`, `session.state`), applies the edits and re-analysis
+(`deck.grid.*`), and persists the map: the `tracks` row keeps the dominant tempo and first beat, and a
+variable map is stored as JSON in `track_tempo_maps` (created if missing, so older libraries open
+unchanged and read as one anchor).
 
 ## Mixer
 
@@ -109,6 +143,12 @@ be reversed and the direct Symphonia dependency dropped.
 * **Tempo** – autocorrelation over 60–200 BPM with 2× harmonic support and a log-normal prior centred on
   128 BPM (resolves the 87/174 ambiguity the DJ-conventional way), parabolic peak refinement, then a fine
   grid search (±3 %, 0.1 % steps) maximising onset energy on a rigid grid; the winning phase is the beat anchor.
+* **Tempo over time** (`tempo_track.rs`) – local tempo from 8 s autocorrelation windows (0.7–1.4× the global
+  period, median-filtered; after Grosche & Müller 2011), dynamic-programming beat tracking against that local
+  period (after Ellis 2007), sub-frame beat timing, and a weighted least-squares linear spline of beat time
+  against beat number with knots added where the error exceeds the tracker's own noise and pruned again. The
+  result replaces the rigid grid only when the beats clearly leave it and the variable grid lands on clearly
+  more onset energy in some 8 s window and less in none; weak beats are not fitted.
 * **Key** – 16k-point STFT, 100 Hz–5 kHz pitch-class accumulation with mild log compression, Pearson
   correlation against Krumhansl–Kessler major/minor profiles; output in standard and Camelot notation.
 * **Waveform** – 100 bins/s, low (<250 Hz) / mid / high (>4 kHz) RMS + peak, stored as a compact blob.

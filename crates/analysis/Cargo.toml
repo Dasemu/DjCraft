@@ -22,6 +22,7 @@ rayon.workspace = true
 
 [dev-dependencies]
 hound.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 # Encoders that write the test files (no audio files are committed).
 craft-audio = { workspace = true, features = ["lossless-encode", "mp3-encode", "opus-encode", "ac3-encode"] }

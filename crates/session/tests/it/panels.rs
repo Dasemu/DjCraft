@@ -155,16 +155,21 @@ fn deck_panel_commands_change_the_deck() {
         ("deck.nudge", json!({"deck": 1, "rate": 1.2})),
         ("deck.nudge", json!({"deck": 1, "rate": 1.0})),
         ("deck.seek.relative", json!({"deck": 1, "seconds": -1})),
-        ("deck.grid.tap", json!({"deck": 1})),
-        ("deck.grid.scale", json!({"deck": 1, "factor": 2})),
-        ("deck.grid.anchor", json!({"deck": 1})),
-        ("deck.grid.shift", json!({"deck": 1, "ms": 5})),
-        ("deck.grid.bpm.adjust", json!({"deck": 1, "delta": 0.1})),
         ("deck.dvs_mode.set", json!({"deck": 1, "mode": "relative"})),
     ] {
         run(&mut s, id, params);
     }
     err(&mut s, "deck.nudge", json!({"deck": 1, "rate": 9}));
+    // Grid edits need a loaded track (tests/it/grid.rs drives them on one); an empty deck refuses.
+    for (id, params) in [
+        ("deck.grid.tap", json!({"deck": 1})),
+        ("deck.grid.scale", json!({"deck": 1, "factor": "double"})),
+        ("deck.grid.first_beat_here", json!({"deck": 1})),
+        ("deck.grid.shift", json!({"deck": 1, "ms": 5})),
+        ("deck.grid.bpm.adjust", json!({"deck": 1, "delta": 0.1})),
+    ] {
+        err(&mut s, id, params);
+    }
 }
 
 #[test]

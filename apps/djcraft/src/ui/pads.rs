@@ -1,4 +1,4 @@
-//! Performance pads (with mode selector) and the beat grid editor row.
+//! Performance pads (with mode selector). The beat grid editor is in `grid_editor.rs`.
 
 use super::theme::hot_cue_colors;
 use super::{theme, widgets};
@@ -214,65 +214,6 @@ fn saved_loop_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) 
         app.run("deck.saved_loop.delete", target);
         ui.close_menu();
     }
-}
-
-/// Beat grid editor row: TAP, ×2, ÷2, anchor here, nudge, fine BPM.
-pub fn grid_row(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, compact: bool) {
-    let shared = app.engine.shared().clone();
-    let Some(st) = shared.decks.get(d) else {
-        return;
-    };
-    let grid_bpm = st.track_bpm.get();
-    let has_grid = grid_bpm > 0.0 && st.loaded.load(Ordering::Relaxed);
-    ui.horizontal(|ui| {
-        if compact {
-            ui.spacing_mut().item_spacing.x = 3.0;
-        } else {
-            ui.label(RichText::new("GRID").small().strong().color(theme::tokens().dim));
-        }
-        let taps = app.decks[d].perf.tap.count();
-        if widgets::toggle(ui, "TAP", false, theme::tokens().accent)
-            .on_hover_text(format!("Tap tempo (average of up to 8 intervals) · taps: {taps}"))
-            .clicked()
-        {
-            app.run("deck.grid.tap", json!({"deck": d + 1}));
-        }
-        ui.add_enabled_ui(has_grid, |ui| {
-            if ui.small_button("×2").on_hover_text("Double the grid BPM").clicked() {
-                app.run("deck.grid.scale", json!({"deck": d + 1, "factor": 2.0}));
-            }
-            if ui.small_button("÷2").on_hover_text("Halve the grid BPM").clicked() {
-                app.run("deck.grid.scale", json!({"deck": d + 1, "factor": 0.5}));
-            }
-            if ui
-                .small_button("1ST")
-                .on_hover_text("Put the first beat (grid anchor) at the playhead")
-                .clicked()
-            {
-                app.run("deck.grid.anchor", json!({"deck": d + 1}));
-            }
-            let nudge = |ui: &egui::Ui| if ui.input(|i| i.modifiers.shift) { 1.0 } else { 5.0 };
-            if ui.small_button("◀").on_hover_text("Move the grid earlier (5 ms, shift: 1 ms)").clicked() {
-                let ms = nudge(ui);
-                app.run("deck.grid.shift", json!({"deck": d + 1, "ms": -ms}));
-            }
-            if ui.small_button("▶").on_hover_text("Move the grid later (5 ms, shift: 1 ms)").clicked() {
-                let ms = nudge(ui);
-                app.run("deck.grid.shift", json!({"deck": d + 1, "ms": ms}));
-            }
-            for (label, delta) in [("−.1", -0.1), ("−.01", -0.01)] {
-                if ui.small_button(label).on_hover_text("Lower the grid BPM").clicked() {
-                    app.run("deck.grid.bpm.adjust", json!({"deck": d + 1, "delta": delta}));
-                }
-            }
-            ui.label(RichText::new(format!("{grid_bpm:.2}")).monospace().color(theme::tokens().text));
-            for (label, delta) in [("+.01", 0.01), ("+.1", 0.1)] {
-                if ui.small_button(label).on_hover_text("Raise the grid BPM").clicked() {
-                    app.run("deck.grid.bpm.adjust", json!({"deck": d + 1, "delta": delta}));
-                }
-            }
-        });
-    });
 }
 
 /// Truncate a label to `n` characters (with an ellipsis).

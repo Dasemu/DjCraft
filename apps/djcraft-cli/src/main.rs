@@ -129,6 +129,9 @@ struct AnalysisOut {
     key: Option<String>,
     camelot: Option<String>,
     gain_db: f32,
+    /// Variable beat grid (then `bpm` is its dominant tempo); absent for a steady tempo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tempo_map: Option<djcraft_analysis::TempoMap>,
 }
 
 #[derive(Serialize)]
@@ -158,6 +161,7 @@ fn analyze(files: &[PathBuf], json: bool) -> Result<(), String> {
                     key: a.key.map(|k| k.name()),
                     camelot: a.key.map(|k| k.camelot()),
                     gain_db: a.gain_db,
+                    tempo_map: a.tempo_map.clone(),
                 };
                 if json {
                     println!("{}", serde_json::to_string(&out).map_err(|e| e.to_string())?);
@@ -167,7 +171,13 @@ fn analyze(files: &[PathBuf], json: bool) -> Result<(), String> {
                         out.path,
                         out.duration_secs,
                         out.sample_rate,
-                        out.bpm.map_or_else(|| "not detected".to_string(), |b| format!("{b:.2} BPM")),
+                        match (out.bpm, &out.tempo_map) {
+                            (Some(b), Some(m)) => {
+                                format!("{b:.2} BPM (dominant; the tempo varies, {} grid anchors)", m.len())
+                            }
+                            (Some(b), None) => format!("{b:.2} BPM"),
+                            (None, _) => "not detected".to_string(),
+                        },
                         match (&out.key, &out.camelot) {
                             (Some(k), Some(c)) => format!("{k} ({c})"),
                             _ => "not detected".to_string(),

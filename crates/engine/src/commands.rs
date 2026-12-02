@@ -73,10 +73,10 @@ pub enum Command {
     SetMaster(DeckId),
     /// Align phase to the master deck without changing tempo.
     PhaseAlign(DeckId),
-    /// Override the deck BPM (manual tap / edit).
-    SetBpm(DeckId, f64),
-    /// Move the beat grid anchor to the current position.
-    SetGridAnchorHere(DeckId),
+    // ---- variable-tempo beat grids ----
+    /// Replace the deck's beat grid with one built off the audio thread (grid edits, re-analysis;
+    /// `None` removes it). The previous grid comes back through the grid garbage queue.
+    SetGrid(DeckId, Option<Arc<djcraft_analysis::TempoMap>>),
 
     // ---- cues / loops ----------------------------------------------------
     /// Set the main cue point at the current position.
@@ -106,13 +106,7 @@ pub enum Command {
     /// Enable/disable quantise for cues and loops.
     SetQuantize(DeckId, bool),
 
-    // ---- performance pads / grid -----------------------------------------
-    /// Shift the beat grid anchor by a signed number of frames (grid nudge).
-    ShiftGrid(DeckId, f64),
-    /// Multiply the grid BPM (2.0 = double, 0.5 = halve), keeping the anchor.
-    ScaleBpm(DeckId, f64),
-    /// Add a signed amount to the grid BPM (fine adjust), keeping the anchor.
-    AdjustBpm(DeckId, f64),
+    // ---- performance pads ------------------------------------------------
     /// Recall a saved loop `(start, end)` in frames: activate it, jumping in
     /// (phase-preserving when quantised) if the playhead is outside. Recalling the
     /// loop that is already active exits it.

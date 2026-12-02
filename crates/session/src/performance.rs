@@ -1,5 +1,5 @@
 //! Deck performance features on the UI side: pad modes, hot cue labels/colours,
-//! saved loop slots, tap tempo and beat grid editing (with library persistence).
+//! saved loop slots and the tap tempo / grid editor state (the grid edits are in `grid.rs`).
 //!
 //! The engine only knows frame positions; labels, colours and saved loop slots live
 //! here and are persisted through [`StoredCues`].
@@ -381,59 +381,12 @@ impl Session {
     }
 
     // ------------------------------------------------------------------
-    // Beat grid editing
+    // Beat grid editing: see `grid.rs`
     // ------------------------------------------------------------------
-
-    /// Send a grid edit command and remember to persist the grid.
-    pub fn grid_edit(&mut self, d: usize, cmd: Command) {
-        self.send(cmd);
-        if let Some(deck) = self.decks.get_mut(d) {
-            deck.perf.grid_dirty.set(true);
-            deck.perf.grid_edit_time = Some(Instant::now());
-        }
-    }
-
-    /// Tap tempo.
-    pub fn tap_tempo(&mut self, d: usize) {
-        let Some(deck) = self.decks.get_mut(d) else {
-            return;
-        };
-        if let Some(bpm) = deck.perf.tap.tap() {
-            if (20.0..=400.0).contains(&bpm) {
-                let bpm = (bpm * 100.0).round() / 100.0;
-                self.grid_edit(d, Command::SetBpm(d, bpm));
-            }
-        }
-    }
-
-    /// Write an edited beat grid (BPM + first beat) to the library.
-    pub fn save_deck_grid(&self, d: usize) {
-        let Some(deck) = self.decks.get(d) else {
-            return;
-        };
-        let (Some(id), Some(st)) = (deck.library_id, self.engine.shared().decks.get(d)) else {
-            return;
-        };
-        if !deck.perf.grid_dirty.get() || deck.loading || !st.loaded.load(Ordering::Relaxed) {
-            return;
-        }
-        let bpm = st.track_bpm.get();
-        let anchor = st.grid_anchor.get();
-        if bpm <= 0.0 || !anchor.is_finite() {
-            return;
-        }
-        let sr = self.sample_rate() as f64;
-        let mut lib = self.library.lock();
-        let ok = lib.set_bpm(id, Some(bpm)).is_ok() && lib.set_first_beat(id, anchor / sr).is_ok();
-        if ok {
-            deck.perf.grid_dirty.set(false);
-        } else {
-            log::warn!("could not save the beat grid of track {id}");
-        }
-    }
 
     /// Per-frame housekeeping: persist grids a moment after the last edit.
     pub fn perf_housekeeping(&mut self) {
+        self.grid_housekeeping();
         for d in 0..self.decks.len() {
             let settled =
                 self.decks[d].perf.grid_edit_time.is_some_and(|t| t.elapsed() > Duration::from_millis(800));

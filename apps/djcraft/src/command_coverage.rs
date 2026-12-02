@@ -21,6 +21,7 @@ const AUTOMATION_ONLY: &[(&str, &str)] = &[
     ("fx.plugin.state", "a query: the slot panel draws the plugin's state"),
     ("video.state", "a query: the video mixer window draws the same state"),
     ("deck.stem.state", "a query: the stem strip draws the same state"),
+    ("deck.grid.get", "a query: the grid editor and the waveform draw the same grid"),
     ("hid.state", "a query: the HID tab draws the same state"),
     ("hid.mapping.list", "a query: the HID tab lists the mappings"),
     ("broadcast.status", "a query: the LIVE button and its tooltip show the same state"),

@@ -415,6 +415,18 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             ok()
         },
     },
+    // ------------------------------------------------------------------ beat grid (grid.rs)
+    crate::grid::GRID_GET,
+    crate::grid::GRID_BPM_SET,
+    crate::grid::GRID_BPM_ADJUST,
+    crate::grid::GRID_SCALE,
+    crate::grid::GRID_SHIFT,
+    crate::grid::GRID_FIRST_BEAT_HERE,
+    crate::grid::GRID_TAP,
+    crate::grid::GRID_ANCHOR_ADD,
+    crate::grid::GRID_ANCHOR_MOVE,
+    crate::grid::GRID_ANCHOR_DELETE,
+    crate::grid::GRID_REANALYZE,
     // ------------------------------------------------------------------ deck modes
     CommandSpec {
         id: "deck.keylock",
