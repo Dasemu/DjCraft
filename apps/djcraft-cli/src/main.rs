@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! `djcraft-cli`: DjCraft without the window.
 //!
 //! Everything here goes through the same crates as the desktop app, so a track analysed or a
@@ -222,7 +230,8 @@ fn scan(folders: &[PathBuf], db: Option<&Path>, quiet: bool) -> Result<(), Strin
     }
     let library = Arc::new(Mutex::new(library));
     let (tx, rx) = crossbeam_channel::unbounded();
-    let _scanner = Scanner::start(folders.to_vec(), library.clone(), tx);
+    let _scanner = Scanner::start(folders.to_vec(), library.clone(), tx)
+        .map_err(|e| format!("could not start the scan: {e}"))?;
     let mut failures = 0usize;
     for event in rx.iter() {
         match event {

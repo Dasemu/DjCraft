@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! DjCraft — open-source DJ software.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
