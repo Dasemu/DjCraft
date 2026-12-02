@@ -45,6 +45,7 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
                     ),
                 )
                 .on_hover_text(tr(HONEST));
+                super::stem_fx::waiting_note(app, ui, d);
             });
             return;
         }
@@ -55,6 +56,7 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
                         .small()
                         .color(theme::tokens().dim),
                 );
+                super::stem_fx::waiting_note(app, ui, d);
             }
             return;
         }
@@ -143,6 +145,7 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
             }
         });
         ui.label(RichText::new("≈").color(theme::tokens().dim)).on_hover_text(tr(HONEST));
+        super::stem_fx::button(app, ui, d, accent, narrow);
     });
 }
 
@@ -195,6 +198,7 @@ fn one_line(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) 
             app.run("deck.stem.reset", json!({"deck": d + 1}));
         }
         ui.label(RichText::new("≈").color(theme::tokens().dim)).on_hover_text(tr(HONEST));
+        super::stem_fx::button(app, ui, d, accent, narrow);
     });
 }
 

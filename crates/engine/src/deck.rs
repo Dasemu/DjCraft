@@ -16,6 +16,8 @@ use std::sync::Arc;
 // ---- variable-tempo beat grids: tempo map lookups (see `grid.rs`) ----
 mod grid;
 mod perf;
+// ---- per-stem effects: stem buses and routed FX slots (see `stemfx.rs`) ----
+mod stemfx;
 pub use perf::{KEY_CUE_SEMITONES, LOOP_ROLL_BEATS};
 
 /// Loop region state.
@@ -116,6 +118,8 @@ pub struct Deck {
     perf: perf::PerfState,
     // ---- stems: per-stem gain/mute/solo, mixed into the source (see `stems.rs`) ----
     stem_mix: crate::stems::StemMix,
+    // ---- per-stem effects (see `crate::stemfx`) ----
+    stemfx: crate::stemfx::StemFx,
 }
 
 /// Per-sample rate smoothing while an external source drives the deck (≈1 ms).
@@ -143,7 +147,7 @@ impl Deck {
             rate: 0.0,
             keylock: false,
             pitch_semitones: 0.0,
-            wsola: Wsola::for_sample_rate(sample_rate),
+            wsola: Wsola::for_sample_rate(sample_rate).with_lanes(4),
             wsola_active: false,
             cue: 0.0,
             hot_cues: [None; NUM_HOT_CUES],
@@ -164,6 +168,7 @@ impl Deck {
             sync_offset: 0.0,
             perf: perf::PerfState::default(),
             stem_mix: crate::stems::StemMix::new(sample_rate),
+            stemfx: crate::stemfx::StemFx::new(sample_rate, max_block_frames),
         }
     }
 
@@ -322,6 +327,7 @@ impl Deck {
         self.filter.reset();
         self.update_gain(Some(&track));
         self.stem_mix.reset_for_new_track();
+        self.stemfx.reset_for_new_track();
         self.track.replace(track)
     }
 
@@ -753,10 +759,12 @@ impl Deck {
     /// EQ gains in dB.
     pub fn set_eq(&mut self, low: f32, mid: f32, high: f32) {
         self.eq.set_gains_db(low, mid, high);
+        self.stemfx.set_eq(low, mid, high);
     }
     /// DJ filter knob.
     pub fn set_filter(&mut self, pos: f32) {
         self.filter.set_position(pos);
+        self.stemfx.set_deck_filter(pos);
     }
     /// Select effect in a slot.
     pub fn fx_select(&mut self, slot: usize, kind: FxKind) {
@@ -816,6 +824,9 @@ impl Deck {
             && (self.tempo * self.bend - 1.0).abs() + (self.pitch_ratio() - 1.0).abs() > 1e-4;
         let use_keylock = if ext.is_some() { self.external_keylock(target_rate) } else { use_keylock };
         self.stem_mix.begin_block(frames, track.stems().is_some());
+        // Per-stem effects: render the stems apart while any is wanted (see `stemfx.rs`).
+        let fx_mode = self.stemfx_begin_block(frames, track.stems().is_some());
+        let lanes = fx_mode != crate::stemfx::Mode::Off;
 
         if use_keylock {
             if !self.wsola_active {
@@ -823,12 +834,20 @@ impl Deck {
                 self.wsola_active = true;
             }
             self.rate = target_rate;
-            self.render_keylock(&track, out, target_rate);
+            if lanes {
+                self.render_keylock_lanes(&track, out, target_rate, fx_mode);
+            } else {
+                self.render_keylock(&track, out, target_rate);
+            }
         } else {
             if self.wsola_active {
                 self.wsola_active = false;
             }
-            self.render_direct(&track, out, target_rate);
+            if lanes {
+                self.render_direct_lanes(&track, out, target_rate);
+            } else {
+                self.render_direct(&track, out, target_rate);
+            }
         }
 
         // End of track handling.
@@ -867,16 +886,46 @@ impl Deck {
             beat_position: self.beat_position(),
             playing: self.playing,
         };
-        for fx in self.fx.iter_mut() {
-            fx.process(out, &ctx);
+        if lanes {
+            self.stemfx.process(out, g, &mut self.fx, &ctx);
+        } else {
+            for fx in self.fx.iter_mut() {
+                fx.process(out, &ctx);
+            }
         }
         self.meter.process(out, 0.85);
     }
 
     /// Variable-rate Hermite playback (vinyl behaviour: pitch follows speed).
     fn render_direct(&mut self, track: &Arc<Track>, out: &mut [f32], target_rate: f64) {
+        let stems_bypass = self.stem_mix.bypass();
+        let stem_mix = self.stem_mix.clone();
+        let inv_frames = 1.0 / (out.len() / 2).max(1) as f32;
+        let frames = out.len() / 2;
+        self.direct_core(track.frames() as f64, frames, target_rate, |i, pos| {
+            let (l, r) = match pos {
+                None => (0.0, 0.0),
+                Some(pos) if stems_bypass => track.frame_interp(pos),
+                Some(pos) => {
+                    let gains = stem_mix.gains_at((i + 1) as f32 * inv_frames);
+                    crate::stems::StemSource::new(track, gains).frame_interp(pos)
+                }
+            };
+            out[i * 2] = l;
+            out[i * 2 + 1] = r;
+        });
+    }
+
+    /// The direct playhead: advances `position`/`rate` over `frames` output frames and calls
+    /// `read(i, Some(pos))` for each frame to render (`None` for a silent one).
+    fn direct_core(
+        &mut self,
+        max: f64,
+        frames: usize,
+        target_rate: f64,
+        mut read: impl FnMut(usize, Option<f64>),
+    ) {
         let ls = self.loop_state;
-        let max = track.frames() as f64;
         // Inertia coefficient: fast when scratching for tight response.
         let coeff = if self.scratching { 0.6 } else { 0.9975 };
         let coeff = if self.ext_rate.is_some() { EXT_RATE_COEFF } else { coeff };
@@ -885,23 +934,13 @@ impl Deck {
         if rate == 0.0 && target_rate != 0.0 && !self.scratching {
             rate = target_rate; // snappy start
         }
-        let stems_bypass = self.stem_mix.bypass();
-        let inv_frames = 1.0 / (out.len() / 2).max(1) as f32;
-        for (i, frame) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        for i in 0..frames {
             rate = target_rate + (rate - target_rate) * coeff;
             if rate.abs() < 1e-6 {
-                frame[0] = 0.0;
-                frame[1] = 0.0;
+                read(i, None);
                 continue;
             }
-            let (l, r) = if stems_bypass {
-                track.frame_interp(pos)
-            } else {
-                let gains = self.stem_mix.gains_at((i + 1) as f32 * inv_frames);
-                crate::stems::StemSource::new(track, gains).frame_interp(pos)
-            };
-            frame[0] = l;
-            frame[1] = r;
+            read(i, Some(pos));
             pos += rate;
             if ls.active {
                 if pos >= ls.end || pos < ls.start {
@@ -929,14 +968,22 @@ impl Deck {
         if ls.active {
             let src = LoopedSource { track: &stems, start: ls.start, end: ls.end };
             self.wsola.process(&src, rate, pitch, out);
+        } else {
+            self.wsola.process(&stems, rate, pitch, out);
+        }
+        self.keylock_finish(track, rate);
+    }
+
+    /// After a stretcher block: keep its playhead inside the loop and derive the audible position.
+    fn keylock_finish(&mut self, track: &Arc<Track>, rate: f64) {
+        let ls = self.loop_state;
+        if ls.active {
             // Keep the stretcher's playhead inside the loop.
             let p = self.wsola.position();
             if p >= ls.end {
                 let wrapped = ls.start + (p - ls.start).rem_euclid(ls.len());
                 self.wsola.set_position(wrapped);
             }
-        } else {
-            self.wsola.process(&stems, rate, pitch, out);
         }
         // Audible position lags the read position by the buffered output.
         let lag = self.wsola.buffered() as f64 * rate;
@@ -1042,12 +1089,21 @@ impl Deck {
         st.ended.store(self.ended, std::sync::atomic::Ordering::Relaxed);
         self.publish_perf(st);
         self.stem_mix.publish(self.track.as_ref().is_some_and(|t| t.stems().is_some()), &st.stems);
+        self.stemfx.publish(&st.stems.fx);
     }
 
     // ---- stems ----
     /// Per-stem gain, mute and solo controls.
     pub fn stem_mix_mut(&mut self) -> &mut crate::stems::StemMix {
         &mut self.stem_mix
+    }
+    /// Per-stem effects: FX slot routing and stem filters.
+    pub fn stemfx_mut(&mut self) -> &mut crate::stemfx::StemFx {
+        &mut self.stemfx
+    }
+    /// Per-stem effects (read access).
+    pub fn stemfx(&self) -> &crate::stemfx::StemFx {
+        &self.stemfx
     }
 }
 

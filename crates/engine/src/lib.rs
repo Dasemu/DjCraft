@@ -44,6 +44,7 @@ pub mod mixer;
 pub mod recorder;
 pub mod sampler;
 pub mod state;
+pub mod stemfx;
 pub mod stems;
 pub mod track;
 

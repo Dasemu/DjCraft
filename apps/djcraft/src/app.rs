@@ -526,6 +526,9 @@ pub(crate) fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usiz
         | Action::StemSolo { .. }
         | Action::StemAcapella { .. }
         | Action::StemInstrumental { .. }) => crate::stems::action_fields(a),
+        a @ (Action::StemFilter { .. } | Action::StemFxRoute { .. } | Action::StemFxReset { .. }) => {
+            djcraft_session::stem_fx::action_fields(a)
+        }
         Action::VideoCrossfader => ("video_crossfader".into(), None, None, None),
         Action::VideoTransition => ("video_transition".into(), None, None, None),
         Action::VideoOutput => ("video_output".into(), None, None, None),

@@ -14,6 +14,7 @@ mod midi;
 mod opus;
 mod panels;
 mod plugins;
+mod stem_fx;
 mod video;
 
 use djcraft_session::{commands as cmds, FileAccess, LibraryLocation, Session, SessionOptions};

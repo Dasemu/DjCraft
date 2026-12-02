@@ -24,11 +24,14 @@ to drop the vocals out for an instrumental transition.
   reverse, slip and timecode vinyl.
 * In the 4-deck layout the strip appears only when the deck panel has room for it (as the FX row does),
   and abbreviates its labels when narrow.
-* MIDI: `stem_gain`, `stem_mute`, `stem_solo`, `stem_acapella`, `stem_instrumental`
-  (see [MIDI.md](MIDI.md)).
+* Effects on single stems (below): **Stem FX** at the end of the strip, and **Stems: …** under each effect
+  slot.
+* MIDI: `stem_gain`, `stem_mute`, `stem_solo`, `stem_acapella`, `stem_instrumental`, `stem_filter`,
+  `stem_fx_<stem>`, `stem_fx_reset` (see [MIDI.md](MIDI.md)).
 * Automation (registered commands, also from `djcraft-cli run` and `djcraft-cli mcp`):
   `deck.stem.gain`, `deck.stem.mute`, `deck.stem.solo`, `deck.stem.acapella`,
-  `deck.stem.instrumental`, `deck.stem.reset`, `deck.stem.state` and `stems.enable`
+  `deck.stem.instrumental`, `deck.stem.reset`, `deck.stem.state`, `deck.stem.fx.route`,
+  `deck.stem.filter`, `deck.stem.fx.reset` and `stems.enable`
   (see [automation.md](automation.md)); `deck.state` includes a `stems` object. Offline sessions
   separate a track as soon as it loads, so scripted mixes are deterministic; headless sessions do
   not use the disk cache, and a session confined to automation roots uses it only when the roots
@@ -36,6 +39,75 @@ to drop the vocals out for an instrumental transition.
 * Command line: `djcraft-cli stems FILE --out DIR` writes `NAME.vocals.wav`, `NAME.drums.wav`,
   `NAME.bass.wav` and `NAME.other.wav` (32-bit float, the file's sample rate) so you can listen to what
   the separator does. The four files sum back to the input.
+
+## Effects on single stems
+
+An effect can hit one stem while the others stay dry (echo on the vocals, drums untouched), and every
+stem has a filter of its own.
+
+* **Routing.** Each of the three effect slots of a deck has a routing: **All** (the whole deck signal,
+  as before) or a set of stems. Under a slot, **Stems: All** opens the choices; clicking a stem while the
+  slot is on *All* selects just that stem, more stems can be added, and taking the last one out means *All*
+  again. Stems outside the routing reach the output untouched. Built-in effects and hosted CLAP plugins
+  route the same way.
+* **Stem filter.** **Stem FX** (next to the strip's **≈**, so it also works in the 4-deck layout, where
+  the effect row may be hidden) opens a panel with one filter per stem (left of the centre a low-pass,
+  right of it a high-pass, the centre is off) and the routing of every slot. The button is lit while any
+  routing or filter is set.
+* **Tails and changes.** Mutes act on a stem *before* its effects, so an echo or reverb tail keeps
+  ringing after the stem is muted. Changing a routing fades the stem out of (or into) the effect over
+  about 15 ms while the effect keeps running, so its tail rings out instead of being cut; filters fade in
+  and out the same way.
+* **Without stems** (separation off, still running, or failed) the routing does nothing: the effects
+  process the whole deck signal, never silence, and the interface says so (the routing button is dimmed
+  with a note, the strip says the routing waits for the stems). When the stems arrive the effect moves to
+  its stems with the same fade.
+* **Resets on track load** like mutes and solos; levels stay. Nothing about it is saved in the settings.
+* From a script or controller: `deck.stem.fx.route` (`stems: "vocals,drums"`, or one `stem` to toggle),
+  `deck.stem.filter` (`value` −1…1 or `delta`), `deck.stem.fx.reset`; the state is in `deck.stem.state`
+  and the deck dump under `stems.fx` (`routing` per slot, `filter` per stem, `active` when it applies to
+  the loaded stems, `engaged` while the engine renders the stems apart).
+
+How the engine does it (`crates/engine/src/stemfx.rs`, `deck/stemfx.rs`):
+
+* A deck with no stem effect wanted keeps the old path exactly (one summed read, bit-exact at unity). As
+  soon as a routing other than *All* or a stem filter is set, the deck reads the **four stems apart** at
+  the same positions: directly, or, with key lock, by cutting all four with the grain positions the
+  stretcher finds on the summed signal (so they stay in phase; `Wsola::process_lanes`). Each bus then
+  runs its stem filter and its own copy of the deck EQ and filter (the deck's own keep running on the
+  sum, ready for the way back).
+* An effect slot is still **one** instance. It processes `Σ send_s · bus_s` over the stems it is routed to
+  (the sends are smoothed per sample), and the difference between its output and its input is attached
+  to those stems in proportion to their sends, so a later slot sees an earlier slot's effect on the stems
+  it was applied to. The deck output is the sum of the buses. Routing every slot to *All* is the same
+  chain as before (checked to 2·10⁻⁴).
+* Going in, the buses first run for about 45 ms while the output is still the old chain (so the EQ copies
+  are warm and the stretcher's lanes agree with its output), then the sends take over with the fade;
+  coming out, the sends fade back to *All* and the split is dropped only once everything is neutral. The
+  largest sample-to-sample step stays within 2.5× the signal's own (tested, direct and key-locked).
+* Nothing on this path allocates, locks or logs: the buses, scratch buffers and the stretcher's lanes are
+  sized at construction (a test checks that no buffer moves or grows while modes change).
+* CPU: one effect instance per slot, not four chains per deck, so the cost does not grow with the
+  number of routed slots. Measured with `cargo run --release -p djcraft-engine --example stemfx_bench`
+  (48 kHz, 512-frame blocks, echo + reverb + flanger enabled, one core of a shared 4-core VM, best of
+  three; your machine will differ):
+
+  | Per deck | direct | key lock |
+  |---|---|---|
+  | stems at unity, no effect | 0.05 % | 0.39 % |
+  | 3 effects, 0 routed (old path) | 0.34 % | 0.70 % |
+  | 3 effects, 1 routed | 0.67 % | 1.64 % |
+  | 3 effects, 3 routed | 0.66 % | 1.60 % |
+
+  The split costs about 0.3 % of a core (0.9 % with key lock, which cuts four grains instead of one)
+  and is the same for one or three routed slots; four decks all split and key-locked would take about 6.5 % of one core. Four
+  full chains per deck would have cost a further 3 × the effects' own cost (+1 % direct with these
+  light effects, far more with reverb-heavy ones) and given each slot four tails to keep.
+* Hosted plugins: a slot holding a CLAP plugin is processed through the same `FxSlot` on the same
+  input, so it routes like a built-in effect. A plugin that reports latency delays its stems against
+  the dry ones (the deck does not compensate plugin latency on the summed path either).
+* Commands: `SetStemFxRouting`, `SetStemFilter`, `ResetStemFx`. State:
+  `SharedState.decks[d].stems.fx` (routing, filters, engaged).
 
 Settings → **Stems**: switch separation off (applies to the next load), set the disk cache limit, see how
 much the cache uses, and clear it.
