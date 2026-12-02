@@ -55,7 +55,8 @@ generic 2-deck mapping included
 **Recording** — master bus to 32-bit float WAV, lock-free tap, never glitches the output
 
 **Performance** — beat grid editor with tap tempo, **variable-tempo grids** for live recordings and tracks
-that drift (sync, loops and quantise follow the real beats), memory cues and saved loops with labels and colours,
+that drift (sync, loops and quantise follow the real beats), **bar detection** (loops, jumps and automix
+snap to bar lines when the downbeat is known), memory cues and saved loops with labels and colours,
 pad modes (hot cue, roll, slice, keys, saved loops). See [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
 **Queue and automix** — a prepare list, and automix with smooth, cut, fade and bass-swap transitions.
@@ -69,7 +70,7 @@ server offers it, with reconnect and now-playing metadata. See [docs/BROADCAST.m
 
 **Timecode control (DVS)** — drive a deck from a timecode record (relative mode), or pass a turntable
 through the mixer. Absolute mode (needle position) works with DjCraft's own openly specified timecode
-signal, which `djcraft-cli timecode generate` writes for burning or cutting; the input may run at another
+signal, which the app (Settings) or `djcraft-cli timecode generate` writes for burning or cutting; the input may run at another
 sample rate and on another device's clock. See [docs/DVS.md](docs/DVS.md)
 
 **Controller feedback** — LEDs and meters follow the software over MIDI output
@@ -91,8 +92,9 @@ any deck; the picture follows the deck's audio through tempo changes, loops and 
 mixer with cut, fade, wipe, pattern and on-the-beat transitions, keys, overlay text and synced lyrics
 (`.lrc`) drives a second output window. See [docs/VIDEO.md](docs/VIDEO.md)
 
-**Themes** — dark, club, light and colour-blind themes built in, and your own as TOML files with live
-reload. See [docs/THEMES.md](docs/THEMES.md)
+**Themes and layout** — dark, club, light and colour-blind themes built in, and your own as TOML files with
+live reload: colours, sizes and fonts are all tokens. The interface scales from 80 % to 200 % and the layout
+adapts to the window, from 1024×640 to 4K, folding deck rows behind tabs when space runs out. See [docs/THEMES.md](docs/THEMES.md)
 
 **Accessibility** — every control has a name, role and value for screen readers, works from the keyboard
 and shows a focus ring; changes are announced. Not yet tested with a real screen reader. See

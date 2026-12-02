@@ -44,6 +44,14 @@
   announced. Tab now moves focus between controls; F6 moves between decks and regions. Lit toggles
   and pads show a bar besides their colour.
 - Per-stem effects: each deck FX slot can process chosen stems only, and each stem has a filter.
+- Sizes and fonts are theme tokens; an interface scale from 80 % to 200 % (Ctrl with +, - or 0);
+  the layout adapts to the window from 1024x640 to 4K, folding deck rows behind tabs; the library
+  resizes by drag or keyboard. The minimum window size is 1024x640.
+- Bar detection: the analysis estimates the downbeat with a confidence; loops, bar jumps, the
+  slicer and automix snap to bar lines when it is known. The grid editor sets beat 1 and the beats
+  per bar.
+- The DjCraft timecode file can be written from Settings, in the background, with progress and
+  cancel.
 - The default dark theme meets the contrast minimum: borders, the red status text and one pad
   colour are brighter.
 

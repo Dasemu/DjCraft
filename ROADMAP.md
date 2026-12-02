@@ -44,19 +44,22 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
 - **Accessibility**: names, roles, values, keyboard operation, focus and announcements for every
   control (`docs/ACCESSIBILITY.md`)
 - **Per-stem effects**: FX slots routed to chosen stems, a filter per stem (`docs/STEMS.md`)
+- **Size and font tokens, interface scale and an adaptive layout** from 1024x640 to 4K
+  (`docs/THEMES.md`)
+- **Bar detection** with a confidence, and bar-aware loops, jumps and automix (`docs/PERFORMANCE.md`)
+- **Timecode file** written from the desktop app in the background (`docs/DVS.md`)
 - **Never-crash lints**: `unwrap`, `expect`, `panic`, `todo`, `unimplemented` and `unreachable` are
   denied outside tests in every crate
 
 ## Next
 
-- **Beat grids**: downbeat and bar detection (bars are counted from the first beat today)
+- **Beat grids**: bar detection checked against real music (only synthetic patterns so far);
+  metres other than 4/4 and 3/4 are set by hand
 - **Stems**: a neural separation backend behind the existing `StemSeparator` trait
 - **Video**: a real monitor list for the output window (egui exposes none today; placements are
   saved by position), word-level lyric timing
 - **Streaming**: AAC (the suite ships no AAC encoder yet)
 - **HID**: Windows and macOS backends; feature reports; screens and jog displays
-- **Resizable layouts**
-- **Timecode**: generating the DjCraft timecode file from the desktop app
 - **Plugins**: plugin windows (GUIs), instruments, and formats other than CLAP
 
 ## ArtCraft suite integration
@@ -68,7 +71,6 @@ DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, i
   as fast (measurements in `docs/ARCHITECTURE.md`). Reuse craft-libs UI components where they exist
 - **Translations**: a DjCraft catalog in storytold/craft-i18n (the interface is English until one
   exists); error details from the lower crates are not translated yet
-- **Theme tokens**: colours come from tokens; sizes and fonts still to move
 - **Accessibility**: a test with real screen readers on each system; remappable single-key
   shortcuts; following the system's high-contrast, text-size and reduced-motion settings
 - **Web build** (`apps/djcraft-web`) once the engine has a Web Audio backend
