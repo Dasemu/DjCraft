@@ -150,6 +150,10 @@ struct AnalysisOut {
     /// Variable beat grid (then `bpm` is its dominant tempo); absent for a steady tempo.
     #[serde(skip_serializing_if = "Option::is_none")]
     tempo_map: Option<djcraft_analysis::TempoMap>,
+    /// Which beat starts a bar (absent without a tempo); `source` says whether it is detected or
+    /// only the default guess.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bars: Option<djcraft_analysis::BarInfo>,
 }
 
 #[derive(Serialize)]
@@ -162,6 +166,11 @@ struct TrackOut {
     camelot: String,
     duration_secs: f64,
     analyzed: bool,
+}
+
+/// Time of the first bar line of an analysis' grid.
+fn first_downbeat(a: &djcraft_analysis::TrackAnalysis) -> f64 {
+    a.grid().map(|g| g.first_downbeat_secs()).unwrap_or(0.0)
 }
 
 fn analyze(files: &[PathBuf], json: bool) -> Result<(), String> {
@@ -180,6 +189,7 @@ fn analyze(files: &[PathBuf], json: bool) -> Result<(), String> {
                     camelot: a.key.map(|k| k.camelot()),
                     gain_db: a.gain_db,
                     tempo_map: a.tempo_map.clone(),
+                    bars: a.bars,
                 };
                 if json {
                     println!("{}", serde_json::to_string(&out).map_err(|e| e.to_string())?);
@@ -187,7 +197,7 @@ fn analyze(files: &[PathBuf], json: bool) -> Result<(), String> {
                     println!(
                         "{}",
                         trf!(
-                            "{path}\n  duration {duration} s · {rate} Hz\n  tempo    {tempo}\n  key      {key}\n  gain     {gain} dB",
+                            "{path}\n  duration {duration} s · {rate} Hz\n  tempo    {tempo}\n  bars     {bars}\n  key      {key}\n  gain     {gain} dB",
                             path = out.path,
                             duration = format!("{:.1}", out.duration_secs),
                             rate = out.sample_rate,
@@ -200,6 +210,16 @@ fn analyze(files: &[PathBuf], json: bool) -> Result<(), String> {
                                 ),
                                 (Some(b), None) => format!("{b:.2} BPM"),
                                 (None, _) => tr("not detected").to_string(),
+                            },
+                            bars = match &out.bars {
+                                Some(b) if !b.is_guessed() => trf!(
+                                    "{per} beats to the bar, first downbeat at {secs} s ({percent}% sure)",
+                                    per = b.beats_per_bar,
+                                    secs = format!("{:.3}", first_downbeat(&a)),
+                                    percent = (b.confidence * 100.0).round() as u32
+                                ),
+                                Some(_) => tr("bar position guessed").to_string(),
+                                None => tr("not detected").to_string(),
                             },
                             key = match (&out.key, &out.camelot) {
                                 (Some(k), Some(c)) => format!("{k} ({c})"),

@@ -97,6 +97,9 @@ pub struct ImportedTrack {
     pub rating: Option<u8>,
     /// First beat of the beat grid in seconds.
     pub first_beat: Option<f64>,
+    /// Which beat of its bar the grid's first beat is (1-based) and the beats per bar, when the
+    /// other application's grid says so.
+    pub first_beat_in_bar: Option<(u32, u32)>,
     /// Cue points.
     pub cues: Option<StoredCues>,
 }
@@ -244,6 +247,10 @@ pub fn apply(lib: &Mutex<Library>, data: ImportData) -> Result<ImportReport> {
         }
         let key = t.key.as_deref().and_then(parse_key_tag);
         guard.apply_import_meta(id, t.bpm, key, t.first_beat, !existed)?;
+        let bars = t.first_beat_in_bar.and_then(|(n, per)| djcraft_analysis::BarInfo::imported(n, per));
+        if let (Some(bars), Some(_)) = (bars, t.first_beat) {
+            guard.apply_import_bars(id, bars, !existed)?;
+        }
         if let Some(r) = t.rating.filter(|r| *r > 0) {
             if guard.track(id)?.is_some_and(|row| row.rating == 0) {
                 guard.set_rating(id, r)?;
@@ -496,6 +503,7 @@ mod tests {
                     bpm: Some(126.0),
                     key: Some("Am".into()),
                     first_beat: Some(0.25),
+                    first_beat_in_bar: Some((3, 4)),
                     rating: Some(4),
                     cues: Some(StoredCues {
                         cue_secs: Some(1.0),
@@ -530,6 +538,9 @@ mod tests {
             assert_eq!(row.camelot(), "8A");
             assert_eq!(row.rating, 4);
             assert_eq!(row.first_beat_secs, 0.25);
+            let bars = l.bar_info(row.id).unwrap().unwrap();
+            assert_eq!((bars.offset, bars.beats_per_bar), (2, 4), "the first marker is beat 3 of its bar");
+            assert_eq!(bars.source, djcraft_analysis::BarSource::Imported);
             assert_eq!(l.cues(row.id).unwrap().hot_cues, vec![Some(2.0)]);
             (row.id, l.playlists().unwrap())
         };
@@ -538,6 +549,7 @@ mod tests {
         // Later analysis must not replace imported BPM / key / grid.
         let analysis = djcraft_analysis::TrackAnalysis {
             tempo_map: None,
+            bars: None,
             duration_secs: 1.0,
             bpm: Some(99.0),
             key: Some(djcraft_analysis::Key::new(0, false)),

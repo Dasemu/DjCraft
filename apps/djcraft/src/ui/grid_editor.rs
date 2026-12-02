@@ -7,6 +7,7 @@
 use super::a11y::{self, Named};
 use super::{theme, widgets};
 use crate::app::DjCraftApp;
+use djcraft_analysis::BarSource;
 use djcraft_i18n::{tr, trf};
 use egui::{RichText, Ui};
 use serde_json::json;
@@ -193,5 +194,90 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
         if app.decks[d].grid.analysing() {
             ui.label(RichText::new(tr("Analysing…")).small().color(theme::tokens().dim));
         }
+    });
+
+    bars_row(app, ui, d, compact);
+}
+
+/// Height a bars row needs (points).
+const BARS_ROW_HEIGHT: f32 = 22.0;
+
+/// Bars row: where beat 1 is (with "bar position guessed" when nothing detected or set it),
+/// "beat 1 here", shifting the bar lines, and the beats per bar.
+fn bars_row(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
+    // A compact (4-deck) panel shows this row only when it would be drawn in full (the panel
+    // below is not covered by the library), as for the FX row and the stem strip;
+    // `deck.grid.downbeat`, `deck.grid.bar_shift` and `deck.grid.beats_per_bar` do the same
+    // without it.
+    if compact && ui.clip_rect().bottom() - ui.cursor().top() < BARS_ROW_HEIGHT {
+        return;
+    }
+    let deck_no = d + 1;
+    let letter = crate::app::deck_letter(d);
+    let loaded = app.engine.shared().decks.get(d).is_some_and(|st| st.loaded.load(Ordering::Relaxed));
+    let map = app.deck_grid(d).cloned();
+    let has_grid = loaded && map.is_some();
+    let bars = map.as_deref().map(|m| *m.bars()).unwrap_or_default();
+    let beat_in_bar = map
+        .as_deref()
+        .map(|m| m.beat_in_bar(m.beat_at(app.playhead_secs(d))).floor() as u32 + 1)
+        .unwrap_or(1);
+    ui.horizontal(|ui| {
+        if compact {
+            ui.spacing_mut().item_spacing.x = 3.0;
+        } else {
+            ui.label(RichText::new(tr("BARS")).small().strong().color(theme::tokens().dim));
+        }
+        let status = match bars.source {
+            BarSource::Guessed => tr("bar position guessed").to_string(),
+            BarSource::Detected => {
+                trf!("bars detected ({percent}% sure)", percent = (bars.confidence * 100.0).round() as u32)
+            }
+            BarSource::Imported => tr("bars imported").to_string(),
+            BarSource::Manual => tr("bars set by hand").to_string(),
+        };
+        let colour = if bars.is_guessed() { theme::tokens().warn } else { theme::tokens().dim };
+        let shown =
+            if has_grid { format!("{beat_in_bar}/{}", bars.beats_per_bar) } else { String::from("–") };
+        ui.label(RichText::new(shown).monospace().color(theme::tokens().text))
+            .on_hover_text(tr("Beat of the bar at the playhead, and beats per bar"));
+        ui.label(RichText::new(if has_grid { status } else { String::new() }).small().color(colour));
+        ui.add_enabled_ui(has_grid, |ui| {
+            if ui
+                .small_button(tr("BEAT 1"))
+                .named(&trf!(
+                    "BEAT 1: make the nearest beat the first beat of a bar, deck {deck}",
+                    deck = letter
+                ))
+                .on_hover_text(tr("Make the beat nearest the playhead beat 1 of a bar"))
+                .clicked()
+            {
+                app.run("deck.grid.downbeat", json!({"deck": deck_no}));
+            }
+            if ui
+                .small_button("B◀")
+                .named(&trf!("Move the bar lines one beat earlier, deck {deck}", deck = letter))
+                .on_hover_text(tr("Move the bar lines one beat earlier"))
+                .clicked()
+            {
+                app.run("deck.grid.bar_shift", json!({"deck": deck_no, "beats": -1}));
+            }
+            if ui
+                .small_button("B▶")
+                .named(&trf!("Move the bar lines one beat later, deck {deck}", deck = letter))
+                .on_hover_text(tr("Move the bar lines one beat later"))
+                .clicked()
+            {
+                app.run("deck.grid.bar_shift", json!({"deck": deck_no, "beats": 1}));
+            }
+            let mut per = u32::from(bars.beats_per_bar);
+            let resp = ui
+                .add(egui::DragValue::new(&mut per).range(2..=12).speed(0.05))
+                .labelled(&trf!("Beats per bar, deck {deck}", deck = letter))
+                .on_hover_text(tr("Beats in a bar (4 unless the track is in 3/4 or another metre)"));
+            if resp.changed() && per != u32::from(bars.beats_per_bar) {
+                app.run("deck.grid.beats_per_bar", json!({"deck": deck_no, "beats": per}));
+            }
+        });
     });
 }

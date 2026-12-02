@@ -146,7 +146,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 <!-- commands:session:begin -->
 
-190 session commands (`djcraft-cli commands` prints the current list). This table is
+193 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -182,6 +182,9 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `deck.grid.anchor.move` | Move an anchor to `seconds`, or by `ms` milliseconds; its beat stays, the tempo on either side follows. | `deck` deck 1–4 or A–D; [`index` integer 1–4096]; [`seconds` number 0–86400]; [`ms` number -10000–10000] | changes |
 | `deck.grid.anchor.delete` | Delete an anchor (the one nearest the playhead unless `index` says); the tempo between its neighbours follows. A grid keeps at least one anchor. | `deck` deck 1–4 or A–D; [`index` integer 1–4096] | changes |
 | `deck.grid.reanalyze` | Detect the beat grid again: `steady` gives one tempo, `variable` follows a tempo that moves (one anchor if it does not), `auto` decides. Live sessions analyse in the background. | `deck` deck 1–4 or A–D; `mode` one of auto, steady, variable | changes |
+| `deck.grid.downbeat` | Make the grid's beat nearest the playhead (or `seconds`) beat 1 of a bar. Loops, jumps of whole bars, the slicer, automix and the waveform's bar lines follow. | `deck` deck 1–4 or A–D; [`seconds` number 0–86400] | changes |
+| `deck.grid.bar_shift` | Move the bar lines `beats` beats later (negative: earlier); the beats stay where they are. Use it when the detected downbeat is one beat off. | `deck` deck 1–4 or A–D; `beats` integer -11–11 | changes |
+| `deck.grid.beats_per_bar` | Set the number of beats in a bar (2 to 12; 4 unless the track is in 3/4 or another metre). The first bar line stays where it is. | `deck` deck 1–4 or A–D; `beats` integer 2–12 | changes |
 | `deck.keylock` | Keep the key when the tempo changes. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.slip` | Keep a hidden playhead running under loops, scratches and reverse. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.quantize` | Snap cues, loops and jumps to the beat grid. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |

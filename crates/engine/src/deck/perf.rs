@@ -183,10 +183,21 @@ impl Deck {
         let n = SLICER_SLICES as f64;
         let w = self.perf.slicer_window;
         if self.perf.slice.is_none() || b < w || b >= w + n {
-            self.perf.slicer_window = (b / n).floor() * n;
+            self.perf.slicer_window = self.slicer_window_start(b, n);
         }
         let idx = (b - self.perf.slicer_window).floor().clamp(0.0, n - 1.0);
         self.perf.slice = Some(idx as usize);
+    }
+
+    /// First beat of the slicer window that holds beat position `b`: the window is a whole number
+    /// of bars (two in 4/4), counted from the grid's bar lines, so slice 1 is always beat 1 of a
+    /// bar.
+    fn slicer_window_start(&self, b: f64, slices: f64) -> f64 {
+        let per = f64::from(self.beats_per_bar());
+        let bars = (slices / per).ceil().max(1.0);
+        let off = self.bar_origin();
+        let bar = ((b - off) / per).floor();
+        off + per * bars * (bar / bars).floor()
     }
 
     /// Jump to slice `n` of the current window, keeping the phase within the slice.

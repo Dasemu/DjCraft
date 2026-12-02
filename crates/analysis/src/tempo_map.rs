@@ -16,6 +16,7 @@
 //! falling back to a binary search. Nothing here allocates except the editing functions, which
 //! build a new map and run on the UI side.
 
+use crate::bars::BarInfo;
 use serde::{Deserialize, Serialize};
 
 /// Lowest tempo a map may have (BPM).
@@ -43,11 +44,17 @@ pub struct TempoAnchor {
 #[serde(try_from = "RawTempoMap")]
 pub struct TempoMap {
     anchors: Vec<TempoAnchor>,
+    /// Which beat is beat 1 of a bar and how many beats a bar has (see [`crate::bars`]); a map
+    /// stored before bars existed reads as the default: first beat, four beats, guessed.
+    #[serde(default)]
+    pub(crate) bars: BarInfo,
 }
 
 #[derive(Deserialize)]
 struct RawTempoMap {
     anchors: Vec<TempoAnchor>,
+    #[serde(default)]
+    bars: BarInfo,
 }
 
 impl TryFrom<RawTempoMap> for TempoMap {
@@ -58,7 +65,7 @@ impl TryFrom<RawTempoMap> for TempoMap {
             return Err("too many tempo anchors");
         }
         let points: Vec<(f64, f64)> = raw.anchors.iter().map(|a| (a.secs, a.beat)).collect();
-        TempoMap::new(&points, last_bpm).ok_or("invalid tempo map")
+        TempoMap::new(&points, last_bpm).map(|m| m.with_bars(raw.bars)).ok_or("invalid tempo map")
     }
 }
 
@@ -96,7 +103,7 @@ impl TempoMap {
             }
             anchors.push(TempoAnchor { secs, beat, bpm });
         }
-        Some(TempoMap { anchors })
+        Some(TempoMap { anchors, bars: BarInfo::default() })
     }
 
     /// A constant tempo with beat 0 at `first_beat_secs`.
@@ -253,11 +260,6 @@ impl TempoMap {
         self.beat_at(t).rem_euclid(1.0)
     }
 
-    /// Phase within the 4-beat bar at `t`, in `0.0..1.0`.
-    pub fn bar_phase_at(&self, t: f64) -> f64 {
-        (self.beat_at(t) / 4.0).rem_euclid(1.0)
-    }
-
     /// Time of the beat nearest `t`.
     pub fn nearest_beat_secs(&self, t: f64) -> f64 {
         self.secs_of_beat(self.beat_at(t).round())
@@ -318,6 +320,11 @@ impl TempoMap {
         self.anchors.iter().map(|a| (a.secs, a.beat)).collect()
     }
 
+    /// A map from `points` that keeps this map's bar structure.
+    fn rebuilt(&self, points: &[(f64, f64)], last_bpm: f64) -> Option<TempoMap> {
+        TempoMap::new(points, last_bpm).map(|m| m.with_bars(self.bars))
+    }
+
     fn last_bpm(&self) -> f64 {
         self.anchors.last().map(|a| a.bpm).unwrap_or(120.0)
     }
@@ -328,7 +335,7 @@ impl TempoMap {
             return None;
         }
         let pts: Vec<(f64, f64)> = self.anchors.iter().map(|a| (a.secs + delta_secs, a.beat)).collect();
-        TempoMap::new(&pts, self.last_bpm())
+        self.rebuilt(&pts, self.last_bpm())
     }
 
     /// Every tempo multiplied by `factor` (2 = double, 0.5 = halve); the first anchor stays put.
@@ -339,7 +346,8 @@ impl TempoMap {
         let b0 = self.first().beat;
         let pts: Vec<(f64, f64)> =
             self.anchors.iter().map(|a| (a.secs, b0 + (a.beat - b0) * factor)).collect();
-        TempoMap::new(&pts, self.last_bpm() * factor)
+        self.rebuilt(&pts, self.last_bpm() * factor)
+            .map(|m| m.with_bars(BarInfo { beats_per_bar: self.bars.beats_per_bar, ..BarInfo::default() }))
     }
 
     /// Set the tempo of the segment containing `t`.
@@ -355,7 +363,7 @@ impl TempoMap {
         let i = self.segment_at_secs(t, 0);
         let n = self.anchors.len();
         if i + 1 >= n {
-            let out = TempoMap::new(&self.points(), bpm)?;
+            let out = self.rebuilt(&self.points(), bpm)?;
             return (out != *self).then_some(out);
         }
         let (a, b) = (self.at(i), self.at(i + 1));
@@ -371,7 +379,7 @@ impl TempoMap {
             .enumerate()
             .map(|(k, x)| (x.secs, if k > i { x.beat + delta } else { x.beat }))
             .collect();
-        TempoMap::new(&pts, self.last_bpm())
+        self.rebuilt(&pts, self.last_bpm())
     }
 
     /// The tempo of the segment at `t` changed by `delta` BPM (rounded to 1/1000 BPM so repeated
@@ -388,7 +396,14 @@ impl TempoMap {
             return None;
         }
         if self.anchors.len() == 1 {
-            return TempoMap::new(&[(t, 0.0)], self.first().bpm);
+            // Beat 0 moves to `t`, which was the old beat `n0`: the bar lines stay on the same
+            // physical beats, so the offset moves with the numbering.
+            let n0 = self.beat_at(t).round() as i64;
+            let bars = BarInfo {
+                offset: (self.bar_offset() - n0).rem_euclid(i64::from(self.beats_per_bar())) as u8,
+                ..self.bars
+            };
+            return TempoMap::new(&[(t, 0.0)], self.first().bpm).map(|m| m.with_bars(bars));
         }
         self.shifted(t - self.nearest_beat_secs(t))
     }
@@ -412,7 +427,7 @@ impl TempoMap {
         pts.insert(at, (t, beat));
         // A new last anchor starts a segment at the tempo the grid had there.
         let last = if at + 1 == pts.len() { self.bpm_at(t) } else { self.last_bpm() };
-        TempoMap::new(&pts, last)
+        self.rebuilt(&pts, last)
     }
 
     /// Move anchor `index` to `t`; the beat number stays, the tempo of the segments on either
@@ -425,7 +440,7 @@ impl TempoMap {
         if let Some(p) = pts.get_mut(index) {
             p.0 = t;
         }
-        TempoMap::new(&pts, self.last_bpm())
+        self.rebuilt(&pts, self.last_bpm())
     }
 
     /// Remove anchor `index`. The last anchor of a grid cannot be removed.
@@ -437,7 +452,7 @@ impl TempoMap {
         pts.remove(index);
         // Removing the last anchor: the segment before it keeps the tempo it had.
         let last = if index + 1 == self.anchors.len() { self.at(index - 1).bpm } else { self.last_bpm() };
-        TempoMap::new(&pts, last)
+        self.rebuilt(&pts, last)
     }
 
     /// Index of the anchor closest to `t`.

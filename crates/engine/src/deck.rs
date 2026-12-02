@@ -207,7 +207,7 @@ impl Deck {
     }
     /// Phase within the bar 0..1.
     pub fn bar_phase(&self) -> f64 {
-        self.beat_at_frame(self.position).map(|b| (b / 4.0).rem_euclid(1.0)).unwrap_or(0.0)
+        self.beat_at_frame(self.position).map(|b| self.bar_phase_of_beat(b)).unwrap_or(0.0)
     }
     /// Loop state.
     pub fn loop_state(&self) -> LoopState {
@@ -457,9 +457,20 @@ impl Deck {
 
     /// Jump `beats` beats (negative = back) along the grid, keeping the phase in the beat.
     pub fn beat_jump(&mut self, beats: i32) {
-        let Some(target) = self.frame_plus_beats(self.position, beats as f64) else {
+        let Some(mut target) = self.frame_plus_beats(self.position, beats as f64) else {
             return;
         };
+        // A whole number of bars while stopped with quantise on lands on a bar line (playing, it
+        // keeps the position in the bar, which is what the same number of beats already does).
+        if self.quantize && !self.playing && self.is_whole_bars(f64::from(beats)) {
+            if let Some(b) = self.beat_at_frame(target) {
+                let n = f64::from(self.beats_per_bar());
+                let off = self.bar_origin();
+                if let Some(f) = self.frame_of_beat(off + n * ((b - off) / n).round()) {
+                    target = f.clamp(0.0, self.frames().max(0.0));
+                }
+            }
+        }
         // Move the loop along with the jump so "loop + beat jump" works as a roll.
         if self.loop_state.active {
             let shift = target - self.position;
@@ -654,6 +665,8 @@ impl Deck {
         // `beats` real beats of the grid, however its tempo changes.
         let start_beat = match (self.quantize, beats >= 1.0) {
             (false, _) => b,
+            // Whole bars start on a bar line, whatever beat of the bar the playhead is on.
+            (true, true) if self.is_whole_bars(beats) => self.bar_start_beat(b),
             (true, true) => b.floor(),
             (true, false) => (b / beats).floor() * beats,
         };
@@ -1065,6 +1078,7 @@ impl Deck {
         st.track_bpm.set(self.local_bpm() as f32);
         st.beat_phase.set(self.beat_phase() as f32);
         st.bar_phase.set(self.bar_phase() as f32);
+        st.beats_per_bar.store(self.beats_per_bar(), std::sync::atomic::Ordering::Relaxed);
         st.tempo.set(self.tempo);
         st.pitch_semitones.set(self.pitch_semitones);
         st.keylock.store(self.keylock, std::sync::atomic::Ordering::Relaxed);

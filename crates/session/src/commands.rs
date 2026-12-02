@@ -433,6 +433,10 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     crate::grid::GRID_ANCHOR_MOVE,
     crate::grid::GRID_ANCHOR_DELETE,
     crate::grid::GRID_REANALYZE,
+    // bars: downbeat and beats per bar (grid.rs)
+    crate::grid::GRID_DOWNBEAT,
+    crate::grid::GRID_BAR_SHIFT,
+    crate::grid::GRID_BEATS_PER_BAR,
     // ------------------------------------------------------------------ deck modes
     CommandSpec {
         id: "deck.keylock",

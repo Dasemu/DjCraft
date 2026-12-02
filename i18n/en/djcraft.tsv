@@ -188,8 +188,16 @@
 #	Bad output silenced	
 #@msg	bad parameter id	
 #@msg	bad parameters for `{id}`: {message}	
+#	bar position guessed	
+#	BARS	
+#	bars detected ({percent}% sure)	
+#	bars imported	
+#	bars set by hand	
 #	Bass	
 #	Beat	
+#	BEAT 1	
+#	Beat 1 here	
+#	BEAT 1: make the nearest beat the first beat of a bar, deck {deck}	
 #	Beat at playhead	
 #	Beat grid	
 #	Beat grid at {bpm} BPM. {keys}	
@@ -202,9 +210,16 @@
 #	Beat jump forward 4, deck {deck}	
 #	Beat jump −4	
 #	Beat jump −4 / +4	
+#	Beat of the bar at the playhead, and beats per bar	
 #	beats for loops and jumps	
+#	Beats in a bar (4 unless the track is in 3/4 or another metre)	
+#	Beats per bar	
+#	beats per bar	
+#@msg	beats per bar must be 2 to 12	
+#	Beats per bar, deck {deck}	
 #	beats per minute	
 #	beats to jump	
+#	beats to move the bar lines by (negative: earlier)	
 #	Bend +	
 #	bend direction	
 #	Bend −	
@@ -818,9 +833,11 @@
 #	M: mute {stem}, deck {deck}	
 #	Make a sampler pad loop (toggles unless `on` is given).	
 #	Make sync master	
+#	Make the beat nearest the playhead beat 1 of a bar	
 #	Make the colour or brightness of side a or b's picture transparent, so the other side shows through: mode off, luma (as bright as the colour, e.g. black) or chroma (the colour's hue, e.g. a green screen); colour as #rrggbb; tolerance 0 to 1. Leave out what should stay as it is.	
 #	Make the deck the one shortcuts without a deck act on.	
 #	Make the deck the tempo master other decks sync to.	
+#	Make the grid's beat nearest the playhead (or `seconds`) beat 1 of a bar. Loops, jumps of whole bars, the slicer, automix and the waveform's bar lines follow.	
 #@msg	mapping export failed: {e}	
 #	mapping file	
 #	mapping file (.hid.toml)	
@@ -893,6 +910,11 @@
 #	Move selection	
 #	Move the anchor nearest the playhead earlier (5 ms, shift: 1 ms)	
 #	Move the anchor nearest the playhead later (5 ms, shift: 1 ms)	
+#	Move the bar lines `beats` beats later (negative: earlier); the beats stay where they are. Use it when the detected downbeat is one beat off.	
+#	Move the bar lines one beat earlier	
+#	Move the bar lines one beat earlier, deck {deck}	
+#	Move the bar lines one beat later	
+#	Move the bar lines one beat later, deck {deck}	
 #	Move the browser selection by `delta` rows.	
 #	Move the fader or knob through its whole range.	
 #@msg	Move the fader or knob through its whole range.	
@@ -1339,6 +1361,7 @@
 #	Set the loop end at the playhead and start looping.	
 #	Set the loop start at the playhead.	
 #	Set the master volume (0–1).	
+#	Set the number of beats in a bar (2 to 12; 4 unless the track is in 3/4 or another metre). The first bar line stays where it is.	
 #	Set the sampler's volume (0–1).	
 #	Set the tempo of the grid segment at the playhead (the whole grid when it has one anchor). A segment between two anchors keeps a whole number of beats, so it gets the nearest possible tempo.	
 #	Set the tempo slider: −1 to 1 across the tempo range (0 = original tempo).	
@@ -1353,6 +1376,7 @@
 #@msg	settings cannot contain line breaks or control characters	
 #	Shift	
 #	Shift (4 decks): keys target decks C/D	
+#	Shift bar lines	
 #	Shift the key by semitones (with key lock).	
 #	Shift+F10: make this deck the master	
 #	Shift+F10: menu (eject)	
@@ -1499,6 +1523,7 @@
 #	text	
 #@msg	text	
 #	Text on the output	
+#@msg	that beat is already beat 1	
 #@msg	that saved loop slot is empty	
 #@msg	that tempo does not change this segment (its anchors fix its beat count)	
 #	the .lrc file	
@@ -1507,6 +1532,8 @@
 #@msg	the audio device did not start the engine	
 #	The audio plays normally.	
 #	The available colour themes (built-in and user files) and the selected one.	
+#@msg	the bar already has {n} beats	
+#@msg	the bar lines would not move	
 #@msg	The beat grid analysis stopped unexpectedly	
 #@msg	the browser has {rows} rows	
 #	The CLAP plugins found by the last scan, the ones that could not be used (with the reason), and the plugin folders.	
@@ -1611,6 +1638,7 @@
 #	toggle (default), play or pause	
 #	Tolerance	
 #	Tone	
+#@msg	too many beats	
 #	Top	
 #	top edge	
 #	top, middle or bottom	
@@ -1898,6 +1926,7 @@
 #@msg	{failed} of {total} files could not be analysed	
 #@msgplural	{n} command failed|{n} commands failed	
 #@plural	{n} command|{n} commands	
-#	{path}\n  duration {duration} s · {rate} Hz\n  tempo    {tempo}\n  key      {key}\n  gain     {gain} dB	
+#	{path}\n  duration {duration} s · {rate} Hz\n  tempo    {tempo}\n  bars     {bars}\n  key      {key}\n  gain     {gain} dB	
 #	{path}: {minutes} min of DjCraft timecode at {rate} Hz ({frames} frames; the first {lead_in} s are the lead-in)	
+#	{per} beats to the bar, first downbeat at {secs} s ({percent}% sure)	
 # ---- end djcraft-cli ----

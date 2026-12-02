@@ -48,19 +48,34 @@ impl DeckGrid {
 /// The track was handed to deck `d` (after `Command::LoadTrack`): take its grid, or the variable
 /// grid stored in the library for it.
 pub fn on_track_loaded(s: &mut Session, d: usize, track: &Arc<Track>) {
-    let stored = track.library_id.and_then(|id| s.library.lock().tempo_map(id).ok().flatten());
+    let (stored, bars) = match track.library_id {
+        Some(id) => {
+            let lib = s.library.lock();
+            (lib.tempo_map(id).ok().flatten(), lib.bar_info(id).ok().flatten())
+        }
+        None => (None, None),
+    };
     let Some(deck) = s.decks.get_mut(d) else {
         return;
     };
     deck.grid.track = Some(track.clone());
     deck.grid.pending = None;
-    match stored {
-        Some(map) => {
+    // The bar structure stored for a steady grid (a variable map carries its own).
+    let steady = match (&track.beatgrid, bars) {
+        (Some(g), Some(b)) if g.bars() != &b => Some(Arc::new(g.as_ref().clone().with_bars(b))),
+        _ => None,
+    };
+    match (stored, steady) {
+        (Some(map), _) => {
             let map = Arc::new(map);
             deck.grid.map = Some(map.clone());
             s.send(Command::SetGrid(d, Some(map)));
         }
-        None => deck.grid.map = track.beatgrid.clone(),
+        (None, Some(map)) => {
+            deck.grid.map = Some(map.clone());
+            s.send(Command::SetGrid(d, Some(map)));
+        }
+        (None, None) => deck.grid.map = track.beatgrid.clone(),
     }
 }
 
@@ -80,7 +95,17 @@ pub fn inspect(s: &Session, d: usize) -> Value {
         return json!({"analysing": deck.grid.analysing(), "anchors": []});
     };
     let pos = s.playhead_secs(d);
+    let bars = map.bars();
     json!({
+        "bars": {
+            "beats_per_bar": bars.beats_per_bar,
+            "source": bars.source,
+            "guessed": bars.is_guessed(),
+            "confidence": bars.confidence,
+            "phrase_bars": bars.phrase_bars,
+            "beat_in_bar": map.beat_in_bar(map.beat_at(pos)).floor() as u32 + 1,
+            "first_downbeat_secs": map.first_downbeat_secs(),
+        },
         "variable": map.is_variable(),
         "local_bpm": map.bpm_at(pos),
         "dominant_bpm": map.dominant_bpm(deck.duration_secs),
@@ -88,6 +113,15 @@ pub fn inspect(s: &Session, d: usize) -> Value {
         "analysing": deck.grid.analysing(),
         "anchors": map.anchors().iter().map(|a| json!({"secs": a.secs, "beat": a.beat, "bpm": a.bpm})).collect::<Vec<_>>(),
     })
+}
+
+/// A beat grid for `track` with its bar structure: the tempo from [`tempo_track::grid_from_mono`]
+/// and the downbeat from [`djcraft_analysis::downbeat`] (a guess when the evidence is weak).
+fn analyse_grid(track: &Track, mode: GridMode) -> Option<TempoMap> {
+    let mono = mono(track);
+    let map = tempo_track::grid_from_mono(&mono, track.sample_rate, mode)?;
+    let bars = djcraft_analysis::downbeat::estimate(&mono, track.sample_rate, &map);
+    Some(map.with_bars(bars))
 }
 
 /// Mono mix of a track (for re-analysis).
@@ -177,7 +211,7 @@ impl Session {
         let track =
             self.decks.get(d).and_then(|k| k.grid.track.clone()).ok_or(en!("the track is still loading"))?;
         if self.is_offline() {
-            let map = tempo_track::grid_from_mono(&mono(&track), track.sample_rate, mode);
+            let map = analyse_grid(&track, mode);
             return self.apply_reanalysis(d, map, mode);
         }
         let (tx, rx) = crossbeam_channel::bounded(1);
@@ -185,7 +219,7 @@ impl Session {
         std::thread::Builder::new()
             .name("djcraft-grid".into())
             .spawn(move || {
-                let _ = tx.send(tempo_track::grid_from_mono(&mono(&job), job.sample_rate, mode));
+                let _ = tx.send(analyse_grid(&job, mode));
             })
             .map_err(|e| en!("could not start the analysis: {e}", e = e))?;
         if let Some(deck) = self.decks.get_mut(d) {
@@ -479,5 +513,56 @@ pub const GRID_REANALYZE: CommandSpec<Session> = CommandSpec {
             _ => GridMode::Auto,
         };
         s.grid_reanalyse(a.deck("deck")?, mode)
+    },
+};
+
+/// `deck.grid.downbeat`.
+pub const GRID_DOWNBEAT: CommandSpec<Session> = CommandSpec {
+    id: "deck.grid.downbeat",
+    label: "Beat 1 here",
+    help: "Make the grid's beat nearest the playhead (or `seconds`) beat 1 of a bar. Loops, jumps of whole bars, the slicer, automix and the waveform's bar lines follow.",
+    params: &[DECK, opt("seconds", ParamType::Number { min: 0.0, max: 86_400.0 }, "track time; default: the playhead")],
+    effect: Effect::Changes,
+    enabled: always,
+    run: |s, a| {
+        let at = a.opt_number("seconds");
+        s.grid_edit(a.deck("deck")?, |m, pos| {
+            m.with_downbeat_at(at.unwrap_or(pos)).ok_or_else(|| en!("that beat is already beat 1"))
+        })
+    },
+};
+
+/// `deck.grid.bar_shift`.
+pub const GRID_BAR_SHIFT: CommandSpec<Session> = CommandSpec {
+    id: "deck.grid.bar_shift",
+    label: "Shift bar lines",
+    help: "Move the bar lines `beats` beats later (negative: earlier); the beats stay where they are. Use it when the detected downbeat is one beat off.",
+    params: &[
+        DECK,
+        req("beats", ParamType::Int { min: -11, max: 11 }, "beats to move the bar lines by (negative: earlier)"),
+    ],
+    effect: Effect::Changes,
+    enabled: always,
+    run: |s, a| {
+        let n = i32::try_from(a.int("beats")?).map_err(|_| en!("too many beats"))?;
+        s.grid_edit(a.deck("deck")?, |m, _| {
+            m.with_bar_shifted(n).ok_or_else(|| en!("the bar lines would not move"))
+        })
+    },
+};
+
+/// `deck.grid.beats_per_bar`.
+pub const GRID_BEATS_PER_BAR: CommandSpec<Session> = CommandSpec {
+    id: "deck.grid.beats_per_bar",
+    label: "Beats per bar",
+    help: "Set the number of beats in a bar (2 to 12; 4 unless the track is in 3/4 or another metre). The first bar line stays where it is.",
+    params: &[DECK, req("beats", ParamType::Int { min: 2, max: 12 }, "beats per bar")],
+    effect: Effect::Changes,
+    enabled: always,
+    run: |s, a| {
+        let n = u32::try_from(a.int("beats")?).map_err(|_| en!("beats per bar must be 2 to 12"))?;
+        s.grid_edit(a.deck("deck")?, |m, _| {
+            m.with_beats_per_bar(n).ok_or_else(|| en!("the bar already has {n} beats", n = n))
+        })
     },
 };
