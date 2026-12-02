@@ -10,10 +10,12 @@
 
 use crate::{dvs, stems, AppConfig, Session, TEMPO_RANGES};
 use djcraft_engine::Command;
+use djcraft_i18n::en;
 use serde_json::{json, Value};
 
 /// Keys (or key prefixes) that other commands own.
-const ELSEWHERE: [(&str, &str); 7] = [
+const ELSEWHERE: [(&str, &str); 8] = [
+    ("language", "use language.set"),
     ("broadcast", "use broadcast.configure"),
     ("dvs", "use deck.dvs.configure and deck.dvs_mode.set"),
     ("theme", "use ui.theme.set"),
@@ -62,56 +64,55 @@ pub fn get(s: &Session, key: Option<&str>) -> Result<Value, String> {
 
 fn unknown(key: &str) -> String {
     let key: String = key.chars().take(64).collect();
-    format!("no setting `{key}`; settings.get without a key lists them")
+    en!("no setting `{key}`; settings.get without a key lists them", key = key)
 }
 
 fn check_range(key: &str, value: &Value) -> Result<(), String> {
-    let bad = |what: &str| Err(format!("`{key}` must be {what}"));
     let num = value.as_f64();
     match key {
         "tempo_range" => match num {
             Some(x) if TEMPO_RANGES.iter().any(|r| (r - x).abs() < 1e-6) => Ok(()),
-            _ => bad(&format!("one of {TEMPO_RANGES:?}")),
+            _ => Err(en!("`{key}` must be one of {values}", key = key, values = format!("{TEMPO_RANGES:?}"))),
         },
         "ui_scale" => match num {
             Some(x) if (0.8..=1.6).contains(&x) => Ok(()),
-            _ => bad("a number from 0.8 to 1.6"),
+            _ => Err(en!("`{key}` must be a number from 0.8 to 1.6", key = key)),
         },
         "decks" => match value.as_i64() {
             Some(2 | 4) => Ok(()),
-            _ => bad("2 or 4"),
+            _ => Err(en!("`{key}` must be 2 or 4", key = key)),
         },
         "crossfader_curve" => match value.as_str() {
             Some(c) if CURVES.contains(&c) => Ok(()),
-            _ => bad(&format!("one of {}", CURVES.join(", "))),
+            _ => Err(en!("`{key}` must be one of {values}", key = key, values = CURVES.join(", "))),
         },
         "audio.sample_rate" => match value.as_i64() {
             Some(r) if SAMPLE_RATES.contains(&r) => Ok(()),
-            _ => bad(&format!("one of {SAMPLE_RATES:?}")),
+            _ => Err(en!("`{key}` must be one of {values}", key = key, values = format!("{SAMPLE_RATES:?}"))),
         },
         "audio.buffer_frames" => match value {
             Value::Null => Ok(()),
             v => match v.as_i64() {
                 Some(0) => Ok(()),
                 Some(n) if (16..=8192).contains(&n) => Ok(()),
-                _ => bad("0 (device default) or 16 to 8192 samples"),
+                _ => Err(en!("`{key}` must be 0 (device default) or 16 to 8192 samples", key = key)),
             },
         },
         "audio.input_channels" => match value.as_i64() {
             Some(2 | 4) => Ok(()),
-            _ => bad("2 or 4"),
+            _ => Err(en!("`{key}` must be 2 or 4", key = key)),
         },
         "stems.cache_limit_gib" => match num {
             Some(x) if (0.0..=1024.0).contains(&x) => Ok(()),
-            _ => bad("a number from 0 to 1024"),
+            _ => Err(en!("`{key}` must be a number from 0 to 1024", key = key)),
         },
         "automix.length" => match num {
             Some(x) if x > 0.0 && x <= 600.0 => Ok(()),
-            _ => bad("a number above 0 up to 600"),
+            _ => Err(en!("`{key}` must be a number above 0 up to 600", key = key)),
         },
         "automix.start_secs" => match num {
             Some(x) if (0.0..=600.0).contains(&x) => Ok(()),
-            _ => bad("a number from 0 to 600"),
+            _ => Err(en!("`{key}` must be a number from 0 to 600", key = key)),
         },
         _ => Ok(()),
     }
@@ -124,23 +125,23 @@ pub fn set(s: &mut Session, key: &str, value: &Value) -> Result<Value, String> {
     }
     let top = key.split('.').next().unwrap_or("");
     if let Some((_, hint)) = ELSEWHERE.iter().find(|(k, _)| *k == top) {
-        return Err(format!("`{key}` is not changed here: {hint}"));
+        return Err(en!("`{key}` is not changed here: {hint}", key = key, hint = hint));
     }
     if top == "video" {
-        return Err(format!("`{key}` has its own command (video.*); see video.state"));
+        return Err(en!("`{key}` has its own command (video.*); see video.state", key = key));
     }
     check_range(key, value)?;
     let mut doc = serde_json::to_value(&s.config).map_err(|e| e.to_string())?;
     let slot = doc.pointer_mut(&pointer(key)).ok_or_else(|| unknown(key))?;
     // A setting that is an object or array is changed through its parts.
     if slot.is_object() || slot.is_array() {
-        return Err(format!("`{key}` holds more settings; change them one by one (see settings.get)"));
+        return Err(en!("`{key}` holds more settings; change them one by one (see settings.get)", key = key));
     }
     // `buffer_frames` 0 means the device default.
     *slot =
         if key == "audio.buffer_frames" && value.as_i64() == Some(0) { Value::Null } else { value.clone() };
-    let new: AppConfig =
-        serde_json::from_value(doc).map_err(|e| format!("`{key}` does not accept that value: {e}"))?;
+    let new: AppConfig = serde_json::from_value(doc)
+        .map_err(|e| en!("`{key}` does not accept that value: {e}", key = key, e = e))?;
     s.config = new;
     apply(s, key);
     s.save_config();

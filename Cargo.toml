@@ -20,6 +20,14 @@ djcraft-midi = { path = "crates/midi" }
 djcraft-broadcast = { path = "crates/broadcast" }
 djcraft-hid = { path = "crates/hid" }
 djcraft-session = { path = "crates/session" }
+# Translations: begin
+# Interface text through the suite's translation system (rule 16): the lookup, fallback and plural
+# rules (craft-i18n) and the build-time embedding of the optional catalogs (craft-i18n-build), from
+# storytold/craft-libs at the workspace's one rev.
+djcraft-i18n = { path = "crates/i18n" }
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+craft-i18n-build = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+# Translations: end
 # ---- hosted plugins (CLAP) ----
 djcraft-clap-host = { path = "crates/clap-host" }
 clap-sys = "0.5"

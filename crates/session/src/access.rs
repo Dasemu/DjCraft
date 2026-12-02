@@ -8,6 +8,7 @@
 //! before the comparison, so traversal and symlink escapes are refused.
 
 use craft_mcp::roots::{Access, Roots};
+use djcraft_i18n::en;
 use std::path::{Path, PathBuf};
 
 /// File access policy of a session.
@@ -53,15 +54,15 @@ impl FileAccess {
         match self {
             FileAccess::Unconfined => {
                 if path.as_os_str().is_empty() {
-                    Err("an empty path names no file".into())
+                    Err(en!("an empty path names no file"))
                 } else {
                     Ok(path.to_path_buf())
                 }
             }
             FileAccess::Confined(roots) => {
-                roots.check(path, access).map_err(|e| format!("automation path rejected: {e}"))
+                roots.check(path, access).map_err(|e| en!("automation path rejected: {e}", e = e))
             }
-            FileAccess::Refused(why) => Err(format!("automation path rejected: {why}")),
+            FileAccess::Refused(why) => Err(en!("automation path rejected: {why}", why = why)),
         }
     }
 

@@ -21,7 +21,8 @@ use std::process::{Command, ExitCode};
 const LAYERS: &[(&str, u8)] = &[
     ("djcraft-dsp", 0),
     ("djcraft-midi", 0),
-    ("djcraft-hid", 1), // HID controllers
+    ("djcraft-i18n", 0), // interface text and translations
+    ("djcraft-hid", 1),  // HID controllers
     ("djcraft-analysis", 1),
     // Hosted plugins (CLAP): the FFI host, and the test plugin its tests load (never shipped).
     ("djcraft-clap-host", 1),

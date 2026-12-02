@@ -9,6 +9,7 @@ mod dvs;
 mod grid;
 mod hid;
 mod hostile;
+mod language; // Translations
 mod midi;
 mod opus;
 mod panels;

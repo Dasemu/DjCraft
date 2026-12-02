@@ -5,6 +5,7 @@
 use crate::Session;
 use djcraft_broadcast::{format_song, BroadcastConfig, BroadcastState, Broadcaster, Codec};
 use djcraft_engine::NUM_DECKS;
+use djcraft_i18n::en;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 
@@ -92,7 +93,7 @@ fn deck_song(app: &Session, d: usize) -> Option<String> {
 pub fn toggle(app: &mut Session) {
     if app.broadcast.broadcaster.is_some() {
         stop(app);
-        app.set_status("Broadcast stopped");
+        app.set_status(en!("Broadcast stopped"));
     } else {
         start(app);
     }
@@ -104,13 +105,13 @@ pub fn start(app: &mut Session) {
         return;
     }
     if let Err(e) = app.config.broadcast.validate() {
-        app.set_status(format!("Cannot go live: {e}"));
+        app.set_status(en!("Cannot go live: {e}", e = e));
         return;
     }
     let tap = match app.engine.take_broadcast_tap() {
         Ok(t) => t,
         Err(e) => {
-            app.set_status(format!("Cannot go live: {e}"));
+            app.set_status(en!("Cannot go live: {e}", e = e));
             return;
         }
     };
@@ -120,12 +121,12 @@ pub fn start(app: &mut Session) {
             app.broadcast.last_song = None;
             app.broadcast.on_air = None;
             let cfg = &app.config.broadcast;
-            let msg = format!("Broadcast: connecting to {}", cfg.listen_url());
+            let msg = en!("Broadcast: connecting to {url}", url = cfg.listen_url());
             app.set_status(msg);
         }
         Err((e, tap)) => {
             app.engine.return_broadcast_tap(tap);
-            app.set_status(format!("Cannot go live: {e}"));
+            app.set_status(en!("Cannot go live: {e}", e = e));
         }
     }
 }
@@ -242,7 +243,7 @@ pub fn inspect(app: &Session) -> Value {
 /// Refused while live.
 pub fn configure(app: &mut Session, a: &crate::registry::Args) -> Result<Value, String> {
     if app.broadcast.broadcaster.is_some() {
-        return Err("disconnect before changing the broadcast settings".into());
+        return Err(en!("disconnect before changing the broadcast settings"));
     }
     let mut cfg = app.config.broadcast.clone();
     let text = |name: &str| a.opt_text(name).map(str::to_string);
@@ -250,7 +251,7 @@ pub fn configure(app: &mut Session, a: &crate::registry::Args) -> Result<Value, 
         cfg.host = v;
     }
     if let Some(v) = a.opt_int("port") {
-        cfg.port = u16::try_from(v).map_err(|_| "port must be 1–65535".to_string())?;
+        cfg.port = u16::try_from(v).map_err(|_| en!("port must be 1–65535"))?;
     }
     if let Some(v) = a.opt_bool("tls") {
         cfg.tls = v;
@@ -277,11 +278,11 @@ pub fn configure(app: &mut Session, a: &crate::registry::Args) -> Result<Value, 
         cfg.url = v;
     }
     if let Some(v) = a.opt_text("format") {
-        cfg.codec = Codec::from_id(v).ok_or_else(|| format!("unknown format {v}"))?;
+        cfg.codec = Codec::from_id(v).ok_or_else(|| en!("unknown format {format}", format = v))?;
         cfg.bitrate = cfg.codec.nearest_bitrate(cfg.bitrate);
     }
     if let Some(v) = a.opt_int("bitrate") {
-        let kbps = u32::try_from(v).map_err(|_| "bitrate out of range".to_string())?;
+        let kbps = u32::try_from(v).map_err(|_| en!("bitrate out of range"))?;
         cfg.bitrate = cfg.codec.nearest_bitrate(kbps);
     }
     if let Some(v) = a.opt_bool("public") {
@@ -295,7 +296,7 @@ pub fn configure(app: &mut Session, a: &crate::registry::Args) -> Result<Value, 
         [&cfg.host, &cfg.mount, &cfg.user, &cfg.password, &cfg.name, &cfg.description, &cfg.genre, &cfg.url]
     {
         if v.chars().any(char::is_control) {
-            return Err("settings cannot contain line breaks or control characters".into());
+            return Err(en!("settings cannot contain line breaks or control characters"));
         }
     }
     app.config.broadcast = cfg;

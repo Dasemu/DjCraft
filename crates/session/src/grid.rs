@@ -14,6 +14,7 @@ use djcraft_analysis::tempo_map::{MAX_ANCHORS, MAX_BPM, MIN_BPM};
 use djcraft_analysis::tempo_track::{self, GridMode};
 use djcraft_analysis::TempoMap;
 use djcraft_engine::{Command, Track};
+use djcraft_i18n::{en, enn};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -107,9 +108,9 @@ impl Session {
     }
 
     fn loaded(&self, d: usize) -> Result<(), String> {
-        let st = self.engine.shared().decks.get(d).ok_or("no such deck")?;
+        let st = self.engine.shared().decks.get(d).ok_or(en!("no such deck"))?;
         if !st.loaded.load(Ordering::Relaxed) || self.decks.get(d).is_none_or(|k| k.loading) {
-            return Err(format!("deck {} has no track loaded", deck_letter(d)));
+            return Err(en!("deck {deck} has no track loaded", deck = deck_letter(d)));
         }
         Ok(())
     }
@@ -136,7 +137,7 @@ impl Session {
         let map = self
             .deck_grid(d)
             .cloned()
-            .ok_or("the track has no beat grid: tap the tempo or re-analyse it first")?;
+            .ok_or(en!("the track has no beat grid: tap the tempo or re-analyse it first"))?;
         let new = edit(&map, self.playhead_secs(d))?;
         self.set_deck_grid(d, new);
         Ok(inspect(self, d))
@@ -145,7 +146,7 @@ impl Session {
     /// Tap tempo: sets the tempo of the grid segment at the playhead (or creates a grid).
     pub fn tap_tempo(&mut self, d: usize) -> Result<Value, String> {
         self.loaded(d)?;
-        let deck = self.decks.get_mut(d).ok_or("no such deck")?;
+        let deck = self.decks.get_mut(d).ok_or(en!("no such deck"))?;
         let Some(bpm) = deck.perf.tap.tap() else {
             return Ok(json!({"taps": deck.perf.tap.count()}));
         };
@@ -174,7 +175,7 @@ impl Session {
     pub fn grid_reanalyse(&mut self, d: usize, mode: GridMode) -> Result<Value, String> {
         self.loaded(d)?;
         let track =
-            self.decks.get(d).and_then(|k| k.grid.track.clone()).ok_or("the track is still loading")?;
+            self.decks.get(d).and_then(|k| k.grid.track.clone()).ok_or(en!("the track is still loading"))?;
         if self.is_offline() {
             let map = tempo_track::grid_from_mono(&mono(&track), track.sample_rate, mode);
             return self.apply_reanalysis(d, map, mode);
@@ -186,28 +187,36 @@ impl Session {
             .spawn(move || {
                 let _ = tx.send(tempo_track::grid_from_mono(&mono(&job), job.sample_rate, mode));
             })
-            .map_err(|e| format!("could not start the analysis: {e}"))?;
+            .map_err(|e| en!("could not start the analysis: {e}", e = e))?;
         if let Some(deck) = self.decks.get_mut(d) {
             deck.grid.pending = Some(Pending { rx, track, mode });
         }
-        self.set_status(format!("Analysing the beat grid of deck {}…", deck_letter(d)));
+        self.set_status(en!("Analysing the beat grid of deck {deck}…", deck = deck_letter(d)));
         Ok(json!({"analysing": true}))
     }
 
     fn apply_reanalysis(&mut self, d: usize, map: Option<TempoMap>, mode: GridMode) -> Result<Value, String> {
         let Some(map) = map else {
-            self.set_status(format!("Deck {}: no steady beat found; the grid is unchanged", deck_letter(d)));
-            return Err("no beat found to build a grid from; the grid is unchanged".into());
+            self.set_status(en!(
+                "Deck {deck}: no steady beat found; the grid is unchanged",
+                deck = deck_letter(d)
+            ));
+            return Err(en!("no beat found to build a grid from; the grid is unchanged"));
         };
         let variable = map.is_variable();
         let anchors = map.len();
         self.set_deck_grid(d, map);
         let msg = match (mode, variable) {
             (GridMode::Variable, false) => {
-                format!("Deck {}: the tempo is steady, so the grid has one anchor", deck_letter(d))
+                en!("Deck {deck}: the tempo is steady, so the grid has one anchor", deck = deck_letter(d))
             }
-            (_, true) => format!("Deck {}: variable grid with {anchors} anchors", deck_letter(d)),
-            (_, false) => format!("Deck {}: steady grid", deck_letter(d)),
+            (_, true) => enn!(
+                anchors,
+                "Deck {deck}: variable grid with {n} anchor",
+                "Deck {deck}: variable grid with {n} anchors",
+                deck = deck_letter(d)
+            ),
+            (_, false) => en!("Deck {deck}: steady grid", deck = deck_letter(d)),
         };
         self.set_status(msg);
         Ok(inspect(self, d))
@@ -229,7 +238,7 @@ impl Session {
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.decks[d].grid.pending = None;
-                    self.set_status("The beat grid analysis stopped unexpectedly");
+                    self.set_status(en!("The beat grid analysis stopped unexpectedly"));
                 }
                 Err(TryRecvError::Empty) => {}
             }
@@ -273,12 +282,12 @@ const MODES: [&str; 3] = ["auto", "steady", "variable"];
 const SCALES: [&str; 2] = ["double", "halve"];
 
 fn anchor_index(s: &Session, d: usize, a: &crate::registry::Args) -> Result<usize, String> {
-    let map = s.deck_grid(d).ok_or("the track has no beat grid")?;
+    let map = s.deck_grid(d).ok_or(en!("the track has no beat grid"))?;
     match a.opt_int("index") {
         Some(i) => {
-            let i = usize::try_from(i - 1).map_err(|_| "anchor numbers start at 1".to_string())?;
+            let i = usize::try_from(i - 1).map_err(|_| en!("anchor numbers start at 1"))?;
             if i >= map.len() {
-                return Err(format!("the grid has {} anchor(s)", map.len()));
+                return Err(en!("the grid has {map} anchor(s)", map = map.len()));
             }
             Ok(i)
         }
@@ -309,7 +318,7 @@ pub const GRID_BPM_SET: CommandSpec<Session> = CommandSpec {
         let bpm = a.number("bpm")?;
         s.grid_edit(a.deck("deck")?, |m, pos| {
             m.with_segment_bpm(pos, bpm)
-                .ok_or_else(|| "that tempo does not change this segment (its anchors fix its beat count)".to_string())
+                .ok_or_else(|| en!("that tempo does not change this segment (its anchors fix its beat count)"))
         })
     },
 };
@@ -329,8 +338,7 @@ pub const GRID_BPM_ADJUST: CommandSpec<Session> = CommandSpec {
         let delta = a.number("delta")?;
         s.grid_edit(a.deck("deck")?, |m, pos| {
             m.with_bpm_adjusted(pos, delta).ok_or_else(|| {
-                "this segment's tempo is fixed by its anchors; move an anchor, or set a tempo with a different beat count"
-                    .to_string()
+                en!("this segment's tempo is fixed by its anchors; move an anchor, or set a tempo with a different beat count")
             })
         })
     },
@@ -347,7 +355,7 @@ pub const GRID_SCALE: CommandSpec<Session> = CommandSpec {
     run: |s, a| {
         let f = if a.text("factor")? == "halve" { 0.5 } else { 2.0 };
         s.grid_edit(a.deck("deck")?, |m, _| {
-            m.scaled(f).ok_or_else(|| "the tempo would leave 20–400 BPM".to_string())
+            m.scaled(f).ok_or_else(|| en!("the tempo would leave 20–400 BPM"))
         })
     },
 };
@@ -362,7 +370,7 @@ pub const GRID_SHIFT: CommandSpec<Session> = CommandSpec {
     enabled: always,
     run: |s, a| {
         let secs = a.number("ms")? / 1000.0;
-        s.grid_edit(a.deck("deck")?, |m, _| m.shifted(secs).ok_or_else(|| "cannot move the grid".to_string()))
+        s.grid_edit(a.deck("deck")?, |m, _| m.shifted(secs).ok_or_else(|| en!("cannot move the grid")))
     },
 };
 
@@ -375,7 +383,7 @@ pub const GRID_FIRST_BEAT_HERE: CommandSpec<Session> = CommandSpec {
     effect: Effect::Changes,
     enabled: always,
     run: |s, a| {
-        s.grid_edit(a.deck("deck")?, |m, pos| m.with_first_beat_at(pos).ok_or_else(|| "cannot move the grid".to_string()))
+        s.grid_edit(a.deck("deck")?, |m, pos| m.with_first_beat_at(pos).ok_or_else(|| en!("cannot move the grid")))
     },
 };
 
@@ -402,8 +410,7 @@ pub const GRID_ANCHOR_ADD: CommandSpec<Session> = CommandSpec {
         let at = a.opt_number("seconds");
         s.grid_edit(a.deck("deck")?, |m, pos| {
             m.with_anchor_added(at.unwrap_or(pos)).ok_or_else(|| {
-                "no anchor added: too close to another anchor, on a beat another anchor holds, or the tempo would leave 20–400 BPM"
-                    .to_string()
+                en!("no anchor added: too close to another anchor, on a beat another anchor holds, or the tempo would leave 20–400 BPM")
             })
         })
     },
@@ -427,15 +434,14 @@ pub const GRID_ANCHOR_MOVE: CommandSpec<Session> = CommandSpec {
         let i = anchor_index(s, d, a)?;
         let (to, by) = (a.opt_number("seconds"), a.opt_number("ms"));
         s.grid_edit(d, |m, _| {
-            let cur = m.anchors().get(i).map(|x| x.secs).ok_or("no such anchor")?;
+            let cur = m.anchors().get(i).map(|x| x.secs).ok_or(en!("no such anchor"))?;
             let t = match (to, by) {
                 (Some(t), None) => t,
                 (None, Some(ms)) => cur + ms / 1000.0,
-                _ => return Err("give either `seconds` or `ms`".to_string()),
+                _ => return Err(en!("give either `seconds` or `ms`")),
             };
             m.with_anchor_moved(i, t).ok_or_else(|| {
-                "the anchor cannot pass or come within 50 ms of its neighbours, and the tempo must stay in 20–400 BPM"
-                    .to_string()
+                en!("the anchor cannot pass or come within 50 ms of its neighbours, and the tempo must stay in 20–400 BPM")
             })
         })
     },
@@ -453,7 +459,7 @@ pub const GRID_ANCHOR_DELETE: CommandSpec<Session> = CommandSpec {
         let d = a.deck("deck")?;
         let i = anchor_index(s, d, a)?;
         s.grid_edit(d, |m, _| {
-            m.with_anchor_removed(i).ok_or_else(|| "a grid keeps at least one anchor".to_string())
+            m.with_anchor_removed(i).ok_or_else(|| en!("a grid keeps at least one anchor"))
         })
     },
 };

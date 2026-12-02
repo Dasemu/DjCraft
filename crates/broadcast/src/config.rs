@@ -5,6 +5,7 @@
 //! and tab; CR and LF end a field). Reading a settings file never fails because of this section:
 //! unknown or malformed values fall back to the defaults.
 
+use djcraft_i18n::en;
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// The audio formats a stream can be sent in.
@@ -245,48 +246,48 @@ impl BroadcastConfig {
     pub fn validate(&self) -> Result<(), String> {
         let host = self.host_name();
         if host.is_empty() {
-            return Err("Enter the server's host name or address.".into());
+            return Err(en!("Enter the server's host name or address."));
         }
         if host.contains("://") || host.contains('/') {
-            return Err("Enter only the host name (such as radio.example.org), without http:// or a path; the mount point goes in its own field.".into());
+            return Err(en!("Enter only the host name (such as radio.example.org), without http:// or a path; the mount point goes in its own field."));
         }
         if host.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            return Err("The host name cannot contain spaces.".into());
+            return Err(en!("The host name cannot contain spaces."));
         }
         if self.port == 0 {
-            return Err("The port must be between 1 and 65535.".into());
+            return Err(en!("The port must be between 1 and 65535."));
         }
         if self.tls && !TLS_SUPPORTED {
-            return Err(
-                "This build cannot connect with TLS (https); turn TLS off or use a local relay.".into()
-            );
+            return Err(en!(
+                "This build cannot connect with TLS (https); turn TLS off or use a local relay."
+            ));
         }
         let mount = self.mount_path();
         if mount.len() < 2 {
-            return Err("Enter a mount point, such as /live.".into());
+            return Err(en!("Enter a mount point, such as /live."));
         }
         if !mount.chars().all(mount_char) {
-            return Err("The mount point may only contain letters, digits and - . _ ~ / (no spaces).".into());
+            return Err(en!("The mount point may only contain letters, digits and - . _ ~ / (no spaces)."));
         }
         if self.user.trim().is_empty() {
-            return Err("Enter the source user name (normally \"source\").".into());
+            return Err(en!("Enter the source user name (normally \"source\")."));
         }
         if self.user.contains(':') {
-            return Err("The user name cannot contain a colon.".into());
+            return Err(en!("The user name cannot contain a colon."));
         }
         if self.password.is_empty() {
-            return Err("Enter the source password.".into());
+            return Err(en!("Enter the source password."));
         }
-        for (field, value) in [
-            ("user name", &self.user),
-            ("password", &self.password),
-            ("stream name", &self.name),
-            ("description", &self.description),
-            ("genre", &self.genre),
-            ("web site", &self.url),
+        for (value, problem) in [
+            (&self.user, en!("The user name cannot contain line breaks or control characters.")),
+            (&self.password, en!("The password cannot contain line breaks or control characters.")),
+            (&self.name, en!("The stream name cannot contain line breaks or control characters.")),
+            (&self.description, en!("The description cannot contain line breaks or control characters.")),
+            (&self.genre, en!("The genre cannot contain line breaks or control characters.")),
+            (&self.url, en!("The web site cannot contain line breaks or control characters.")),
         ] {
             if has_control(value) {
-                return Err(format!("The {field} cannot contain line breaks or control characters."));
+                return Err(problem);
             }
         }
         Ok(())
@@ -297,7 +298,7 @@ impl BroadcastConfig {
         let host = self.host_name().to_ascii_lowercase();
         let local = host == "localhost" || host.starts_with("127.") || host == "::1" || host == "[::1]";
         if !self.tls && !local {
-            return Some("Without TLS the password and the stream are sent unencrypted.".into());
+            return Some(en!("Without TLS the password and the stream are sent unencrypted."));
         }
         None
     }

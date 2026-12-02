@@ -61,6 +61,30 @@ cargo run -p djcraft-cli -- analyze --json track.flac
 The `dev` profile compiles dependencies with `opt-level = 3` so debug builds run the DSP in real time.
 Release builds use fat LTO and a single codegen unit.
 
+## Text and translations
+
+Every text a person reads goes through the suite's translation system (`crates/i18n`,
+`djcraft-i18n`, over craft-libs' `craft-i18n`), with the English as the key:
+
+- In the window and the CLI: `tr("Settings")` for a fixed text, `trf!("Loaded to deck {deck}",
+  deck = letter)` for a sentence with values (one whole sentence with named placeholders, never
+  pieces glued together), `trn(n, "{n} track", "{n} tracks")` (or `trnf!`) for a count, and
+  `djcraft_i18n::label(id, english)` for a command's label.
+- Messages that automation clients also read (command errors, the status line) stay English where
+  they are made, with `en!("No track on deck {deck}", deck = letter)` (`enn!` for a count); the
+  window shows them translated with `msg(&text)`.
+- A literal looked up later through a variable is marked with `later("…")`.
+- Never translated: command ids, JSON keys and values in results, log lines, settings keys and
+  file formats.
+
+A test scans `apps/djcraft/src/ui/` for literals drawn without a lookup
+(`ui/text_scan.rs`). The English keys for translators are generated into
+`i18n/en/djcraft.tsv` (`DJCRAFT_UPDATE_DOCS=1 cargo test` regenerates it; a test fails when it is
+stale). Translations are not added here: they go into storytold/craft-i18n as
+`locales/<locale>/djcraft.tsv`. To build with them, point `CRAFT_I18N_DIR` at an absolute path to a
+craft-i18n checkout; without it (the default, and CI) the interface is English. The language follows
+the system unless Settings → Language (`language.set`) chooses one; the change takes effect at once.
+
 ## Headless / CI
 
 When no audio device can be opened, DjCraft starts a silent fallback driver so the whole application

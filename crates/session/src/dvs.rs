@@ -8,6 +8,7 @@ use djcraft_dsp::timecode_position::{CodeGenerator, PositionStatus, LEAD_IN_SECS
 use djcraft_engine::audio_io::{AudioDeviceInfo, InputStream};
 use djcraft_engine::dvs::DvsMode;
 use djcraft_engine::{Command, DvsDeckConfig, NUM_DECKS};
+use djcraft_i18n::{en, later};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -177,7 +178,7 @@ pub fn reopen_input(app: &mut Session) {
         return;
     };
     let Some(feeder) = app.engine.dvs_input().take_feeder() else {
-        app.dvs.error = Some("input ring busy".into());
+        app.dvs.error = Some(en!("input ring busy"));
         return;
     };
     let sr = app.sample_rate();
@@ -192,7 +193,7 @@ pub fn reopen_input(app: &mut Session) {
         }
         Err(e) => {
             log::warn!("audio input '{device}' failed: {e}");
-            let msg = format!("Audio input '{device}' unavailable: {e}");
+            let msg = en!("Audio input '{device}' unavailable: {e}", device = device, e = e);
             app.dvs.error = Some(e.to_string());
             app.set_status(msg);
         }
@@ -211,7 +212,7 @@ pub const FORMAT_IDS: [&str; 6] =
 /// Input pair choices.
 pub const INPUT_IDS: [&str; 3] = ["none", "1/2", "3/4"];
 
-const NEEDS_CODE: &str = "Absolute mode needs the DjCraft timecode signal (set this deck's timecode to DjCraft). Commercial timecode records work in relative mode only.";
+const NEEDS_CODE: &str = later("Absolute mode needs the DjCraft timecode signal (set this deck's timecode to DjCraft). Commercial timecode records work in relative mode only.");
 
 /// Set a deck's control mode and remember it.
 pub fn set_mode(s: &mut Session, d: usize, mode: DvsMode) -> Result<(), String> {
@@ -364,13 +365,13 @@ pub struct GeneratedTimecode {
 /// time 0 (the lead-in first). Not for the audio thread: writes the whole file.
 pub fn generate_timecode(path: &Path, minutes: f64, sample_rate: u32) -> Result<GeneratedTimecode, String> {
     if !(minutes.is_finite() && minutes > 0.0 && minutes <= MAX_MINUTES as f64) {
-        return Err(format!("minutes must be between 0 and {MAX_MINUTES}"));
+        return Err(en!("minutes must be between 0 and {MAX_MINUTES}", MAX_MINUTES = MAX_MINUTES));
     }
     if !GENERATOR_RATES.contains(&sample_rate) {
-        return Err(format!(
-            "sample rate must be between {} and {} Hz",
-            GENERATOR_RATES.start(),
-            GENERATOR_RATES.end()
+        return Err(en!(
+            "sample rate must be between {start} and {end} Hz",
+            start = GENERATOR_RATES.start(),
+            end = GENERATOR_RATES.end()
         ));
     }
     let spec = hound::WavSpec {
@@ -379,8 +380,8 @@ pub fn generate_timecode(path: &Path, minutes: f64, sample_rate: u32) -> Result<
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     };
-    let mut w =
-        hound::WavWriter::create(path, spec).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let mut w = hound::WavWriter::create(path, spec)
+        .map_err(|e| en!("cannot write {path}: {e}", path = path.display(), e = e))?;
     let frames = (minutes * 60.0 * sample_rate as f64).round() as u64;
     let mut g = CodeGenerator::new(sample_rate);
     let q = |v: f32| (v * 32767.0).round().clamp(-32768.0, 32767.0) as i16;

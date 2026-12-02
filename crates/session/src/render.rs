@@ -1,5 +1,6 @@
 //! Offline render of the master to a WAV file (32-bit float, stereo).
 
+use djcraft_i18n::en;
 use serde::Serialize;
 use std::fs::File;
 use std::io::BufWriter;
@@ -32,7 +33,7 @@ pub struct Render {
 impl Render {
     pub fn start(&mut self, path: &Path, sample_rate: u32) -> Result<(), String> {
         if self.active.is_some() {
-            return Err("a render is already running; stop it first".into());
+            return Err(en!("a render is already running; stop it first"));
         }
         let spec = hound::WavSpec {
             channels: 2,
@@ -52,7 +53,7 @@ impl Render {
         };
         for s in samples {
             a.peak = a.peak.max(s.abs());
-            a.writer.write_sample(*s).map_err(|e| format!("render: {e}"))?;
+            a.writer.write_sample(*s).map_err(|e| en!("render: {e}", e = e))?;
         }
         a.frames += (samples.len() / 2) as u64;
         Ok(())
@@ -62,7 +63,7 @@ impl Render {
         let Some(a) = self.active.take() else {
             return Ok(None);
         };
-        a.writer.finalize().map_err(|e| format!("render: {e}"))?;
+        a.writer.finalize().map_err(|e| en!("render: {e}", e = e))?;
         Ok(Some(RenderSummary {
             path: a.path,
             frames: a.frames,

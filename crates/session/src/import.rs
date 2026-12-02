@@ -4,6 +4,7 @@
 
 use crate::Session;
 use crossbeam_channel::{unbounded, Receiver, Sender};
+use djcraft_i18n::en;
 use djcraft_library::import::{self, ImportKind, ImportReport};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -47,7 +48,7 @@ fn spawn_next(s: &mut Session) {
     let Some((kind, path)) = s.imports.waiting.pop_front() else {
         return;
     };
-    s.set_status(format!("Importing {}…", kind.label()));
+    s.set_status(en!("Importing {label}…", label = kind.label()));
     let lib = s.library.clone();
     let tx = s.imports.tx.clone();
     let spawned = std::thread::Builder::new().name("djcraft-import".into()).spawn(move || {
@@ -56,7 +57,7 @@ fn spawn_next(s: &mut Session) {
     });
     match spawned {
         Ok(_) => s.imports.running = true,
-        Err(e) => s.set_status(format!("Import failed to start: {e}")),
+        Err(e) => s.set_status(en!("Import failed to start: {e}", e = e)),
     }
 }
 
@@ -75,7 +76,7 @@ pub fn poll(s: &mut Session) {
                 s.start_analysis_only();
             }
             Err(e) => {
-                s.set_status(format!("Import failed: {e}"));
+                s.set_status(en!("Import failed: {e}", e = e));
                 // One failure ends the rest of the queue, as an operator would expect.
                 s.imports.waiting.clear();
             }

@@ -3,6 +3,7 @@
 use super::{fmt_time_short, theme};
 use crate::app::{deck_letter, DjCraftApp};
 use crate::automix::{LengthUnit, Refill, StartMode, TransitionStyle};
+use djcraft_i18n::{msg, tr, trf, trn, trnf};
 use egui::{RichText, Sense};
 use serde_json::json;
 
@@ -22,8 +23,8 @@ const LENGTHS: [(LengthUnit, f64); 7] = [
 
 fn length_label(unit: LengthUnit, v: f64) -> String {
     match unit {
-        LengthUnit::Beats => format!("{v:.0} beats"),
-        LengthUnit::Seconds => format!("{v:.0} s"),
+        LengthUnit::Beats => trnf!(v.round() as u64, "{n} beat", "{n} beats"),
+        LengthUnit::Seconds => trf!("{seconds} s", seconds = format!("{v:.0}")),
     }
 }
 
@@ -36,16 +37,16 @@ pub fn tab_drop(app: &mut DjCraftApp, r: &egui::Response) {
 
 /// Left column while the Queue tab is selected.
 pub fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
-    ui.label(format!("{} tracks queued", app.queue.rows.len()));
+    ui.label(trn(app.queue.rows.len() as u64, "{n} track queued", "{n} tracks queued"));
     ui.label(
-        RichText::new(format!("Total {}", fmt_time_short(app.queue.total_secs())))
+        RichText::new(trf!("Total {time}", time = fmt_time_short(app.queue.total_secs())))
             .small()
             .color(theme::tokens().dim),
     );
     ui.add_space(6.0);
     ui.label(
         RichText::new(
-            "Right-click a track: Add to queue / Play next.\nCtrl+Enter queues the selected track.\nDrag tracks from the Playlists tab onto the Queue tab.",
+            tr("Right-click a track: Add to queue / Play next.\nCtrl+Enter queues the selected track.\nDrag tracks from the Playlists tab onto the Queue tab."),
         )
         .small()
         .color(theme::tokens().dim),
@@ -56,15 +57,15 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let mut cfg = app.config.automix;
     let before = cfg;
     ui.horizontal_wrapped(|ui| {
-        let label = if cfg.enabled { "● Automix ON" } else { "○ Automix off" };
+        let label = if cfg.enabled { tr("● Automix ON") } else { tr("○ Automix off") };
         if ui.selectable_label(cfg.enabled, RichText::new(label).strong()).clicked() {
             cfg.enabled = !cfg.enabled;
         }
-        egui::ComboBox::from_id_salt("am_style").selected_text(cfg.style.label()).width(130.0).show_ui(
+        egui::ComboBox::from_id_salt("am_style").selected_text(tr(cfg.style.label())).width(130.0).show_ui(
             ui,
             |ui| {
                 for s in TransitionStyle::ALL {
-                    ui.selectable_value(&mut cfg.style, s, s.label());
+                    ui.selectable_value(&mut cfg.style, s, tr(s.label()));
                 }
             },
         );
@@ -80,37 +81,40 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     }
                 }
             });
-        ui.checkbox(&mut cfg.sync, "Sync").on_hover_text("Tempo-sync the incoming track (key lock on)");
-        ui.add_enabled(cfg.sync, egui::Checkbox::new(&mut cfg.restore_tempo, "Restore tempo"))
-            .on_hover_text("Ease the new track back to its own tempo after the transition");
+        ui.checkbox(&mut cfg.sync, tr("Sync"))
+            .on_hover_text(tr("Tempo-sync the incoming track (key lock on)"));
+        ui.add_enabled(cfg.sync, egui::Checkbox::new(&mut cfg.restore_tempo, tr("Restore tempo")))
+            .on_hover_text(tr("Ease the new track back to its own tempo after the transition"));
         let start_text = match cfg.start {
-            StartMode::Auto => "Start: at end − length".to_string(),
-            StartMode::OutCue => "Start: at OUT cue (pad 8)".to_string(),
-            StartMode::SecsBeforeEnd => format!("Start: {:.0} s before end", cfg.start_secs),
+            StartMode::Auto => tr("Start: at end − length").to_string(),
+            StartMode::OutCue => tr("Start: at OUT cue (pad 8)").to_string(),
+            StartMode::SecsBeforeEnd => {
+                trf!("Start: {seconds} s before end", seconds = format!("{:.0}", cfg.start_secs))
+            }
         };
         egui::ComboBox::from_id_salt("am_start").selected_text(start_text).width(150.0).show_ui(ui, |ui| {
-            ui.selectable_value(&mut cfg.start, StartMode::Auto, "At end − length");
-            ui.selectable_value(&mut cfg.start, StartMode::OutCue, "At OUT cue (hot cue 8)");
-            ui.selectable_value(&mut cfg.start, StartMode::SecsBeforeEnd, "N seconds before end");
+            ui.selectable_value(&mut cfg.start, StartMode::Auto, tr("At end − length"));
+            ui.selectable_value(&mut cfg.start, StartMode::OutCue, tr("At OUT cue (hot cue 8)"));
+            ui.selectable_value(&mut cfg.start, StartMode::SecsBeforeEnd, tr("N seconds before end"));
         });
         if cfg.start == StartMode::SecsBeforeEnd {
             ui.add(egui::DragValue::new(&mut cfg.start_secs).range(2.0..=120.0).suffix(" s"));
         }
         egui::ComboBox::from_id_salt("am_refill")
             .selected_text(match cfg.refill {
-                Refill::Off => "When empty: stop",
-                Refill::Repeat => "When empty: repeat list",
-                Refill::Shuffle => "When empty: shuffle list",
+                Refill::Off => tr("When empty: stop"),
+                Refill::Repeat => tr("When empty: repeat list"),
+                Refill::Shuffle => tr("When empty: shuffle list"),
             })
             .width(150.0)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut cfg.refill, Refill::Off, "Stop after the last track");
-                ui.selectable_value(&mut cfg.refill, Refill::Repeat, "Repeat the track list in view");
-                ui.selectable_value(&mut cfg.refill, Refill::Shuffle, "Shuffle the track list in view");
+                ui.selectable_value(&mut cfg.refill, Refill::Off, tr("Stop after the last track"));
+                ui.selectable_value(&mut cfg.refill, Refill::Repeat, tr("Repeat the track list in view"));
+                ui.selectable_value(&mut cfg.refill, Refill::Shuffle, tr("Shuffle the track list in view"));
             });
         if ui
-            .add_enabled(cfg.enabled, egui::Button::new("⏭ Skip now"))
-            .on_hover_text("Start the transition to the next track right away")
+            .add_enabled(cfg.enabled, egui::Button::new(tr("⏭ Skip now")))
+            .on_hover_text(tr("Start the transition to the next track right away"))
             .clicked()
         {
             app.run("automix.skip", json!({}));
@@ -121,7 +125,7 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         cfg.enabled = before.enabled;
     }
     super::dispatch::set_changed(app, "automix", &before, &cfg);
-    let status = app.automix_status();
+    let status = msg(&app.automix_status());
     ui.label(RichText::new(status).small().color(if app.config.automix.enabled {
         theme::tokens().automix_active
     } else {
@@ -135,10 +139,11 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(format!(
-                "{} tracks, {}",
+            RichText::new(trnf!(
                 app.queue.rows.len(),
-                fmt_time_short(app.queue.total_secs())
+                "{n} track, {time}",
+                "{n} tracks, {time}",
+                time = fmt_time_short(app.queue.total_secs())
             ))
             .small()
             .color(theme::tokens().dim),
@@ -146,13 +151,16 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         let has = !app.queue.rows.is_empty();
         for d in 0..2 {
             if ui
-                .add_enabled(has, egui::Button::new(format!("Load next to deck {}", deck_letter(d))).small())
+                .add_enabled(
+                    has,
+                    egui::Button::new(trf!("Load next to deck {deck}", deck = deck_letter(d))).small(),
+                )
                 .clicked()
             {
                 app.run("queue.load", json!({"index": 1, "deck": d + 1}));
             }
         }
-        if ui.add_enabled(has, egui::Button::new("Clear").small()).clicked() {
+        if ui.add_enabled(has, egui::Button::new(tr("Clear")).small()).clicked() {
             app.run("queue.clear", json!({}));
         }
     });
@@ -175,7 +183,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         if rows.is_empty() {
             ui.add_space(8.0);
             ui.label(
-                RichText::new("The queue is empty. Right-click a track and choose \"Add to queue\", or press Ctrl+Enter.")
+                RichText::new(tr("The queue is empty. Right-click a track and choose \"Add to queue\", or press Ctrl+Enter."))
                     .color(theme::tokens().dim),
             );
         }
@@ -222,19 +230,19 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     .clicked()
                     && enabled
             };
-            if button(ui, "↑", "Move up", i > 0) {
+            if button(ui, "↑", tr("Move up"), i > 0) {
                 mv = Some((i, i - 1));
             }
-            if button(ui, "↓", "Move down", i + 1 < n) {
+            if button(ui, "↓", tr("Move down"), i + 1 < n) {
                 mv = Some((i, i + 1));
             }
-            if button(ui, "A", "Load to deck A and remove from the queue", true) {
+            if button(ui, "A", tr("Load to deck A and remove from the queue"), true) {
                 load = Some((i, 0));
             }
-            if button(ui, "B", "Load to deck B and remove from the queue", true) {
+            if button(ui, "B", tr("Load to deck B and remove from the queue"), true) {
                 load = Some((i, 1));
             }
-            if button(ui, "×", "Remove from the queue", true) {
+            if button(ui, "×", tr("Remove from the queue"), true) {
                 remove = Some(i);
             }
 
@@ -251,19 +259,19 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 insert = Some((i, *id));
             }
             resp.context_menu(|ui| {
-                if ui.button("Load to deck A").clicked() {
+                if ui.button(tr("Load to deck A")).clicked() {
                     load = Some((i, 0));
                     ui.close_menu();
                 }
-                if ui.button("Load to deck B").clicked() {
+                if ui.button(tr("Load to deck B")).clicked() {
                     load = Some((i, 1));
                     ui.close_menu();
                 }
-                if ui.button("Move to front").clicked() {
+                if ui.button(tr("Move to front")).clicked() {
                     mv = Some((i, 0));
                     ui.close_menu();
                 }
-                if ui.button("Remove").clicked() {
+                if ui.button(tr("Remove")).clicked() {
                     remove = Some(i);
                     ui.close_menu();
                 }
@@ -281,7 +289,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "Drop tracks here to add at the end",
+            tr("Drop tracks here to add at the end"),
             egui::FontId::proportional(theme::tokens().font_body),
             theme::tokens().dim,
         );

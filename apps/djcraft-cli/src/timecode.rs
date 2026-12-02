@@ -24,8 +24,15 @@ pub fn run(cmd: &TimecodeCmd) -> Result<(), String> {
         TimecodeCmd::Generate { minutes, rate, out } => {
             let g = djcraft_session::dvs::generate_timecode(out, *minutes, *rate)?;
             println!(
-                "{}: {:.2} min of DjCraft timecode at {} Hz ({} frames; the first {} s are the lead-in)",
-                g.path, g.minutes, g.sample_rate, g.frames, g.lead_in_secs
+                "{}",
+                djcraft_i18n::trf!(
+                    "{path}: {minutes} min of DjCraft timecode at {rate} Hz ({frames} frames; the first {lead_in} s are the lead-in)",
+                    path = g.path,
+                    minutes = format!("{:.2}", g.minutes),
+                    rate = g.sample_rate,
+                    frames = g.frames,
+                    lead_in = g.lead_in_secs
+                )
             );
             Ok(())
         }

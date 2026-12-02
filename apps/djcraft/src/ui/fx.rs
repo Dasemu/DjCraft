@@ -4,6 +4,7 @@ use super::{theme, widgets};
 use crate::app::DjCraftApp;
 use djcraft_dsp::effects::FxKind;
 use djcraft_engine::{FxTarget, NUM_FX_SLOTS};
+use djcraft_i18n::tr;
 use egui::{Color32, RichText};
 use serde_json::json;
 
@@ -28,14 +29,14 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                         ui.horizontal(|ui| {
                             let mut kind = fx.kind;
                             let mut builtin_clicked = false;
-                            let selected = plugin.as_ref().map_or(kind.name(), |(_, name)| name.as_str());
+                            let selected = plugin.as_ref().map_or(tr(kind.name()), |(_, name)| name.as_str());
                             egui::ComboBox::from_id_salt(("fx", target, slot))
                                 .selected_text(RichText::new(selected).small())
                                 .width(80.0)
                                 .show_ui(ui, |ui| {
                                     for k in FxKind::ALL {
                                         let on = plugin.is_none() && kind == k;
-                                        if ui.selectable_label(on, k.name()).clicked() {
+                                        if ui.selectable_label(on, tr(k.name())).clicked() {
                                             kind = k;
                                             builtin_clicked = true;
                                         }
@@ -56,7 +57,7 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                     json!({"target": tgt, "slot": slot + 1, "effect": kind.name()}),
                                 );
                             }
-                            if widgets::toggle(ui, "ON", fx.enabled, accent).clicked() {
+                            if widgets::toggle(ui, tr("ON"), fx.enabled, accent).clicked() {
                                 app.run(
                                     "fx.slot.enable",
                                     json!({"target": tgt, "slot": slot + 1, "on": !fx.enabled}),
@@ -96,8 +97,18 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                 );
                             }
                             let mut mix = fx.mix;
-                            if widgets::knob_colored(ui, &mut mix, 0.0, 1.0, 0.5, "Mix", 24.0, accent, false)
-                                .changed()
+                            if widgets::knob_colored(
+                                ui,
+                                &mut mix,
+                                0.0,
+                                1.0,
+                                0.5,
+                                tr("Mix"),
+                                24.0,
+                                accent,
+                                false,
+                            )
+                            .changed()
                             {
                                 app.run(
                                     "fx.slot.mix.set",
@@ -113,12 +124,12 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
 
 fn param_names(kind: FxKind) -> [&'static str; 2] {
     match kind {
-        FxKind::Echo => ["Time", "Feedbk"],
-        FxKind::Flanger | FxKind::Phaser => ["Rate", "Depth"],
-        FxKind::Reverb => ["Size", "Damp"],
-        FxKind::BitCrusher => ["Rate", "Bits"],
-        FxKind::Gate => ["Rate", "Duty"],
-        FxKind::LowPass | FxKind::HighPass => ["Cutoff", "Reso"],
-        FxKind::Distortion => ["Drive", "Tone"],
+        FxKind::Echo => [tr("Time"), tr("Feedbk")],
+        FxKind::Flanger | FxKind::Phaser => [tr("Rate"), tr("Depth")],
+        FxKind::Reverb => [tr("Size"), tr("Damp")],
+        FxKind::BitCrusher => [tr("Rate"), tr("Bits")],
+        FxKind::Gate => [tr("Rate"), tr("Duty")],
+        FxKind::LowPass | FxKind::HighPass => [tr("Cutoff"), tr("Reso")],
+        FxKind::Distortion => [tr("Drive"), tr("Tone")],
     }
 }

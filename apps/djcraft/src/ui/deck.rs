@@ -4,6 +4,7 @@ use super::{deck_color, deck_name, fmt_time, theme, waveform, widgets};
 use crate::app::{DjCraftApp, AUTO_LOOP_SIZES};
 use crate::config::TEMPO_RANGES;
 use crate::performance::CueColors;
+use djcraft_i18n::{msg, tr, trf};
 use egui::{Align, Color32, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -62,17 +63,17 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
         ui.label(RichText::new(deck_name(d)).strong().color(accent).size(theme::tokens().font_label));
         dvs_click = super::dvs::deck_button(ui, &app.engine, d);
         if st.master.load(Ordering::Relaxed) {
-            ui.label(RichText::new("MASTER").small().color(theme::tokens().warn).strong());
+            ui.label(RichText::new(tr("MASTER")).small().color(theme::tokens().warn).strong());
         }
         ui.add_space(6.0);
         let title = if deck.loading {
-            "Loading…".to_string()
+            tr("Loading…").to_string()
         } else if let Some(e) = &deck.error {
-            format!("⚠ {e}")
+            format!("⚠ {}", msg(e))
         } else if loaded {
             deck.title.clone()
         } else {
-            "No track loaded — drag a track here or press Enter".to_string()
+            tr("No track loaded — drag a track here or press Enter").to_string()
         };
         let title_label = ui.add(
             egui::Label::new(
@@ -81,7 +82,7 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             .sense(Sense::click()),
         );
         title_label.context_menu(|ui| {
-            if ui.add_enabled(loaded || deck.loading, egui::Button::new("Eject track")).clicked() {
+            if ui.add_enabled(loaded || deck.loading, egui::Button::new(tr("Eject track"))).clicked() {
                 eject = true;
                 ui.close_menu();
             }
@@ -115,8 +116,8 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
                 );
                 // Variable-tempo beat grids: the BPM is the tempo at the playhead.
                 if variable_grid {
-                    ui.label(RichText::new("VAR").small().strong().color(theme::tokens().warn))
-                        .on_hover_text("Variable tempo: the BPM shown is the tempo at the playhead");
+                    ui.label(RichText::new(tr("VAR")).small().strong().color(theme::tokens().warn))
+                        .on_hover_text(tr("Variable tempo: the BPM shown is the tempo at the playhead"));
                 }
                 ui.label(
                     RichText::new(format!("-{}", fmt_time(remaining))).monospace().color(theme::tokens().dim),
@@ -310,9 +311,9 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
         }
     }
     let label = if st.scratching.load(Ordering::Relaxed) {
-        "SCRATCH"
+        tr("SCRATCH")
     } else if st.playing.load(Ordering::Relaxed) {
-        "PLAY"
+        tr("PLAY")
     } else {
         ""
     };
@@ -384,7 +385,7 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     // Commands run after the row is drawn, so the widgets read one consistent state.
     let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
     ui.horizontal(|ui| {
-        let cue = widgets::big_button(ui, "CUE", false, theme::tokens().warn, size);
+        let cue = widgets::big_button(ui, tr("CUE"), false, theme::tokens().warn, size);
         if cue.is_pointer_button_down_on() && cue.drag_started() || cue.clicked() && !cue.dragged() {
             // handled below
         }
@@ -400,7 +401,7 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
         let synced = st.synced.load(Ordering::Relaxed);
         let sync = widgets::big_button(
             ui,
-            "SYNC",
+            tr("SYNC"),
             synced,
             theme::tokens().good,
             Vec2::new(if compact { 50.0 } else { 56.0 }, size.y),
@@ -411,39 +412,39 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
         if sync.secondary_clicked() {
             cmds.push(("deck.master", json!({"deck": d + 1})));
         }
-        sync.on_hover_text("Click: sync to master · Right-click: make master");
+        sync.on_hover_text(tr("Click: sync to master · Right-click: make master"));
         let deck = &app.decks[d];
-        if widgets::toggle(ui, "KEY", deck.keylock, theme::tokens().accent)
-            .on_hover_text("Key lock (master tempo)")
+        if widgets::toggle(ui, tr("KEY"), deck.keylock, theme::tokens().accent)
+            .on_hover_text(tr("Key lock (master tempo)"))
             .clicked()
         {
             cmds.push(("deck.keylock", json!({"deck": d + 1})));
         }
-        if widgets::toggle(ui, "SLIP", app.decks[d].slip, theme::tokens().accent)
-            .on_hover_text("Slip mode")
+        if widgets::toggle(ui, tr("SLIP"), app.decks[d].slip, theme::tokens().accent)
+            .on_hover_text(tr("Slip mode"))
             .clicked()
         {
             cmds.push(("deck.slip", json!({"deck": d + 1})));
         }
-        if widgets::toggle(ui, "Q", app.decks[d].quantize, theme::tokens().accent)
-            .on_hover_text("Quantise cues & loops to the beat grid")
+        if widgets::toggle(ui, tr("Q"), app.decks[d].quantize, theme::tokens().accent)
+            .on_hover_text(tr("Quantise cues & loops to the beat grid"))
             .clicked()
         {
             cmds.push(("deck.quantize", json!({"deck": d + 1})));
         }
-        if widgets::toggle(ui, "FX", app.decks[d].show_fx, theme::tokens().accent)
-            .on_hover_text("Show effects")
+        if widgets::toggle(ui, tr("FX"), app.decks[d].show_fx, theme::tokens().accent)
+            .on_hover_text(tr("Show effects"))
             .clicked()
         {
             cmds.push(("deck.view", json!({"deck": d + 1, "fx": !app.decks[d].show_fx})));
         }
-        if widgets::toggle(ui, "GRID", app.decks[d].perf.show_grid, theme::tokens().accent)
-            .on_hover_text("Beat grid editor: tempo, anchors and re-analysis")
+        if widgets::toggle(ui, tr("GRID"), app.decks[d].perf.show_grid, theme::tokens().accent)
+            .on_hover_text(tr("Beat grid editor: tempo, anchors and re-analysis"))
             .clicked()
         {
             cmds.push(("deck.view", json!({"deck": d + 1, "grid": !app.decks[d].perf.show_grid})));
         }
-        let r = widgets::toggle(ui, "◀◀", false, theme::tokens().accent).on_hover_text("Reverse (hold)");
+        let r = widgets::toggle(ui, "◀◀", false, theme::tokens().accent).on_hover_text(tr("Reverse (hold)"));
         if r.drag_started() || r.is_pointer_button_down_on() {
             cmds.push(("deck.reverse", json!({"deck": d + 1, "on": true})));
         } else if r.drag_stopped() || (!r.is_pointer_button_down_on() && st.reverse.load(Ordering::Relaxed)) {
@@ -461,14 +462,14 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
     let deck = json!({"deck": d + 1});
     ui.horizontal(|ui| {
-        if widgets::toggle(ui, "IN", false, theme::tokens().good).clicked() {
+        if widgets::toggle(ui, tr("IN"), false, theme::tokens().good).clicked() {
             cmds.push(("deck.loop.in", deck.clone()));
         }
-        if widgets::toggle(ui, "OUT", false, theme::tokens().good).clicked() {
+        if widgets::toggle(ui, tr("OUT"), false, theme::tokens().good).clicked() {
             cmds.push(("deck.loop.out", deck.clone()));
         }
-        if widgets::toggle(ui, "RELOOP", active, theme::tokens().good)
-            .on_hover_text("Exit / re-enter loop")
+        if widgets::toggle(ui, tr("RELOOP"), active, theme::tokens().good)
+            .on_hover_text(tr("Exit / re-enter loop"))
             .clicked()
         {
             cmds.push(("deck.loop.reloop", deck.clone()));
@@ -481,7 +482,7 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
         let label = if beats < 1.0 { format!("1/{}", (1.0 / beats) as u32) } else { format!("{beats}") };
         let r = widgets::big_button(
             ui,
-            &format!("LOOP {label}"),
+            &trf!("LOOP {beats}", beats = label),
             active,
             theme::tokens().good,
             Vec2::new(78.0, 22.0),
@@ -493,10 +494,10 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             cmds.push(("deck.loop.double", deck.clone()));
         }
         ui.add_space(6.0);
-        if ui.small_button("◀ 4").on_hover_text("Beat jump back").clicked() {
+        if ui.small_button("◀ 4").on_hover_text(tr("Beat jump back")).clicked() {
             cmds.push(("deck.beat_jump", json!({"deck": d + 1, "beats": -4})));
         }
-        if ui.small_button("4 ▶").on_hover_text("Beat jump forward").clicked() {
+        if ui.small_button("4 ▶").on_hover_text(tr("Beat jump forward")).clicked() {
             cmds.push(("deck.beat_jump", json!({"deck": d + 1, "beats": 4})));
         }
         let _ = accent;
@@ -555,13 +556,13 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         }
         // Range selector.
         let idx = app.tempo_range_index();
-        if ui.small_button(format!("±{}%", TEMPO_RANGES[idx])).on_hover_text("Tempo range").clicked() {
+        if ui.small_button(format!("±{}%", TEMPO_RANGES[idx])).on_hover_text(tr("Tempo range")).clicked() {
             let next = TEMPO_RANGES[(idx + 1) % TEMPO_RANGES.len()];
             super::dispatch::set_setting(app, "tempo_range", next);
         }
         // Pitch (key shift) in semitones when key lock is on.
         let mut semis = app.decks[d].pitch_semis;
-        if widgets::knob_colored(ui, &mut semis, -12.0, 12.0, 0.0, "Key", 26.0, accent, true).changed() {
+        if widgets::knob_colored(ui, &mut semis, -12.0, 12.0, 0.0, tr("Key"), 26.0, accent, true).changed() {
             app.run("deck.pitch.set", json!({"deck": d + 1, "semitones": semis.round()}));
         }
     });

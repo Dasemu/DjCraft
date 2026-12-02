@@ -14,13 +14,14 @@ use crate::{Session, AUTO_LOOP_SIZES};
 use djcraft_dsp::effects::FxKind;
 use djcraft_engine::track::NUM_HOT_CUES;
 use djcraft_engine::{Command, FxTarget, NUM_FX_SLOTS, NUM_SAMPLER_PADS};
+use djcraft_i18n::en;
 use djcraft_library::import::ImportKind;
 use serde_json::{json, Value};
 use std::time::Duration;
 
 /// Every session command: this table and the panel commands ([`crate::panel_commands`]).
 pub fn all() -> impl Iterator<Item = &'static CommandSpec<Session>> {
-    COMMANDS.iter().chain(crate::panel_commands::COMMANDS.iter())
+    COMMANDS.iter().chain(crate::panel_commands::COMMANDS.iter()).chain(crate::language::COMMANDS.iter())
 }
 
 /// A session command by id.
@@ -72,14 +73,14 @@ fn offline_only(s: &Session) -> Result<(), String> {
     if s.is_offline() {
         Ok(())
     } else {
-        Err("only in an offline session (djcraft-cli run / mcp); a live session runs on its own clock".into())
+        Err(en!("only in an offline session (djcraft-cli run / mcp); a live session runs on its own clock"))
     }
 }
 
 /// Video decks: the output window exists only in the desktop app, whose session is live.
 fn has_window(s: &Session) -> Result<(), String> {
     if s.is_offline() {
-        Err("only in the desktop app; a headless session has no output window".into())
+        Err(en!("only in the desktop app; a headless session has no output window"))
     } else {
         Ok(())
     }
@@ -107,9 +108,9 @@ fn fx_state(s: &Session, t: Target, slot: usize) -> Value {
 
 /// After a load: in an offline session the track is in the deck (or failed); live it is loading.
 fn load_outcome(s: &Session, d: usize) -> Result<Value, String> {
-    let deck = s.decks.get(d).ok_or("no such deck")?;
+    let deck = s.decks.get(d).ok_or(en!("no such deck"))?;
     if let Some(e) = &deck.error {
-        return Err(format!("load failed: {e}"));
+        return Err(en!("load failed: {e}", e = e));
     }
     Ok(json!({"deck": d + 1, "loading": deck.loading, "title": deck.title, "artist": deck.artist}))
 }
@@ -118,7 +119,7 @@ const STEM: ParamSpec =
     req("stem", ParamType::Choice(&crate::stems::STEM_IDS), "vocals, drums, bass or other");
 
 fn stem_arg(a: &crate::registry::Args) -> Result<djcraft_engine::Stem, String> {
-    djcraft_engine::Stem::parse(a.text("stem")?).ok_or_else(|| "unknown stem".to_string())
+    djcraft_engine::Stem::parse(a.text("stem")?).ok_or_else(|| en!("unknown stem"))
 }
 
 fn toggle_or(on: Option<bool>, current: bool) -> bool {
@@ -223,7 +224,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             match (a.opt_number("seconds"), a.opt_number("fraction")) {
                 (Some(secs), None) => s.send(Command::Seek(d, secs * f64::from(s.sample_rate()))),
                 (None, Some(f)) => s.send(Command::SeekFraction(d, f)),
-                _ => return Err("give exactly one of `seconds` and `fraction`".into()),
+                _ => return Err(en!("give exactly one of `seconds` and `fraction`")),
             }
             ok()
         },
@@ -286,7 +287,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let d = a.deck("deck")?;
             let name = a.text("mode")?;
-            let i = djcraft_midi::action::PAD_MODE_NAMES.iter().position(|m| *m == name).ok_or("unknown pad mode")?;
+            let i = djcraft_midi::action::PAD_MODE_NAMES.iter().position(|m| *m == name).ok_or(en!("unknown pad mode"))?;
             s.set_pad_mode(d, PadMode::from_index(i));
             Ok(json!({"pad_mode": PadMode::from_index(i).label()}))
         },
@@ -507,7 +508,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let d = a.deck("deck")?;
-            let mode = djcraft_engine::dvs::DvsMode::from_id(a.text("mode")?).ok_or("unknown mode")?;
+            let mode = djcraft_engine::dvs::DvsMode::from_id(a.text("mode")?).ok_or(en!("unknown mode"))?;
             crate::dvs::set_mode(s, d, mode)?;
             Ok(json!({"mode": mode.id()}))
         },
@@ -697,11 +698,11 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             match (a.opt_int("track_id"), a.opt_path("path")) {
                 (Some(id), None) => {
                     let row = s.library.lock().track(id).map_err(|e| e.to_string())?;
-                    let row = row.ok_or_else(|| format!("no track with id {id} in the library"))?;
+                    let row = row.ok_or_else(|| en!("no track with id {id} in the library", id = id))?;
                     s.load_row_to_deck(d, &row);
                 }
                 (None, Some(path)) => s.load_path_to_deck(d, &path),
-                _ => return Err("give exactly one of `track_id` and `path`".into()),
+                _ => return Err(en!("give exactly one of `track_id` and `path`")),
             }
             load_outcome(s, d)
         },
@@ -716,7 +717,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let d = a.deck("deck")?;
             if s.browser.selected.and_then(|i| s.browser.rows.get(i)).is_none() {
-                return Err("no track is selected in the library".into());
+                return Err(en!("no track is selected in the library"));
             }
             s.load_selected_to_deck(d);
             load_outcome(s, d)
@@ -773,7 +774,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let d = a.deck("deck")?;
-            let band = BANDS.iter().position(|b| *b == a.text("band").unwrap_or("")).ok_or("unknown band")?;
+            let band = BANDS.iter().position(|b| *b == a.text("band").unwrap_or("")).ok_or(en!("unknown band"))?;
             s.set_eq(d, band, a.number("db")? as f32);
             Ok(json!({"eq_db": s.decks[d].eq}))
         },
@@ -889,7 +890,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            let cur = fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            let cur = fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             let on = toggle_or(a.opt_bool("on"), cur.enabled);
             s.set_fx(fx_target(t), slot, |f| f.enabled = on);
             Ok(fx_state(s, t, slot))
@@ -905,8 +906,8 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
             let name = a.text("effect")?;
-            let kind = FxKind::ALL.iter().copied().find(|k| k.name() == name).ok_or("unknown effect")?;
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            let kind = FxKind::ALL.iter().copied().find(|k| k.name() == name).ok_or(en!("unknown effect"))?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             s.set_fx(fx_target(t), slot, |f| f.kind = kind);
             Ok(fx_state(s, t, slot))
         },
@@ -920,7 +921,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             s.set_fx(fx_target(t), slot, |f| f.kind = FxKind::from_index(f.kind.index() + 1));
             Ok(fx_state(s, t, slot))
         },
@@ -935,7 +936,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let (t, slot, i) = (a.target("target")?, a.index("slot")?, a.index("index")?.min(1));
             let v = a.number("value")? as f32;
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             s.set_fx(fx_target(t), slot, |f| f.params[i] = v);
             Ok(fx_state(s, t, slot))
         },
@@ -950,7 +951,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
             let v = a.number("value")? as f32;
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             s.set_fx(fx_target(t), slot, |f| f.mix = v);
             Ok(fx_state(s, t, slot))
         },
@@ -966,7 +967,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             // A scan loads plugin code from folders no path check covers: not without roots.
             if s.access.is_refused() {
-                return Err(format!("automation path rejected: {}", s.access.describe()));
+                return Err(en!("automation path rejected: {describe}", describe = s.access.describe()));
             }
             if let Some(p) = a.opt_path("path") {
                 crate::plugins::add_folder(s, p)?;
@@ -993,7 +994,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             crate::plugins::assign(s, fx_target(t), slot, a.text("plugin")?)?;
             Ok(crate::plugins::slot_json(s, fx_target(t), slot))
         },
@@ -1008,7 +1009,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
             if !crate::plugins::unassign(s, fx_target(t), slot) {
-                return Err("the slot holds no plugin".into());
+                return Err(en!("the slot holds no plugin"));
             }
             Ok(fx_state(s, t, slot))
         },
@@ -1027,7 +1028,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            let id = u32::try_from(a.int("param")?).map_err(|_| "bad parameter id")?;
+            let id = u32::try_from(a.int("param")?).map_err(|_| en!("bad parameter id"))?;
             let v = crate::plugins::set_param(s, fx_target(t), slot, id, a.number("value")?)?;
             Ok(json!({"param": id, "value": v}))
         },
@@ -1054,7 +1055,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             Ok(crate::plugins::slot_json(s, fx_target(t), slot))
         },
     },
@@ -1093,9 +1094,9 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let p = a.index("pad")?;
             s.load_sample(p, &a.path("path")?);
-            let pad = s.pads.get(p).ok_or("no such pad")?;
+            let pad = s.pads.get(p).ok_or(en!("no such pad"))?;
             if pad.path.is_none() && !pad.loading {
-                return Err(format!("sample load failed: {}", s.status));
+                return Err(en!("sample load failed: {status}", status = s.status));
             }
             Ok(json!({"pad": p + 1, "name": pad.name, "loading": pad.loading}))
         },
@@ -1156,7 +1157,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let id = a.int("track_id")?;
             let row = s.library.lock().track(id).map_err(|e| e.to_string())?;
-            row.map(|r| inspect::track(&r)).ok_or_else(|| format!("no track with id {id}"))
+            row.map(|r| inspect::track(&r)).ok_or_else(|| en!("no track with id {id}", id = id))
         },
     },
     CommandSpec {
@@ -1188,7 +1189,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 Some(p) => {
                     let p = s.access.read(&p)?;
                     if !p.is_dir() {
-                        return Err(format!("{} is not a folder", p.display()));
+                        return Err(en!("{path} is not a folder", path = p.display()));
                     }
                     s.add_library_folder(p);
                 }
@@ -1249,7 +1250,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let id = a.int("track_id")?;
             if s.library.lock().track(id).ok().flatten().is_none() {
-                return Err(format!("no track with id {id}"));
+                return Err(en!("no track with id {id}", id = id));
             }
             s.queue_add(id, a.bool_or("next", false));
             s.refresh_queue();
@@ -1265,7 +1266,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, _| {
             if s.browser.selected.and_then(|i| s.browser.rows.get(i)).is_none() {
-                return Err("no track is selected in the library".into());
+                return Err(en!("no track is selected in the library"));
             }
             s.queue_add_selected();
             s.refresh_queue();
@@ -1283,7 +1284,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             let i = a.index("index")?;
             s.refresh_queue();
             if i >= s.queue.rows.len() {
-                return Err(format!("the queue has {} entries", s.queue.rows.len()));
+                return Err(en!("the queue has {rows} entries", rows = s.queue.rows.len()));
             }
             s.queue_remove(i);
             Ok(json!({"queue_length": s.queue.rows.len()}))
@@ -1312,7 +1313,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             let (i, d) = (a.index("index")?, a.deck("deck")?);
             s.refresh_queue();
             if i >= s.queue.rows.len() {
-                return Err(format!("the queue has {} entries", s.queue.rows.len()));
+                return Err(en!("the queue has {rows} entries", rows = s.queue.rows.len()));
             }
             s.queue_load_to_deck(i, d);
             load_outcome(s, d)
@@ -1351,7 +1352,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         help: "Mix into the next queued track now.",
         params: &[],
         effect: Effect::Changes,
-        enabled: |s| if s.config.automix.enabled { Ok(()) } else { Err("automix is off".into()) },
+        enabled: |s| if s.config.automix.enabled { Ok(()) } else { Err(en!("automix is off")) },
         run: |s, _| {
             s.automix_skip();
             ok()
@@ -1366,7 +1367,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Files,
         enabled: |s| {
             if s.is_offline() {
-                Err("an offline session renders with render.start instead of recording".into())
+                Err(en!("an offline session renders with render.start instead of recording"))
             } else {
                 Ok(())
             }
@@ -1398,7 +1399,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 }
             } else if !on && live {
                 crate::broadcast::stop(s);
-                s.set_status("Broadcast stopped");
+                s.set_status(en!("Broadcast stopped"));
             }
             Ok(json!({"live": s.broadcast.broadcaster.is_some()}))
         },
@@ -1436,7 +1437,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: |s| {
             if s.broadcast.broadcaster.is_some() {
-                Err("disconnect before changing the broadcast settings".into())
+                Err(en!("disconnect before changing the broadcast settings"))
             } else {
                 Ok(())
             }
@@ -1474,7 +1475,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let t = crate::video::transition_from_name(a.text("transition")?).ok_or("unknown transition")?;
+            let t = crate::video::transition_from_name(a.text("transition")?).ok_or(en!("unknown transition"))?;
             s.config.video.transition = t;
             s.save_config();
             Ok(json!({"transition": crate::video::transition_name(t)}))
@@ -1490,7 +1491,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, _| {
             let t = s.config.video.transition.next();
             s.config.video.transition = t;
-            s.set_status(format!("Video transition: {}", t.name()));
+            s.set_status(en!("Video transition: {name}", name = t.name()));
             s.save_config();
             Ok(json!({"transition": crate::video::transition_name(t)}))
         },
@@ -1505,7 +1506,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let on = toggle_or(a.opt_bool("on"), s.config.video.link);
             s.config.video.link = on;
-            s.set_status(if on { "Video mix follows the crossfader" } else { "Video mix uses the video fader" });
+            s.set_status(if on { en!("Video mix follows the crossfader") } else { en!("Video mix uses the video fader") });
             s.save_config();
             Ok(json!({"link": on}))
         },
@@ -1556,7 +1557,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let h: u32 = a.text("height")?.parse().map_err(|_| "height must be 720 or 1080")?;
+            let h: u32 = a.text("height")?.parse().map_err(|_| en!("height must be 720 or 1080"))?;
             if s.config.video.max_height != h {
                 s.config.video.max_height = h;
                 s.save_config();
@@ -1649,7 +1650,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Files,
         enabled: offline_only,
         run: |s, _| {
-            let summary = s.finish_render()?.ok_or("no render is running")?;
+            let summary = s.finish_render()?.ok_or(en!("no render is running"))?;
             serde_json::to_value(summary).map_err(|e| e.to_string())
         },
     },    // ------------------------------------------------------------------ stems
@@ -1673,7 +1674,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             let v = match (a.opt_number("value"), a.opt_number("delta")) {
                 (Some(v), _) => v as f32,
                 (None, Some(delta)) => current + delta as f32,
-                (None, None) => return Err("give `value` or `delta`".into()),
+                (None, None) => return Err(en!("give `value` or `delta`")),
             };
             s.set_stem_gain(d, stem, v);
             Ok(json!({"stem": stem.id(), "gain": s.decks[d].stems.gain[stem.index()]}))
@@ -1807,7 +1808,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 .iter()
                 .find(|d| d.path == wanted)
                 .cloned()
-                .ok_or("no attached HID device has that path (see hid.devices)")?;
+                .ok_or(en!("no attached HID device has that path (see hid.devices)"))?;
             s.hid_select_device(&device);
             Ok(crate::hid::inspect(s))
         },
@@ -1923,7 +1924,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let state = crate::hid::state_by_name(a.text("state")?).ok_or("unknown state")?;
+            let state = crate::hid::state_by_name(a.text("state")?).ok_or(en!("unknown state"))?;
             let to_usize = |v: i64| usize::try_from(v).unwrap_or(1);
             s.start_led_finder(
                 state,
@@ -1995,7 +1996,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let number = usize::try_from(a.int("number")?).map_err(|_| "bad number".to_string())?;
+            let number = usize::try_from(a.int("number")?).map_err(|_| en!("bad number"))?;
             let steps = a.opt_int("steps_per_turn").and_then(|v| u32::try_from(v).ok());
             s.set_hid_binding(number.saturating_sub(1), a.opt_bool("invert"), steps)?;
             ok()
@@ -2012,7 +2013,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let number = usize::try_from(a.int("number")?).map_err(|_| "bad number".to_string())?;
+            let number = usize::try_from(a.int("number")?).map_err(|_| en!("bad number"))?;
             s.remove_hid_binding(a.text("list")? == "input", number.saturating_sub(1))?;
             ok()
         },

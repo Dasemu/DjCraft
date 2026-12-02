@@ -6,6 +6,7 @@ use crate::app::DjCraftApp;
 use crate::performance::{beats_label, color_to_u32, CueColors, PadMode, NUM_PADS};
 use djcraft_engine::deck::{KEY_CUE_SEMITONES, LOOP_ROLL_BEATS};
 use djcraft_engine::state::NO_SLICE;
+use djcraft_i18n::{tr, trf};
 use egui::{Color32, RichText, Vec2};
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -32,14 +33,14 @@ fn mode_selector(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, compact: boo
     let mut chosen = cur;
     egui::ComboBox::from_id_salt(("padmode", d))
         .width(if compact { 52.0 } else { 64.0 })
-        .selected_text(RichText::new(cur.label()).size(theme::tokens().font_small).strong())
+        .selected_text(RichText::new(tr(cur.label())).size(theme::tokens().font_small).strong())
         .show_ui(ui, |ui| {
             for m in PadMode::ALL {
-                ui.selectable_value(&mut chosen, m, m.label()).on_hover_text(m.help());
+                ui.selectable_value(&mut chosen, m, tr(m.label())).on_hover_text(tr(m.help()));
             }
         })
         .response
-        .on_hover_text(cur.help());
+        .on_hover_text(tr(cur.help()));
     if chosen != cur {
         let name = djcraft_midi::action::PAD_MODE_NAMES.get(chosen.index()).copied().unwrap_or("hot_cue");
         app.run("deck.pad_mode.set", json!({"deck": d + 1, "mode": name}));
@@ -82,8 +83,8 @@ fn pad(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize, size: Vec2, 
         PadMode::SavedLoop => {
             let slot = &perf.saved_loops[i];
             let label = match slot {
-                None => format!("+L{}", i + 1),
-                Some(l) if l.label.is_empty() => format!("L{}", i + 1),
+                None => trf!("+L{n}", n = i + 1),
+                Some(l) if l.label.is_empty() => trf!("L{n}", n = i + 1),
                 Some(l) => short(&l.label, 6),
             };
             let color = if slot.is_some() { theme::tokens().good } else { theme::tokens().dim };
@@ -92,14 +93,18 @@ fn pad(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize, size: Vec2, 
     };
     let r = widgets::pad(ui, &label, color, lit, size);
     let r = match mode {
-        PadMode::HotCue if cue_set => r.on_hover_text(format!(
-            "Hot cue {}{} · right-click: label, colour, delete",
-            i + 1,
-            if perf.cue_label(i).is_empty() { String::new() } else { format!(": {}", perf.cue_label(i)) }
-        )),
-        PadMode::HotCue => r.on_hover_text(format!("Set hot cue {}", i + 1)),
+        PadMode::HotCue if cue_set => r.on_hover_text(if perf.cue_label(i).is_empty() {
+            trf!("Hot cue {n} · right-click: label, colour, delete", n = i + 1)
+        } else {
+            trf!(
+                "Hot cue {n}: {label} · right-click: label, colour, delete",
+                n = i + 1,
+                label = perf.cue_label(i)
+            )
+        }),
+        PadMode::HotCue => r.on_hover_text(trf!("Set hot cue {n}", n = i + 1)),
         PadMode::SavedLoop => {
-            r.on_hover_text("Click: save active loop / recall · right-click: label, delete")
+            r.on_hover_text(tr("Click: save active loop / recall · right-click: label, delete"))
         }
         _ => r,
     };
@@ -137,7 +142,7 @@ fn pad(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize, size: Vec2, 
 }
 
 fn hot_cue_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) {
-    ui.label(RichText::new(format!("Hot cue {}", i + 1)).strong());
+    ui.label(RichText::new(trf!("Hot cue {n}", n = i + 1)).strong());
     let Some(meta) = app.decks[d].perf.cue_meta.get(i).cloned() else {
         return;
     };
@@ -150,7 +155,7 @@ fn hot_cue_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) {
         p
     };
     ui.horizontal(|ui| {
-        ui.label("Label");
+        ui.label(tr("Label"));
         let mut label = meta.label.clone();
         if ui
             .add(egui::TextEdit::singleline(&mut label).char_limit(MAX_LABEL_CHARS).desired_width(120.0))
@@ -180,18 +185,18 @@ fn hot_cue_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) {
         }
     });
     ui.separator();
-    if ui.button("Delete hot cue").clicked() {
+    if ui.button(tr("Delete hot cue")).clicked() {
         app.run("deck.hot_cue.delete", target);
         ui.close_menu();
     }
 }
 
 fn saved_loop_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) {
-    ui.label(RichText::new(format!("Saved loop {}", i + 1)).strong());
+    ui.label(RichText::new(trf!("Saved loop {n}", n = i + 1)).strong());
     let target = json!({"deck": d + 1, "index": i + 1});
     if let Some(Some(l)) = app.decks[d].perf.saved_loops.get(i).cloned() {
         ui.horizontal(|ui| {
-            ui.label("Label");
+            ui.label(tr("Label"));
             let mut label = l.label.clone();
             if ui
                 .add(egui::TextEdit::singleline(&mut label).char_limit(MAX_LABEL_CHARS).desired_width(120.0))
@@ -201,16 +206,21 @@ fn saved_loop_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) 
             }
         });
         ui.label(
-            RichText::new(format!("{:.2} s – {:.2} s", l.start_secs, l.end_secs))
-                .small()
-                .color(theme::tokens().dim),
+            RichText::new(trf!(
+                "{start} s – {end} s",
+                start = format!("{:.2}", l.start_secs),
+                end = format!("{:.2}", l.end_secs)
+            ))
+            .small()
+            .color(theme::tokens().dim),
         );
     }
-    if ui.button("Save active loop here").clicked() {
+    if ui.button(tr("Save active loop here")).clicked() {
         app.run("deck.saved_loop.save", target.clone());
         ui.close_menu();
     }
-    if app.decks[d].perf.saved_loops.get(i).is_some_and(|l| l.is_some()) && ui.button("Delete").clicked() {
+    if app.decks[d].perf.saved_loops.get(i).is_some_and(|l| l.is_some()) && ui.button(tr("Delete")).clicked()
+    {
         app.run("deck.saved_loop.delete", target);
         ui.close_menu();
     }

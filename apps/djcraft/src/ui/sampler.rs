@@ -4,21 +4,24 @@ use super::theme::hot_cue_colors;
 use super::{theme, widgets};
 use crate::app::DjCraftApp;
 use djcraft_engine::NUM_SAMPLER_PADS;
+use djcraft_i18n::{tr, trf};
 use egui::{RichText, Vec2};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 
 pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("SAMPLER").strong().color(theme::tokens().accent));
+        ui.label(RichText::new(tr("SAMPLER")).strong().color(theme::tokens().accent));
         let mut v = app.mixer.sampler_vol;
-        if widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, "Vol", 26.0).changed() {
+        if widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, tr("Vol"), 26.0).changed() {
             app.run("sampler.volume.set", json!({"value": v}));
         }
         ui.label(
-            RichText::new("Click a pad to play · right-click to load/stop · drag a library track onto a pad")
-                .small()
-                .color(theme::tokens().dim),
+            RichText::new(tr(
+                "Click a pad to play · right-click to load/stop · drag a library track onto a pad",
+            ))
+            .small()
+            .color(theme::tokens().dim),
         );
     });
     let cols = 4;
@@ -38,7 +41,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     n.clone()
                 }
             } else {
-                format!("Pad {}", i + 1)
+                trf!("Pad {pad}", pad = i + 1)
             };
             let colors = hot_cue_colors();
             let color = colors[i % colors.len()];
@@ -47,14 +50,14 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 if loaded {
                     app.run("sampler.pad.trigger", json!({"pad": i + 1}));
                 } else if let Some(p) = rfd::FileDialog::new()
-                    .add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a", "aif", "aiff"])
+                    .add_filter(tr("Audio"), &["wav", "mp3", "flac", "ogg", "m4a", "aif", "aiff"])
                     .pick_file()
                 {
                     app.run("sampler.pad.load", json!({"pad": i + 1, "path": super::dispatch::path_arg(&p)}));
                 }
             }
             r.context_menu(|ui| {
-                if ui.button("Load sample…").clicked() {
+                if ui.button(tr("Load sample…")).clicked() {
                     if let Some(p) = rfd::FileDialog::new().pick_file() {
                         app.run(
                             "sampler.pad.load",
@@ -63,16 +66,16 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     }
                     ui.close_menu();
                 }
-                if ui.button("Stop").clicked() {
+                if ui.button(tr("Stop")).clicked() {
                     app.run("sampler.pad.stop", json!({"pad": i + 1}));
                     ui.close_menu();
                 }
                 let mut looped = app.pads[i].looped;
-                if ui.checkbox(&mut looped, "Loop").changed() {
+                if ui.checkbox(&mut looped, tr("Loop")).changed() {
                     app.run("sampler.pad.loop", json!({"pad": i + 1, "on": looped}));
                 }
                 let mut vol = app.pads[i].volume;
-                if ui.add(egui::Slider::new(&mut vol, 0.0..=1.0).text("Volume")).changed() {
+                if ui.add(egui::Slider::new(&mut vol, 0.0..=1.0).text(tr("Volume"))).changed() {
                     app.run("sampler.pad.volume", json!({"pad": i + 1, "value": vol}));
                 }
             });

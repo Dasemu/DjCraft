@@ -10,6 +10,7 @@
 //! channel fader is moved, a deck is stopped or a track is reloaded while a
 //! transition runs, the transition is cancelled and not retried for that track.
 
+use djcraft_i18n::later;
 use serde::{Deserialize, Serialize};
 
 /// Number of decks automix drives (A and B).
@@ -55,10 +56,10 @@ impl TransitionStyle {
     /// UI label.
     pub fn label(self) -> &'static str {
         match self {
-            TransitionStyle::Smooth => "Smooth crossfade",
-            TransitionStyle::Cut => "Cut on the beat",
-            TransitionStyle::FadeOutIn => "Fade out / fade in",
-            TransitionStyle::BassSwap => "EQ bass swap",
+            TransitionStyle::Smooth => later("Smooth crossfade"),
+            TransitionStyle::Cut => later("Cut on the beat"),
+            TransitionStyle::FadeOutIn => later("Fade out / fade in"),
+            TransitionStyle::BassSwap => later("EQ bass swap"),
         }
     }
 }

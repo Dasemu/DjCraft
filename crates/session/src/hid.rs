@@ -14,6 +14,7 @@ use djcraft_hid::backend::{DeviceInfo, HidBackend};
 use djcraft_hid::learn::{InputLearner, LearnKind, LedFinder, ReportMonitor};
 use djcraft_hid::manager::{HidStatus, ManagerOptions};
 use djcraft_hid::{Decoder, DeviceMatch, HidFeedback, HidManager, HidMapping};
+use djcraft_i18n::{en, enn};
 use djcraft_midi::{Action, FeedbackSnapshot, OutputState};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -264,7 +265,7 @@ impl Session {
         }
         if let Some(path) = self.config.hid_mapping.clone() {
             if let Err(e) = self.load_hid_mapping(&path) {
-                self.hid.message = Some(format!("HID mapping not loaded: {e}"));
+                self.hid.message = Some(en!("HID mapping not loaded: {e}", e = e));
             }
         }
     }
@@ -289,7 +290,7 @@ impl Session {
                 Ok(&self.hid.devices)
             }
             Err(e) => {
-                let msg = format!("cannot list HID devices: {e}");
+                let msg = en!("cannot list HID devices: {e}", e = e);
                 self.hid.backend_error = Some(msg.clone());
                 Err(msg)
             }
@@ -413,9 +414,13 @@ impl Session {
         };
         let path = self.access.write(&wanted)?;
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+            std::fs::create_dir_all(dir)
+                .map_err(|e| en!("cannot create {dir}: {e}", dir = dir.display(), e = e))?;
         }
-        self.hid.mapping.save(&path).map_err(|e| format!("cannot save {}: {e}", path.display()))?;
+        self.hid
+            .mapping
+            .save(&path)
+            .map_err(|e| en!("cannot save {path}: {e}", path = path.display(), e = e))?;
         // Only a file in the mappings folder is loaded again by name; any other is an export.
         if path.parent() == Some(self.paths.mappings_dir().as_path()) {
             self.hid.mapping_path = Some(path.clone());
@@ -465,23 +470,22 @@ impl Session {
         value: Option<f64>,
     ) -> Result<String, String> {
         if !self.hid.status.connected {
-            return Err("no HID device is connected: open one first (hid.open)".into());
+            return Err(en!("no HID device is connected: open one first (hid.open)"));
         }
         let action = Action::parse(name, deck, index, value)
             .filter(|a| *a != Action::None)
-            .ok_or_else(|| format!("unknown action `{name}`"))?;
+            .ok_or_else(|| en!("unknown action `{name}`", name = name))?;
         self.hid.led = None;
         let learner = InputLearner::new(learn_kind(action), self.hid.numbered, &self.hid.monitor.snapshot());
         let fields = (name.trim().to_ascii_lowercase(), deck, index, value);
         self.hid.learn = Some(LearnSession { learner, action, fields });
         self.hid.message = None;
         Ok(match learn_kind(action) {
-            LearnKind::Button => "Press and release the button.",
-            LearnKind::Absolute => "Move the fader or knob through its whole range.",
-            LearnKind::Relative => "Turn the encoder a few clicks in one direction.",
-            LearnKind::Jog => "Spin the jog wheel several full turns.",
-        }
-        .into())
+            LearnKind::Button => en!("Press and release the button."),
+            LearnKind::Absolute => en!("Move the fader or knob through its whole range."),
+            LearnKind::Relative => en!("Turn the encoder a few clicks in one direction."),
+            LearnKind::Jog => en!("Spin the jog wheel several full turns."),
+        })
     }
 
     /// Stop learning.
@@ -500,17 +504,18 @@ impl Session {
         self.hid.learn = None;
         match result {
             Ok(input) => {
-                let what = format!(
-                    "byte {} bit {} ({} bit{})",
-                    input.byte,
-                    input.bit,
+                let what = enn!(
                     input.width(),
-                    if input.width() == 1 { "" } else { "s" }
+                    "byte {byte} bit {bit} ({n} bit)",
+                    "byte {byte} bit {bit} ({n} bits)",
+                    byte = input.byte,
+                    bit = input.bit
                 );
                 self.hid.mapping.bind_input(input);
                 self.hid_mapping_changed();
-                self.hid.message = Some(format!("Learned {}: {what}", action.label()));
-                self.set_status(format!("Learned {}", action.label()));
+                self.hid.message =
+                    Some(en!("Learned {label}: {input}", label = action.label(), input = what));
+                self.set_status(en!("Learned {label}", label = action.label()));
             }
             Err(e) => self.hid.message = Some(e),
         }
@@ -530,7 +535,7 @@ impl Session {
         length: usize,
     ) -> Result<(), String> {
         if !self.hid.status.connected {
-            return Err("no HID device is connected: open one first (hid.open)".into());
+            return Err(en!("no HID device is connected: open one first (hid.open)"));
         }
         self.hid.learn = None;
         let finder = LedFinder::new(report, length);
@@ -567,7 +572,7 @@ impl Session {
 
     /// Move the finder's candidate (`"next"`, `"previous"`, `"next_byte"`) and light it.
     pub fn step_led_finder(&mut self, step: &str) -> Result<(), String> {
-        let led = self.hid.led.as_mut().ok_or("no LED search is running (hid.led.start)")?;
+        let led = self.hid.led.as_mut().ok_or(en!("no LED search is running (hid.led.start)"))?;
         match step {
             "previous" => led.finder.prev(),
             "next_byte" => led.finder.next_byte(),
@@ -579,7 +584,7 @@ impl Session {
 
     /// The LED that is lit belongs to the state: bind it.
     pub fn accept_led_finder(&mut self) -> Result<(), String> {
-        let led = self.hid.led.take().ok_or("no LED search is running (hid.led.start)")?;
+        let led = self.hid.led.take().ok_or(en!("no LED search is running (hid.led.start)"))?;
         self.hid_send(led.finder.dark_report());
         let deck = led.state.needs_deck().then_some(led.deck);
         let index = led.state.needs_index().then_some(led.index);
@@ -597,14 +602,14 @@ impl Session {
             });
         }
         self.hid_mapping_changed();
-        self.set_status(format!("Learned HID output: {}", led.state.label()));
+        self.set_status(en!("Learned HID output: {label}", label = led.state.label()));
         Ok(())
     }
 
     /// Light every bound output for a second.
     pub fn start_hid_led_test(&mut self) -> Result<(), String> {
         if !self.hid.dispatching_outputs() {
-            return Err("the connected device has no outputs in the active mapping".into());
+            return Err(en!("the connected device has no outputs in the active mapping"));
         }
         self.hid.test_until = Some(Instant::now() + LED_TEST);
         self.hid.feedback.set_test(true);
@@ -615,7 +620,7 @@ impl Session {
     pub fn remove_hid_binding(&mut self, input: bool, index: usize) -> Result<(), String> {
         let list_len = if input { self.hid.mapping.inputs.len() } else { self.hid.mapping.outputs.len() };
         if index >= list_len {
-            return Err(format!("there are only {list_len} bindings in that list"));
+            return Err(en!("there are only {list_len} bindings in that list", list_len = list_len));
         }
         if input {
             self.hid.mapping.inputs.remove(index);
@@ -634,16 +639,17 @@ impl Session {
         invert: Option<bool>,
         ticks_per_rev: Option<u32>,
     ) -> Result<(), String> {
-        let input = self.hid.mapping.inputs.get_mut(index).ok_or("there is no control with that number")?;
+        let input =
+            self.hid.mapping.inputs.get_mut(index).ok_or(en!("there is no control with that number"))?;
         if let Some(v) = invert {
             if input.kind != djcraft_hid::mapping::InputKind::Button {
-                return Err("only a button can be inverted".into());
+                return Err(en!("only a button can be inverted"));
             }
             input.invert = v;
         }
         if let Some(t) = ticks_per_rev {
             if input.kind != djcraft_hid::mapping::InputKind::Jog {
-                return Err("only a jog wheel has steps per turn".into());
+                return Err(en!("only a jog wheel has steps per turn"));
             }
             input.ticks_per_rev = Some(t);
         }
@@ -722,7 +728,7 @@ impl Session {
             .cloned();
         if let Some((p, m)) = found {
             self.remember_hid_mapping(Some(p.clone()));
-            self.set_status(format!("HID controller found: {}", m.name));
+            self.set_status(en!("HID controller found: {name}", name = m.name));
             self.activate_hid_mapping(Some(p), m);
         }
     }

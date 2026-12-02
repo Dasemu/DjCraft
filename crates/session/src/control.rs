@@ -13,6 +13,7 @@
 
 use crate::Session;
 use crossbeam_channel::{Receiver, Sender};
+use djcraft_i18n::en;
 use serde_json::{json, Value};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
@@ -71,10 +72,10 @@ impl ControlServer {
     /// `token_file` (readable by this user only on Unix).
     pub fn start(port: u16, token_file: &Path) -> Result<ControlServer, String> {
         let token =
-            craft_control_protocol::new_token().ok_or("the system gave no random bytes for a token")?;
+            craft_control_protocol::new_token().ok_or(en!("the system gave no random bytes for a token"))?;
         write_token(token_file, &token)?;
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
-            .map_err(|e| format!("control channel on port {port}: {e}"))?;
+            .map_err(|e| en!("control channel on port {port}: {e}", port = port, e = e))?;
         let addr = listener.local_addr().map_err(|e| e.to_string())?;
         let port = addr.port();
         let (tx, rx) = crossbeam_channel::unbounded::<Pending>();
@@ -103,7 +104,7 @@ impl ControlServer {
                         });
                 }
             })
-            .map_err(|e| format!("control channel thread: {e}"))?;
+            .map_err(|e| en!("control channel thread: {e}", e = e))?;
         Ok(ControlServer { port, addr, token_file: token_file.to_path_buf(), rx })
     }
 

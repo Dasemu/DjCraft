@@ -2,6 +2,7 @@
 //! the "learn output" / "LED test" helpers used by the MIDI window.
 
 use crate::app::DjCraftApp;
+use djcraft_i18n::{en, msg, tr, trf, trn};
 use djcraft_midi::{ControlKind, FeedbackEngine, FeedbackSnapshot, Mapping, MidiOut, OutputMap, OutputState};
 use std::time::{Duration, Instant};
 
@@ -163,7 +164,7 @@ impl DjCraftApp {
             out.max = Some(127);
         }
         self.midi.mapping.bind_output(out);
-        self.set_status(format!("Learned output: {}", state.label()));
+        self.set_status(en!("Learned output: {state}", state = state.label()));
     }
 
     /// Switch LEDs off (called on exit).
@@ -176,21 +177,24 @@ impl DjCraftApp {
 pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     use crate::ui::theme;
     use egui::RichText;
-    ui.heading("Controller feedback (LEDs)");
+    ui.heading(tr("Controller feedback (LEDs)"));
     ui.horizontal(|ui| {
-        ui.label("Output");
+        ui.label(tr("Output"));
         let current = match &app.config.midi_output_device {
-            None => "Auto (same as input)".to_string(),
-            Some(s) if s.is_empty() => "Off".to_string(),
+            None => tr("Auto (same as input)").to_string(),
+            Some(s) if s.is_empty() => tr("Off").to_string(),
             Some(s) => s.clone(),
         };
         let mut chosen: Option<serde_json::Value> = None;
         egui::ComboBox::from_id_salt("midi_out_dev").selected_text(current).width(260.0).show_ui(ui, |ui| {
-            if ui.selectable_label(app.config.midi_output_device.is_none(), "Auto (same as input)").clicked()
+            if ui
+                .selectable_label(app.config.midi_output_device.is_none(), tr("Auto (same as input)"))
+                .clicked()
             {
                 chosen = Some(serde_json::json!({"mode": "auto"}));
             }
-            if ui.selectable_label(app.config.midi_output_device.as_deref() == Some(""), "Off").clicked() {
+            if ui.selectable_label(app.config.midi_output_device.as_deref() == Some(""), tr("Off")).clicked()
+            {
                 chosen = Some(serde_json::json!({"mode": "off"}));
             }
             for d in &app.midi.feedback.devices {
@@ -202,40 +206,44 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 }
             }
         });
-        if ui.button("⟳").on_hover_text("Refresh output list").clicked() {
+        if ui.button("⟳").on_hover_text(tr("Refresh output list")).clicked() {
             app.run("midi.output_devices.refresh", serde_json::json!({}));
         }
         if let Some(p) = chosen {
             app.run("midi.output_device.set", p);
         }
         match (&app.midi.feedback.out, &app.midi.feedback.error) {
-            (Some(o), _) => {
-                ui.label(RichText::new(format!("Connected: {}", o.name)).color(theme::tokens().good))
-            }
-            (None, Some(e)) => ui.label(RichText::new(e).color(theme::tokens().bad)),
-            _ => ui.label(RichText::new("Not connected").color(theme::tokens().dim)),
+            (Some(o), _) => ui.label(
+                RichText::new(trf!("Connected: {device}", device = o.name)).color(theme::tokens().good),
+            ),
+            (None, Some(e)) => ui.label(RichText::new(msg(e)).color(theme::tokens().bad)),
+            _ => ui.label(RichText::new(tr("Not connected")).color(theme::tokens().dim)),
         };
     });
     ui.horizontal(|ui| {
         let connected = app.midi.feedback.out.is_some();
         if ui
-            .add_enabled(connected && !app.midi.feedback.testing(), egui::Button::new("LED test"))
-            .on_hover_text("Light every mapped output for one second")
+            .add_enabled(connected && !app.midi.feedback.testing(), egui::Button::new(tr("LED test")))
+            .on_hover_text(tr("Light every mapped output for one second"))
             .clicked()
         {
             app.run("midi.output.test", serde_json::json!({}));
         }
         ui.label(
-            RichText::new(format!("{} mapped outputs", app.midi.mapping.outputs.len()))
-                .small()
-                .color(theme::tokens().dim),
+            RichText::new(trn(
+                app.midi.mapping.outputs.len() as u64,
+                "{n} mapped output",
+                "{n} mapped outputs",
+            ))
+            .small()
+            .color(theme::tokens().dim),
         );
-        if ui.small_button("Clear outputs").clicked() {
+        if ui.small_button(tr("Clear outputs")).clicked() {
             app.run("midi.outputs.clear", serde_json::json!({}));
         }
     });
     ui.label(
-        RichText::new("Learn output: pick a state, then press the control whose LED should show it.")
+        RichText::new(tr("Learn output: pick a state, then press the control whose LED should show it."))
             .small()
             .color(theme::tokens().dim),
     );
@@ -244,12 +252,16 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             let active = app.midi.feedback.learn == Some(state);
             let label = match (state.needs_deck(), state.needs_index()) {
                 (true, true) => {
-                    format!("{} · deck {}", state.label(), crate::app::deck_letter(app.midi.learn_deck))
+                    trf!(
+                        "{state} · deck {deck}",
+                        state = tr(state.label()),
+                        deck = crate::app::deck_letter(app.midi.learn_deck)
+                    )
                 }
                 (true, false) => {
-                    format!("{} · {}", state.label(), crate::app::deck_letter(app.midi.learn_deck))
+                    format!("{} · {}", tr(state.label()), crate::app::deck_letter(app.midi.learn_deck))
                 }
-                _ => state.label().to_string(),
+                _ => tr(state.label()).to_string(),
             };
             if ui.selectable_label(active, label).clicked() {
                 if active {
@@ -264,21 +276,21 @@ pub fn output_ui(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     if let Some(state) = app.midi.feedback.learn {
         ui.horizontal(|ui| {
             if state.needs_index() {
-                ui.label("Index");
+                ui.label(tr("Index"));
                 let mut index = app.midi.feedback.learn_index;
                 if ui.add(egui::DragValue::new(&mut index).range(1..=8)).changed() {
                     let id = crate::window_commands::output_state_id(state);
                     app.run("midi.output.learn", serde_json::json!({"state": id, "index": index}));
                 }
             }
-            ui.label(RichText::new("Waiting for a control…").color(theme::tokens().warn));
-            if ui.button("Cancel").clicked() {
+            ui.label(RichText::new(tr("Waiting for a control…")).color(theme::tokens().warn));
+            if ui.button(tr("Cancel")).clicked() {
                 app.run("midi.learn.cancel", serde_json::json!({}));
             }
         });
     }
     ui.label(
-        RichText::new("The deck is the one selected under MIDI learn below.")
+        RichText::new(tr("The deck is the one selected under MIDI learn below."))
             .small()
             .color(theme::tokens().dim),
     );

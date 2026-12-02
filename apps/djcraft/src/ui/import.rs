@@ -3,25 +3,27 @@
 //! background of a live session and report in the status line).
 
 use crate::app::DjCraftApp;
+use djcraft_i18n::{tr, trf};
 use djcraft_library::import::ImportKind;
 use serde_json::json;
 
 /// "Import…" menu button for the Folders tab.
 pub fn menu(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let mut chosen: Option<(ImportKind, std::path::PathBuf)> = None;
-    ui.menu_button("⬇ Import…", |ui| {
+    ui.menu_button(tr("⬇ Import…"), |ui| {
         for kind in
             [ImportKind::RekordboxXml, ImportKind::ItunesXml, ImportKind::SeratoFolder, ImportKind::M3u]
         {
-            if ui.button(kind.label()).clicked() {
+            if ui.button(tr(kind.label())).clicked() {
                 ui.close_menu();
-                let dialog = rfd::FileDialog::new().set_title(format!("Import {}", kind.label()));
+                let dialog =
+                    rfd::FileDialog::new().set_title(trf!("Import {source}", source = tr(kind.label())));
                 let picked = match kind {
                     ImportKind::RekordboxXml | ImportKind::ItunesXml => {
                         dialog.add_filter("XML", &["xml"]).pick_file()
                     }
                     ImportKind::SeratoFolder => dialog.pick_folder(),
-                    ImportKind::M3u => dialog.add_filter("Playlist", &["m3u", "m3u8"]).pick_file(),
+                    ImportKind::M3u => dialog.add_filter(tr("Playlist"), &["m3u", "m3u8"]).pick_file(),
                 };
                 if let Some(p) = picked {
                     chosen = Some((kind, p));
@@ -30,7 +32,7 @@ pub fn menu(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
     })
     .response
-    .on_hover_text("Import tracks, playlists, cues and beat grids from other software");
+    .on_hover_text(tr("Import tracks, playlists, cues and beat grids from other software"));
     if let Some((kind, path)) = chosen {
         let kind = match kind {
             ImportKind::RekordboxXml => "rekordbox",
@@ -46,9 +48,9 @@ pub fn menu(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 pub fn export_dialog(app: &mut DjCraftApp, name: &str, which: serde_json::Value) {
     let file_name = format!("{}.m3u8", sanitize(name));
     let Some(dest) = rfd::FileDialog::new()
-        .set_title("Export playlist")
+        .set_title(tr("Export playlist"))
         .set_file_name(file_name)
-        .add_filter("M3U8 playlist", &["m3u8"])
+        .add_filter(tr("M3U8 playlist"), &["m3u8"])
         .save_file()
     else {
         return;

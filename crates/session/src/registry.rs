@@ -9,6 +9,7 @@
 //! few window commands that run on the app.
 
 use djcraft_engine::NUM_DECKS;
+use djcraft_i18n::en;
 use serde_json::{json, Map, Value};
 use std::fmt;
 use std::path::PathBuf;
@@ -72,17 +73,21 @@ impl ParamType {
     /// Short human description (`integer 1–8`, `number -1–1`, …).
     pub fn describe(&self) -> String {
         match self {
-            ParamType::Deck => format!("deck 1–{NUM_DECKS} or A–{}", crate::deck_letter(NUM_DECKS - 1)),
-            ParamType::FxTarget => {
-                format!("deck 1–{NUM_DECKS}, A–{}, or \"master\"", crate::deck_letter(NUM_DECKS - 1))
+            ParamType::Deck => {
+                en!("deck 1–{count} or A–{last}", count = NUM_DECKS, last = crate::deck_letter(NUM_DECKS - 1))
             }
-            ParamType::Int { min, max } => format!("integer {min}–{max}"),
-            ParamType::Number { min, max } => format!("number {min}–{max}"),
-            ParamType::Bool => "boolean".into(),
-            ParamType::Text => "text".into(),
-            ParamType::Choice(c) => format!("one of {}", c.join(", ")),
-            ParamType::Path => "path".into(),
-            ParamType::Json => "JSON value".into(),
+            ParamType::FxTarget => en!(
+                "deck 1–{count}, A–{last}, or \"master\"",
+                count = NUM_DECKS,
+                last = crate::deck_letter(NUM_DECKS - 1)
+            ),
+            ParamType::Int { min, max } => en!("integer {min}–{max}", min = min, max = max),
+            ParamType::Number { min, max } => en!("number {min}–{max}", min = min, max = max),
+            ParamType::Bool => en!("boolean"),
+            ParamType::Text => en!("text"),
+            ParamType::Choice(c) => en!("one of {choices}", choices = c.join(", ")),
+            ParamType::Path => en!("path"),
+            ParamType::Json => en!("JSON value"),
         }
     }
 
@@ -198,10 +203,16 @@ pub enum CommandError {
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CommandError::Unknown(id) => write!(f, "unknown command `{id}`"),
-            CommandError::BadParams { id, message } => write!(f, "bad parameters for `{id}`: {message}"),
-            CommandError::Disabled { id, reason } => write!(f, "`{id}` is not available now: {reason}"),
-            CommandError::Failed { id, message } => write!(f, "`{id}` failed: {message}"),
+            CommandError::Unknown(id) => f.write_str(&en!("unknown command `{id}`", id = id)),
+            CommandError::BadParams { id, message } => {
+                f.write_str(&en!("bad parameters for `{id}`: {message}", id = id, message = message))
+            }
+            CommandError::Disabled { id, reason } => {
+                f.write_str(&en!("`{id}` is not available now: {reason}", id = id, reason = reason))
+            }
+            CommandError::Failed { id, message } => {
+                f.write_str(&en!("`{id}` failed: {message}", id = id, message = message))
+            }
         }
     }
 }
@@ -242,7 +253,7 @@ fn parse_deck(v: &Value) -> Option<usize> {
 
 fn check_value(p: &ParamSpec, v: &Value) -> Result<(), String> {
     let name = p.name;
-    let bad = || format!("`{name}` must be {}", p.ty.describe());
+    let bad = || en!("`{name}` must be {kind}", name = name, kind = p.ty.describe());
     match p.ty {
         ParamType::Deck => parse_deck(v).map(|_| ()).ok_or_else(bad),
         ParamType::FxTarget => {
@@ -264,11 +275,19 @@ fn check_value(p: &ParamSpec, v: &Value) -> Result<(), String> {
         ParamType::Bool => v.is_boolean().then_some(()).ok_or_else(bad),
         ParamType::Text => match v.as_str() {
             Some(s) if s.len() <= MAX_STRING => Ok(()),
-            _ => Err(format!("`{name}` must be text of at most {MAX_STRING} bytes")),
+            _ => Err(en!(
+                "`{name}` must be text of at most {MAX_STRING} bytes",
+                name = name,
+                MAX_STRING = MAX_STRING
+            )),
         },
         ParamType::Path => match v.as_str() {
             Some(s) if !s.is_empty() && s.len() <= MAX_STRING && !s.contains('\0') => Ok(()),
-            _ => Err(format!("`{name}` must be a non-empty path of at most {MAX_STRING} bytes")),
+            _ => Err(en!(
+                "`{name}` must be a non-empty path of at most {MAX_STRING} bytes",
+                name = name,
+                MAX_STRING = MAX_STRING
+            )),
         },
         ParamType::Choice(c) => match v.as_str() {
             Some(s) if c.contains(&s) => Ok(()),
@@ -278,7 +297,11 @@ fn check_value(p: &ParamSpec, v: &Value) -> Result<(), String> {
             if json_size(v) <= MAX_JSON {
                 Ok(())
             } else {
-                Err(format!("`{name}` must be at most {MAX_JSON} bytes of JSON"))
+                Err(en!(
+                    "`{name}` must be at most {MAX_JSON} bytes of JSON",
+                    name = name,
+                    MAX_JSON = MAX_JSON
+                ))
             }
         }
     }
@@ -319,14 +342,18 @@ impl Args {
         let values = match params {
             Value::Null => Map::new(),
             Value::Object(o) => o.clone(),
-            _ => return Err("parameters must be a JSON object".into()),
+            _ => return Err(en!("parameters must be a JSON object")),
         };
         for (k, v) in &values {
             let Some(p) = specs.iter().find(|p| p.name == k) else {
                 let k: String = k.chars().take(64).collect();
                 let known: Vec<&str> = specs.iter().map(|p| p.name).collect();
                 let known = if known.is_empty() { "none".to_string() } else { known.join(", ") };
-                return Err(format!("unknown parameter `{k}`; its parameters are: {known}"));
+                return Err(en!(
+                    "unknown parameter `{name}`; its parameters are: {known}",
+                    name = k,
+                    known = known
+                ));
             };
             if !v.is_null() {
                 check_value(p, v)?;
@@ -334,7 +361,11 @@ impl Args {
         }
         for p in specs.iter().filter(|p| p.required) {
             if values.get(p.name).is_none_or(Value::is_null) {
-                return Err(format!("missing required parameter `{}` ({})", p.name, p.ty.describe()));
+                return Err(en!(
+                    "missing required parameter `{name}` ({describe})",
+                    name = p.name,
+                    describe = p.ty.describe()
+                ));
             }
         }
         Ok(Args { values: values.into_iter().filter(|(_, v)| !v.is_null()).collect() })
@@ -345,7 +376,7 @@ impl Args {
     }
 
     fn missing(name: &str) -> String {
-        format!("missing parameter `{name}`")
+        en!("missing parameter `{name}`", name = name)
     }
 
     /// Whether a parameter was given.
@@ -381,7 +412,7 @@ impl Args {
     /// A 1-based index parameter as a 0-based index.
     pub fn index(&self, name: &str) -> Result<usize, String> {
         let i = self.int(name)?;
-        usize::try_from(i - 1).map_err(|_| format!("`{name}` must be 1 or more"))
+        usize::try_from(i - 1).map_err(|_| en!("`{name}` must be 1 or more", name = name))
     }
 
     pub fn number(&self, name: &str) -> Result<f64, String> {
@@ -496,12 +527,12 @@ pub fn parse_invocation(text: &str) -> Result<(String, Value), String> {
     let (id, rest) = text.split_at(split);
     let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '=').trim();
     if id.is_empty() {
-        return Err("empty command".into());
+        return Err(en!("empty command"));
     }
     let params = if rest.is_empty() {
         Value::Null
     } else {
-        serde_json::from_str(rest).map_err(|e| format!("`{id}`: parameters are not JSON: {e}"))?
+        serde_json::from_str(rest).map_err(|e| en!("`{id}`: parameters are not JSON: {e}", id = id, e = e))?
     };
     Ok((id.to_string(), params))
 }

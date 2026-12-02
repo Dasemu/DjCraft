@@ -146,7 +146,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 <!-- commands:session:begin -->
 
-173 session commands (`djcraft-cli commands` prints the current list). This table is
+175 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -324,6 +324,8 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `stems.cache.clear` | Delete the separated tracks kept on disk (they are separated again when needed). | — | files |
 | `settings.get` | One setting by its dotted name in the settings file (`audio.sample_rate`), or all of them; the broadcast password is hidden. | [`key` text] | query |
 | `settings.set` | Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `automix.length`, …). Theme, MIDI, plugin folders, broadcast and timecode (deck.dvs.configure) have their own commands. | `key` text; `value` JSON value | changes |
+| `language.set` | Show the interface in another language, or follow the system language (auto). Takes effect at once. | `language` text | changes |
+| `language.list` | The languages the interface can be shown in, the setting and the language in use. | — | query |
 <!-- commands:session:end -->
 
 The desktop app adds the window's own commands (dialogs, themes, MIDI devices and mapping, the

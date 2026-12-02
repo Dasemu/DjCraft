@@ -8,6 +8,7 @@ use crate::Session;
 use djcraft_engine::deck::{KEY_CUE_SEMITONES, LOOP_ROLL_BEATS};
 use djcraft_engine::track::NUM_HOT_CUES;
 use djcraft_engine::Command;
+use djcraft_i18n::{en, later};
 use djcraft_library::model::{CueMeta, SavedLoop, StoredCues};
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -43,25 +44,31 @@ impl PadMode {
     /// Short label for the selector.
     pub fn label(self) -> &'static str {
         match self {
-            PadMode::HotCue => "HOT CUE",
-            PadMode::Roll => "ROLL",
-            PadMode::Slice => "SLICE",
-            PadMode::Keys => "KEYS",
-            PadMode::SavedLoop => "LOOPS",
+            PadMode::HotCue => later("HOT CUE"),
+            PadMode::Roll => later("ROLL"),
+            PadMode::Slice => later("SLICE"),
+            PadMode::Keys => later("KEYS"),
+            PadMode::SavedLoop => later("LOOPS"),
         }
     }
 
     /// Tooltip.
     pub fn help(self) -> &'static str {
         match self {
-            PadMode::HotCue => "Hot cues: click to set / jump, right-click to rename, colour or delete",
-            PadMode::Roll => {
-                "Loop roll: hold a pad for a 1/16 … 8 beat roll; playback resumes where it would have been"
+            PadMode::HotCue => {
+                later("Hot cues: click to set / jump, right-click to rename, colour or delete")
             }
-            PadMode::Slice => "Slice: the 8-beat window is split into 8 slices; a pad jumps to its slice",
-            PadMode::Keys => "Keys: re-trigger the last used hot cue shifted −4 … +3 semitones (key lock on)",
+            PadMode::Roll => later(
+                "Loop roll: hold a pad for a 1/16 … 8 beat roll; playback resumes where it would have been",
+            ),
+            PadMode::Slice => {
+                later("Slice: the 8-beat window is split into 8 slices; a pad jumps to its slice")
+            }
+            PadMode::Keys => {
+                later("Keys: re-trigger the last used hot cue shifted −4 … +3 semitones (key lock on)")
+            }
             PadMode::SavedLoop => {
-                "Saved loops: click an empty pad to save the active loop, a saved one to recall it"
+                later("Saved loops: click an empty pad to save the active loop, a saved one to recall it")
             }
         }
     }
@@ -284,7 +291,7 @@ impl Session {
                             self.decks[d].perf.key_pad = Some(n);
                             self.send(Command::KeyCue(d, cue, KEY_CUE_SEMITONES[n]));
                         }
-                        None => self.set_status("Keys mode: set a hot cue first"),
+                        None => self.set_status(en!("Keys mode: set a hot cue first")),
                     }
                 }
             }
@@ -341,14 +348,14 @@ impl Session {
         };
         let (s, e) = (st.loop_start.get(), st.loop_end.get());
         if !st.loop_active.load(Ordering::Relaxed) || e <= s {
-            self.set_status("No active loop to save: start a loop first");
+            self.set_status(en!("No active loop to save: start a loop first"));
             return;
         }
         let sr = self.sample_rate() as f64;
         if let Some(slot) = self.decks[d].perf.saved_loops.get_mut(n) {
             let label = slot.take().map(|l| l.label).unwrap_or_default();
             *slot = Some(SavedLoop { start_secs: s / sr, end_secs: e / sr, label });
-            self.set_status(format!("Loop saved to slot {}", n + 1));
+            self.set_status(en!("Loop saved to slot {n}", n = n + 1));
         }
     }
 

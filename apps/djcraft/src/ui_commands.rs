@@ -2,6 +2,7 @@
 //! registry machinery with the session's commands; [`crate::app::DjCraftApp::execute`] runs both.
 
 use crate::app::DjCraftApp;
+use djcraft_i18n::en;
 use djcraft_session::registry::{always, opt, req, CommandSpec, Effect, ParamType};
 use serde_json::json;
 
@@ -97,7 +98,7 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
         run: |app, a| {
             let id = a.opt_text("id").unwrap_or_default().to_string();
             if !app.themes.select(&id) {
-                return Err(format!("no theme `{id}`; see ui.theme.list"));
+                return Err(en!("no theme `{id}`; see ui.theme.list", id = id));
             }
             app.session.config.theme = id.clone();
             app.session.save_config();

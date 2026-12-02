@@ -12,6 +12,8 @@ authors.workspace = true
 workspace = true
 
 [dependencies]
+# Interface text and translations.
+djcraft-i18n.workspace = true
 log.workspace = true
 serde.workspace = true
 parking_lot.workspace = true

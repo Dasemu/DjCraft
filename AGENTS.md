@@ -70,6 +70,7 @@ Layers, checked by `cargo xtask layers`; nothing below L6 depends on egui, efram
 
 | Layer | Crate | Role |
 |---|---|---|
+| L0 | `djcraft-i18n` | Interface text: the craft-i18n catalogs embedded from `CRAFT_I18N_DIR` at build time (none: English), the current language and the lookups (`tr`, `trf!`, `trn`, `en!`, `msg`), and the English key list (`i18n/en/djcraft.tsv`) |
 | L0 | `djcraft-dsp`, `djcraft-midi`, `djcraft-clap-test-plugin` | Real-time DSP (filters, EQ, effects, limiter, time-stretch, the hosted-plugin slot boundary); controller mappings and MIDI I/O; a test-only CLAP plugin the host tests load (never shipped) |
 | L1 | `djcraft-analysis`, `djcraft-clap-host` | Decoding, tempo and beat grid, key, waveform, loudness; the CLAP effect plugin host (`docs/PLUGINS.md`) |
 | L1 | `djcraft-hid` | HID controllers: own Linux hidraw backend (std only, no `unsafe`, no OS library; Windows and macOS report "not supported yet"), TOML mappings, report decoder, LED feedback, learn helpers (`docs/HID.md`); uses the L0 MIDI actions |
@@ -102,6 +103,9 @@ For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets 
 - Packaging scripts and metadata: `packaging/` (`env.sh`; `linux/`, `macos/`, `windows/`). Desktop entry and AppStream metadata: `packaging/linux/ai.storyteller.djcraft.*`. Windows installer: `packaging/windows/djcraft.wxs`, whose UpgradeCode and GUIDs must never change or be reused elsewhere.
 - Icons: `assets/icon.svg` is the source; `packaging/icons.sh` renders `assets/app-icon/` (re-run it after changing the SVG, and keep `ATTRIBUTION.md` rows for every file).
 - `packaging/lint-extra.sh` (also run by the packaging lint) checks every input passed to a shared workflow.
+
+### Text
+- User-facing text is English written through `djcraft_i18n` (`tr`, `trf!` with named placeholders, `trn` for counts; `en!` for messages automation also reads, shown with `msg`), never assembled from fragments; translations go to storytold/craft-i18n, not here. `i18n/en/djcraft.tsv` is generated (`DJCRAFT_UPDATE_DOCS=1 cargo test`); `docs/development.md` → "Text and translations".
 
 ### Themes
 - Colours and recurring sizes are tokens: read them with `theme::tokens().<field>` (`apps/djcraft/src/ui/theme.rs`); no colour literals under `apps/djcraft/src` (a test scans for them). User themes: `<config dir>/themes/*.toml`, reference in `docs/THEMES.md`.

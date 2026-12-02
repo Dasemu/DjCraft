@@ -4,13 +4,16 @@ use super::theme;
 use crate::app::DjCraftApp;
 use crate::stems::DeckStems;
 use djcraft_engine::{Stem, StemShortcut};
+use djcraft_i18n::{later, msg, tr, trf};
 use egui::{Color32, RichText, Vec2};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 
 /// Tooltip that says what the separator is.
-const HONEST: &str = "Stems are estimated with signal processing (no trained model): expect parts of \
-    one instrument in another stem. See docs/STEMS.md.";
+const HONEST: &str = later(
+    "Stems are estimated with signal processing (no trained model): expect parts of \
+    one instrument in another stem. See docs/STEMS.md.",
+);
 
 /// Height the full strip needs (faders, mute and solo).
 pub const STRIP_HEIGHT: f32 = 44.0;
@@ -33,20 +36,25 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
     match app.stems.status(d) {
         DeckStems::Working(p) if !ready => {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Stems").small().color(theme::tokens().dim)).on_hover_text(HONEST);
+                ui.label(RichText::new(tr("Stems")).small().color(theme::tokens().dim))
+                    .on_hover_text(tr(HONEST));
                 ui.add(
-                    egui::ProgressBar::new(p)
-                        .desired_width(160.0)
-                        .desired_height(14.0)
-                        .text(RichText::new(format!("separating {:.0}%", p * 100.0)).small()),
+                    egui::ProgressBar::new(p).desired_width(160.0).desired_height(14.0).text(
+                        RichText::new(trf!("separating {percent}%", percent = format!("{:.0}", p * 100.0)))
+                            .small(),
+                    ),
                 )
-                .on_hover_text(HONEST);
+                .on_hover_text(tr(HONEST));
             });
             return;
         }
         DeckStems::Failed(e) if !ready => {
             if !crate::stems::StemJobs::is_cancellation(&e) {
-                ui.label(RichText::new(format!("Stems unavailable: {e}")).small().color(theme::tokens().dim));
+                ui.label(
+                    RichText::new(trf!("Stems unavailable: {e}", e = msg(&e)))
+                        .small()
+                        .color(theme::tokens().dim),
+                );
             }
             return;
         }
@@ -73,17 +81,25 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(2.0, 0.0);
                     let name_color = if audible { theme::tokens().text } else { theme::tokens().dim };
-                    let short = if narrow { stem.label().get(..1).unwrap_or("") } else { stem.label() };
+                    let full = tr(stem.label());
+                    let short: String =
+                        if narrow { full.chars().take(1).collect() } else { full.to_string() };
                     ui.label(RichText::new(short).small().color(name_color));
-                    let m = super::widgets::toggle(ui, "M", muted, theme::tokens().bad).on_hover_text(
-                        format!("Mute {} (deck {})", stem.label(), crate::app::deck_letter(d)),
-                    );
+                    let m =
+                        super::widgets::toggle(ui, tr("M"), muted, theme::tokens().bad).on_hover_text(trf!(
+                            "Mute {stem} (deck {deck})",
+                            stem = tr(stem.label()),
+                            deck = crate::app::deck_letter(d)
+                        ));
                     if m.clicked() {
                         app.run("deck.stem.mute", json!({"deck": d + 1, "stem": stem.id(), "on": !muted}));
                     }
-                    let s = super::widgets::toggle(ui, "S", solo, theme::tokens().warn).on_hover_text(
-                        format!("Solo {} (deck {})", stem.label(), crate::app::deck_letter(d)),
-                    );
+                    let s =
+                        super::widgets::toggle(ui, tr("S"), solo, theme::tokens().warn).on_hover_text(trf!(
+                            "Solo {stem} (deck {deck})",
+                            stem = tr(stem.label()),
+                            deck = crate::app::deck_letter(d)
+                        ));
                     if s.clicked() {
                         app.run("deck.stem.solo", json!({"deck": d + 1, "stem": stem.id(), "on": !solo}));
                     }
@@ -92,7 +108,11 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
                 ui.spacing_mut().slider_width = slider_w;
                 let r = ui
                     .add(egui::Slider::new(&mut g, 0.0..=1.0).show_value(false).trailing_fill(true))
-                    .on_hover_text(format!("{} level: {:.0}%", stem.label(), g * 100.0));
+                    .on_hover_text(trf!(
+                        "{stem} level: {percent}%",
+                        stem = tr(stem.label()),
+                        percent = format!("{:.0}", g * 100.0)
+                    ));
                 if r.double_clicked() {
                     app.run("deck.stem.gain", json!({"deck": d + 1, "stem": stem.id(), "value": 1.0}));
                 } else if r.changed() {
@@ -105,24 +125,24 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
             let aca = ctl.preset_active(StemShortcut::Acapella);
-            if super::widgets::toggle(ui, if narrow { "Acap." } else { "Acapella" }, aca, accent)
-                .on_hover_text("Vocals only (press again for the full mix)")
+            if super::widgets::toggle(ui, if narrow { tr("Acap.") } else { tr("Acapella") }, aca, accent)
+                .on_hover_text(tr("Vocals only (press again for the full mix)"))
                 .clicked()
             {
                 app.run("deck.stem.acapella", json!({"deck": d + 1}));
             }
             let ins = ctl.preset_active(StemShortcut::Instrumental);
-            if super::widgets::toggle(ui, if narrow { "Instr." } else { "Instrumental" }, ins, accent)
-                .on_hover_text("Everything but the vocals (press again for the full mix)")
+            if super::widgets::toggle(ui, if narrow { tr("Instr.") } else { tr("Instrumental") }, ins, accent)
+                .on_hover_text(tr("Everything but the vocals (press again for the full mix)"))
                 .clicked()
             {
                 app.run("deck.stem.instrumental", json!({"deck": d + 1}));
             }
-            if ui.small_button("Reset").on_hover_text("Clear every mute and solo").clicked() {
+            if ui.small_button(tr("Reset")).on_hover_text(tr("Clear every mute and solo")).clicked() {
                 app.run("deck.stem.reset", json!({"deck": d + 1}));
             }
         });
-        ui.label(RichText::new("≈").color(theme::tokens().dim)).on_hover_text(HONEST);
+        ui.label(RichText::new("≈").color(theme::tokens().dim)).on_hover_text(tr(HONEST));
     });
 }
 
@@ -138,35 +158,43 @@ fn one_line(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) 
             let muted = ctl.mute[i];
             let solo = ctl.solo[i];
             let audible = if any_solo { solo } else { !muted };
-            let label = if narrow { stem.label().get(..3).unwrap_or("") } else { stem.label() };
-            let hint = format!(
-                "{}: {} (click to {} on deck {})",
-                stem.label(),
-                if audible { "on" } else { "off" },
-                if muted { "unmute" } else { "mute" },
-                crate::app::deck_letter(d)
-            );
-            if super::widgets::toggle(ui, label, audible, theme::tokens().good).on_hover_text(hint).clicked()
+            let full = tr(stem.label());
+            let label: String = if narrow { full.chars().take(3).collect() } else { full.to_string() };
+            let deck = crate::app::deck_letter(d);
+            let hint = match (audible, muted) {
+                (true, false) => trf!("{stem}: on (click to mute on deck {deck})", stem = full, deck = deck),
+                (true, true) => trf!("{stem}: on (click to unmute on deck {deck})", stem = full, deck = deck),
+                (false, false) => {
+                    trf!("{stem}: off (click to mute on deck {deck})", stem = full, deck = deck)
+                }
+                (false, true) => {
+                    trf!("{stem}: off (click to unmute on deck {deck})", stem = full, deck = deck)
+                }
+            };
+            if super::widgets::toggle(ui, &label, audible, theme::tokens().good).on_hover_text(hint).clicked()
             {
                 app.run("deck.stem.mute", json!({"deck": d + 1, "stem": stem.id(), "on": !muted}));
             }
         }
         ui.add_space(4.0);
         let aca = ctl.preset_active(StemShortcut::Acapella);
-        if super::widgets::toggle(ui, "Acap.", aca, accent).on_hover_text("Acapella: vocals only").clicked() {
+        if super::widgets::toggle(ui, tr("Acap."), aca, accent)
+            .on_hover_text(tr("Acapella: vocals only"))
+            .clicked()
+        {
             app.run("deck.stem.acapella", json!({"deck": d + 1}));
         }
         let ins = ctl.preset_active(StemShortcut::Instrumental);
-        if super::widgets::toggle(ui, "Instr.", ins, accent)
-            .on_hover_text("Instrumental: no vocals")
+        if super::widgets::toggle(ui, tr("Instr."), ins, accent)
+            .on_hover_text(tr("Instrumental: no vocals"))
             .clicked()
         {
             app.run("deck.stem.instrumental", json!({"deck": d + 1}));
         }
-        if ui.small_button("↺").on_hover_text("Reset: clear every mute and solo").clicked() {
+        if ui.small_button("↺").on_hover_text(tr("Reset: clear every mute and solo")).clicked() {
             app.run("deck.stem.reset", json!({"deck": d + 1}));
         }
-        ui.label(RichText::new("≈").color(theme::tokens().dim)).on_hover_text(HONEST);
+        ui.label(RichText::new("≈").color(theme::tokens().dim)).on_hover_text(tr(HONEST));
     });
 }
 
@@ -174,35 +202,40 @@ fn one_line(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) 
 pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let before = app.config.stems.clone();
     let mut cfg = before.clone();
-    ui.heading("Stems");
+    ui.heading(tr("Stems"));
     ui.label(RichText::new(HONEST).small().color(theme::tokens().dim));
-    ui.checkbox(&mut cfg.enabled, "Separate loaded tracks into vocals, drums, bass and other")
-        .on_hover_text("Applies to the next track you load. Off saves CPU time and memory.");
+    ui.checkbox(&mut cfg.enabled, tr("Separate loaded tracks into vocals, drums, bass and other"))
+        .on_hover_text(tr("Applies to the next track you load. Off saves CPU time and memory."));
     let per_min = crate::stems::memory_bytes(60.0, app.sample_rate()) as f64 / (1024.0 * 1024.0);
     ui.label(
-        RichText::new(format!(
-            "Memory: about {per_min:.0} MB per minute of track per deck, on top of the track itself."
+        RichText::new(trf!(
+            "Memory: about {size} MB per minute of track per deck, on top of the track itself.",
+            size = format!("{per_min:.0}")
         ))
         .small()
         .color(theme::tokens().dim),
     );
     ui.horizontal(|ui| {
-        ui.label("Disk cache limit");
-        ui.add(egui::Slider::new(&mut cfg.cache_limit_gib, 0.0..=64.0).suffix(" GiB").step_by(0.5))
-            .on_hover_text(
+        ui.label(tr("Disk cache limit"));
+        ui.add(egui::Slider::new(&mut cfg.cache_limit_gib, 0.0..=64.0).suffix(tr(" GiB")).step_by(0.5))
+            .on_hover_text(tr(
                 "Separated tracks are kept here so each file is separated once. 0 turns caching off.",
-            );
+            ));
     });
     let mut clear = false;
     ui.horizontal(|ui| {
         let cache = crate::stems::cache(app);
         let used = cache.size_bytes() as f64 / (1024.0 * 1024.0 * 1024.0);
         ui.label(
-            RichText::new(format!("Cache: {used:.2} GiB in {}", cache.dir().display()))
-                .small()
-                .color(theme::tokens().dim),
+            RichText::new(trf!(
+                "Cache: {size} GiB in {folder}",
+                size = format!("{used:.2}"),
+                folder = cache.dir().display()
+            ))
+            .small()
+            .color(theme::tokens().dim),
         );
-        clear = ui.button("Clear cache").clicked();
+        clear = ui.button(tr("Clear cache")).clicked();
     });
     if clear {
         app.run("stems.cache.clear", json!({}));

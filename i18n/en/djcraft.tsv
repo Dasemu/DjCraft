@@ -1,0 +1,1563 @@
+# English (en) source texts of DjCraft's interface: the keys of locales/<locale>/djcraft.tsv in
+# storytold/craft-i18n. Generated; do not edit (DJCRAFT_UPDATE_DOCS=1 cargo test regenerates it).
+# To translate, copy the rows into locales/<locale>/djcraft.tsv there, under the catalog header of
+# its docs/catalog-format.md, delete a row's leading # and type the translation after the last TAB.
+# Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
+#   context  usually empty. `@plural`, `@id` and `@msg` mean something to the apps; any other
+#            word is a label that tells apart two meanings of the same English.
+#   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns (in any
+#            order), and a trailing "…" in one needs one in the other.
+#   @plural  English `one|other`; the translation lists this language's plural forms, `|`-separated.
+#   @msg     a message template: `{name}` matches any text there.
+#   @msgplural  a message template's English `one|other`; `{n}` picks this language's form.
+#   Lines starting with # and blank lines are ignored. A missing entry shows in English.
+# English (en) source texts of DjCraft's interface: the keys of locales/<locale>/djcraft.tsv in
+# storytold/craft-i18n. Generated; do not edit (DJCRAFT_UPDATE_DOCS=1 cargo test regenerates it).
+# To translate, copy the rows into locales/<locale>/djcraft.tsv there, under the catalog header of
+# its docs/catalog-format.md, delete a row's leading # and type the translation after the last TAB.
+# Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
+#   context  usually empty. `@plural`, `@id` and `@msg` mean something to the apps; any other
+#            word is a label that tells apart two meanings of the same English.
+#   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns (in any
+#            order), and a trailing "…" in one needs one in the other.
+#   @plural  English `one|other`; the translation lists this language's plural forms, `|`-separated.
+#   @msg     a message template: `{name}` matches any text there.
+#   Lines starting with # and blank lines are ignored. A missing entry shows in English.
+# ---- begin djcraft ----
+#	 dBFS	
+#	 GiB	
+#	 tracks	
+#	((•)) CONNECTING	
+#	((•)) LIVE	
+#	((•)) LIVE ERROR	
+#	((•)) LIVE {uptime}	
+#	((•)) RECONNECTING	
+#	+ Add rule	
+#	+L{n}	
+#	--control needs a port number (0 = any free port)	
+#	1 kHz (Serato CV02 compatible)	
+#	1.3 kHz (MixVibes DVS compatible)	
+#	12 pads, mixed into the master bus.	
+#	1ST	
+#	2 (deck A)	
+#	2 decks	
+#	2 kHz (Traktor Scratch MK1 compatible)	
+#	2.5 kHz (Traktor Scratch MK2 compatible)	
+#	33⅓ rpm	
+#	4 (decks A + B)	
+#	4 decks	
+#	45 rpm	
+#	720 or 1080	
+#	8A or Am	
+#	[shift]	
+#@msg	`definition` is not a smart playlist: {e}	
+#@msg	`label` is at most {MAX_LABEL_CHARS} characters	
+#@msg	`{id}` failed: {message}	
+#@msg	`{id}` is not available now: {reason}	
+#@msg	`{id}`: parameters are not JSON: {e}	
+#@msg	`{key}` does not accept that value: {e}	
+#@msg	`{key}` has its own command (video.*); see video.state	
+#@msg	`{key}` holds more settings; change them one by one (see settings.get)	
+#@msg	`{key}` is not changed here: {hint}	
+#@msg	`{key}` must be 0 (device default) or 16 to 8192 samples	
+#@msg	`{key}` must be 2 or 4	
+#@msg	`{key}` must be a number above 0 up to 600	
+#@msg	`{key}` must be a number from 0 to 1024	
+#@msg	`{key}` must be a number from 0 to 600	
+#@msg	`{key}` must be a number from 0.8 to 1.6	
+#@msg	`{key}` must be one of {values}	
+#@msg	`{name}` must be 1 or more	
+#@msg	`{name}` must be a non-empty path of at most {MAX_STRING} bytes	
+#@msg	`{name}` must be at most {MAX_JSON} bytes of JSON	
+#@msg	`{name}` must be text of at most {MAX_STRING} bytes	
+#@msg	`{name}` must be {kind}	
+#	a deck's FX unit or the master FX unit	
+#@msg	a grid keeps at least one anchor	
+#	A hot cue pad: sets the cue if empty, otherwise jumps to it (previews while held when stopped).	
+#	A performance pad, doing what the deck's pad mode says (hot cue, roll, slice, keys, saved loop).	
+#@msg	a playlist needs a name	
+#@msg	a render is already running; stop it first	
+#	A second window to move to a projector or TV and show full screen	
+#@msg	a smart playlist has at most 64 rules	
+#@msg	a smart playlist needs a name	
+#	About	
+#	About DjCraft	
+#	ABS	
+#	Absolute	
+#	Absolute mode needs the DjCraft timecode signal (set this deck's timecode to DjCraft). Commercial timecode records work in relative mode only.	
+#	Absolute mode needs the DjCraft timecode signal. Commercial timecode records work in relative mode only.	
+#	ABS›REL	
+#	Acap.	
+#	Acapella	
+#	Acapella: vocals only	
+#	Action	
+#	action id	
+#	action name, e.g. play, hot_cue, jog, volume	
+#	ADD	
+#	Add a folder to the library and scan it (all library folders when `path` is left out). Offline sessions wait for the scan unless `wait` is false.	
+#	Add a library track to a playlist.	
+#	Add a library track to the end of the queue (`next`: to the front).	
+#	Add an anchor: pin the nearest beat to the playhead (put the playhead on a beat first)	
+#	Add folder…	
+#	Add grid anchor	
+#	Add music folder…	
+#	Add selected track to the queue	
+#	Add the track selected in the browser to the queue.	
+#	Add to playlist	
+#	Add to queue	
+#	Added	
+#	Added (days ago)	
+#@msg	Added to queue	
+#@msg	Added to {playlist}	
+#	Adjust grid tempo	
+#@msg	advance needs an offline session; a live session runs on its own clock	
+#	Advance time	
+#	Album	
+#	all	
+#	All folders	
+#	All plugin parameters	
+#	All tracks ({count})	
+#	allow listing in public directories	
+#@msg	already recording	
+#@msg	an empty path names no file	
+#@msg	an offline session renders with render.start instead of recording	
+#@msg	Analysing the beat grid of deck {deck}…	
+#@msg	Analysing {done}/{total}	
+#@msgplural	Analysing {n} track…|Analysing {n} tracks…	
+#	Analysing…	
+#	Analyzed	
+#	anchor number (1 = first); leave out for the anchor nearest the playhead	
+#@msg	anchor numbers start at 1	
+#	ANCHORS	
+#	Anchors in the grid: the tempo changes at each one	
+#	and	
+#	any	
+#	Applies to the next track you load. Off saves CPU time and memory.	
+#	Apply audio settings	
+#	Apply audio settings / reconnect	
+#	Artist	
+#	At end − length	
+#	At OUT cue (hot cue 8)	
+#	Audio	
+#@msg	Audio error: {e} (running silently)	
+#	audio file	
+#@msg	Audio input '{device}' unavailable: {e}	
+#	audio time to render	
+#@msg	Audio: {device} @ {rate} Hz	
+#	Auto (same as input)	
+#	Auto gain (loudness match) on load	
+#	Auto loop	
+#	Auto loop 4	
+#	auto, off or device	
+#	auto, or a language code from language.list	
+#	auto, steady or variable	
+#	Automatic (system: {language})	
+#@msg	automation path rejected: {describe}	
+#@msg	automation path rejected: {e}	
+#@msg	automation path rejected: {why}	
+#	Automix	
+#@msg	Automix is off	
+#@msg	automix is off	
+#@msg	Automix off	
+#@msg	Automix on	
+#	Automix: next track	
+#@msg	Automix: skipping to the next track	
+#@msg	Automix: track not found in the library, skipped	
+#	Back to the original tempo.	
+#@msg	bad number	
+#	Bad output silenced	
+#@msg	bad parameter id	
+#@msg	bad parameters for `{id}`: {message}	
+#	Bass	
+#	Beat	
+#	Beat at playhead	
+#	Beat grid	
+#	Beat grid editor: tempo, anchors and re-analysis	
+#	Beat jump	
+#	Beat jump +4	
+#	Beat jump back	
+#	Beat jump forward	
+#	Beat jump −4	
+#	Beat jump −4 / +4	
+#	beats for loops and jumps	
+#	beats per minute	
+#	beats to jump	
+#	Bend +	
+#	bend direction	
+#	Bend −	
+#	between	
+#	Bind the lit LED	
+#	binding number	
+#	binding number, from 1	
+#	BitCrusher	
+#@msg	bitrate out of range	
+#	Bits	
+#	Blend the headphones from cue (0) to master (1).	
+#@msg	boolean	
+#	BPM	
+#	BPM to add (negative: lower)	
+#	Broadcast	
+#	Broadcast (live)	
+#	Broadcast settings	
+#	Broadcast status	
+#@msg	Broadcast stopped	
+#@msg	Broadcast: connecting to {url}	
+#	Browse	
+#	Browse library	
+#	Buffer size	
+#	button is active-low	
+#@msgplural	byte {byte} bit {bit} ({n} bit)|byte {byte} bit {bit} ({n} bits)	
+#	byte {byte} bit {bit} ×{width} {kind}	
+#	byte {i}: {hex} = {bits} (bit 7 on the left)	
+#	Cache: {size} GiB in {folder}	
+#	Cancel	
+#	Cancel HID learn	
+#	Cancel MIDI learn	
+#	Cancel scan	
+#@msg	cancelled	
+#@msg	cannot create {dir}: {e}	
+#@msg	Cannot go live: {e}	
+#@msg	cannot list HID devices: {e}	
+#@msg	cannot move the grid	
+#@msg	Cannot record: {e}	
+#@msg	cannot save {path}: {e}	
+#@msg	cannot write {path}: {e}	
+#	Carrier	
+#	carrier of the custom preset	
+#	Change a control of the active mapping by its number in hid.state: `invert` for a button that is active-low, `steps_per_turn` for the counter steps of one jog turn.	
+#	Change a deck's timecode settings; parameters left out stay as they are.	
+#	Change a HID control	
+#	Change a setting	
+#	change of level	
+#	Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `automix.length`, …). Theme, MIDI, plugin folders, broadcast and timecode (deck.dvs.configure) have their own commands.	
+#	Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect.	
+#	Change…	
+#	Channel EQ	
+#	Channel fader	
+#	Channel filter	
+#	Channel VU	
+#	Channels	
+#	Choose effect	
+#	Choose how the crossfader blends: equal_power (smooth), linear or sharp (cut).	
+#	Choose how the deck uses its timecode input: internal (own transport), absolute (speed and needle position; needs the DjCraft timecode signal), relative (speed and direction) or through (the input audio replaces the track).	
+#	Choose the deck that MIDI learn and output learn bind next.	
+#	Choose the effect of a slot.	
+#	Choose what the performance pads do.	
+#	Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder (empty = all), and the key and tempo matches against the focused deck.	
+#	CLAP effect plugins can be loaded into deck and master effect slots. Plugins run inside DjCraft: a plugin that crashes takes DjCraft with it. Plugin windows are not shown; parameters are edited in the slot.	
+#	CLAP plugin id	
+#	CLAP plugins	
+#	Clear	
+#	Clear a plugin's failure (it is bypassed after a processing error) and run it again.	
+#	Clear cache	
+#	Clear controller outputs	
+#	Clear every mute and solo	
+#	Clear every stem mute and solo (fader levels stay).	
+#	Clear outputs	
+#	Clear queue	
+#	Clear stem cache	
+#	Clear the master clip indicator.	
+#	Click a pad to play · right-click to load/stop · drag a library track onto a pad	
+#	Click to disconnect.	
+#	Click to reset	
+#	Click: save active loop / recall · right-click: label, delete	
+#	Click: sync to master · Right-click: make master	
+#	CLIP	
+#	Close and open the timecode audio input again.	
+#	Close DjCraft (cues and settings are saved).	
+#	Close HID device	
+#	Close output window	
+#	Close the render file; returns its length and peak.	
+#	Club (high contrast)	
+#	colour as 0xRRGGBB	
+#	Colour-blind safe	
+#	column	
+#	Comment	
+#	compatible with	
+#	confidence {percent} %	
+#	Config: {path}	
+#	Connect the MIDI input whose name contains `name` (leave out to disconnect) and remember it.	
+#	Connect to a HID device by its `path` from hid.devices: a saved mapping for it is loaded, otherwise an empty mapping is started to learn. The connection is made in the background; hid.state shows when it is up.	
+#	connect with TLS (https)	
+#	Connected: {device}	
+#	Connected: {device} · {received} reports	
+#	Connected: {device} · {received} reports · {dropped} dropped	
+#	connecting	
+#	contains	
+#@msg	Control channel not started: {e}	
+#@msg	control channel on port {port}: {e}	
+#@msg	control channel thread: {e}	
+#	Control decks with timecode records or CDs. Inputs 1/2 feed deck A, 3/4 deck B (configurable).	
+#	control number, from 1	
+#	Controller feedback (LEDs)	
+#	converted to {rate} Hz	
+#@msg	could not clear the stem cache: {e}	
+#@msg	Could not save smart playlist: {e}	
+#@msg	could not start the analysis: {e}	
+#@msg	could not start: {e}	
+#	Create a playlist and show it.	
+#	Create a smart playlist (leave `id` out) or change one. `definition` is {match_all, rules: [{field, op, value, value2}], sort, descending, limit}.	
+#	Crossfader	
+#	Crossfader curve	
+#	crossfader position	
+#	Crossfader side	
+#	crossfader side	
+#	Crossfader, master, headphones, master FX and sampler.	
+#	CUE	
+#	Cue	
+#	Cue and play	
+#	Cue/Mix	
+#	Current bindings	
+#	Curve	
+#	Custom frequency	
+#	Cut	
+#	Cut on the beat	
+#	Cutoff	
+#	Damp	
+#	Dark	
+#	Database: {path}	
+#	days or never	
+#	Deck	
+#	deck (the learn deck when left out)	
+#@msg	deck 1–{count} or A–{last}	
+#@msg	deck 1–{count}, A–{last}, or "master"	
+#	Deck A	
+#	Deck B	
+#	Deck panel layout	
+#	Deck state	
+#	DECK {deck}	
+#@msg	deck {deck} has no track loaded	
+#	Deck {deck} picture	
+#@msg	Deck {deck}: no steady beat found; the grid is unchanged	
+#@msg	Deck {deck}: steady grid	
+#@msg	Deck {deck}: the tempo is steady, so the grid has one anchor	
+#@msgplural	Deck {deck}: variable grid with {n} anchor|Deck {deck}: variable grid with {n} anchors	
+#	deck, for deck actions	
+#	deck, for deck states (default 1)	
+#	Decode pictures at most 720 or 1080 lines high (larger videos are scaled down); open movies reopen at the new size.	
+#	Decode size	
+#	Decoded: H.264, VP8, VP9, AV1, Motion JPEG in MP4, MOV, MKV, WebM.	
+#	Defaults	
+#	DEL	
+#	delay in milliseconds	
+#	Delay the pictures against the sound, in milliseconds (negative shows them earlier), to match a projector's latency.	
+#	Delete	
+#	Delete a hot cue with its label and colour.	
+#	Delete a playlist (its tracks stay in the library).	
+#	Delete a smart playlist.	
+#	Delete an anchor (the one nearest the playhead unless `index` says); the tempo between its neighbours follows. A grid keeps at least one anchor.	
+#	Delete grid anchor	
+#	Delete hot cue	
+#	Delete playlist	
+#	Delete saved loop	
+#	Delete smart playlist	
+#	Delete the anchor nearest the playhead	
+#	Delete the separated tracks kept on disk (they are separated again when needed).	
+#	Depth	
+#	descending	
+#	Description	
+#	Detect the beat grid again: `steady` gives one tempo, `variable` follows a tempo that moves (one anchor if it does not), `auto` decides. Live sessions analyse in the background.	
+#	Device	
+#	Device default	
+#	device name, for mode device	
+#	device name; leave out for none	
+#	device path from hid.devices	
+#	Disconnect	
+#	Disconnect (LIVE button) to change the broadcast settings.	
+#@msg	disconnect before changing the broadcast settings	
+#	Disconnect the HID controller (its LEDs are switched off) and do not reconnect until a device or mapping is chosen again.	
+#	Disk cache limit	
+#	distance	
+#	Distortion	
+#	DjCraft timecode, 2 kHz (relative and absolute)	
+#	DjCraft video output	
+#	DjCraft {version}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  --import-rekordbox <XML>  import a Rekordbox XML export\n  --import-itunes <XML>     import an iTunes / Apple Music Library.xml\n  --import-m3u <FILE>       import an M3U / M3U8 playlist\n  --import-serato <DIR>     import Serato crates (_Serato_ folder or its drive)\n  --control <PORT>    serve the JSON control channel on 127.0.0.1 (0 = any free port)\n  --automation-read-root <DIR>   folder the control channel may read (repeatable)\n  --automation-write-root <DIR>  folder the control channel may write (repeatable)\n  -h, --help          show this help\n  -V, --version       show version	
+#	does not contain	
+#	Double / halve grid	
+#	Double every tempo of the grid	
+#	Double loop	
+#	double or halve	
+#	Double or halve every tempo of the grid (fixes a grid at half or double speed).	
+#	Double the loop (and the selected loop size).	
+#	Drive	
+#	Drop tracks here to add at the end	
+#	Dropped audio: {network} s (network) + {tap} s (tap)\n	
+#	Drums	
+#	Duration (s)	
+#	Duty	
+#	DVS mode	
+#	Ease the new track back to its own tempo after the transition	
+#	Echo	
+#	Edit rules…	
+#	Edit smart playlist	
+#	effect	
+#	Effect mix	
+#	Effect on/off	
+#	Effect parameter	
+#	Effects on the master output, after the mixer.	
+#	Eject	
+#	Eject track	
+#	Empty a saved loop slot.	
+#@msg	empty command	
+#	Empty the queue.	
+#	Enable HID	
+#	End warning	
+#	Engine statistics	
+#@msg	Enter a mount point, such as /live.	
+#@msg	Enter only the host name (such as radio.example.org), without http:// or a path; the mount point goes in its own field.	
+#	Enter or leave full screen.	
+#@msg	Enter the server's host name or address.	
+#@msg	Enter the source password.	
+#@msg	Enter the source user name (normally "source").	
+#	entry	
+#	EQ band	
+#	EQ bass swap	
+#	EQ high	
+#	EQ low	
+#	EQ mid	
+#	equal_power, linear or sharp	
+#	error	
+#	Every deck, the mixer, the engine and the library at once (no screenshot).	
+#	Everything but the vocals (press again for the full mix)	
+#	Everything but the vocals; again for the full mix.	
+#	Exit / re-enter loop	
+#	Exit loop	
+#	Exit the active loop, or jump back into the last one.	
+#	Export current theme…	
+#@msg	export failed: {e}	
+#	Export MIDI mapping	
+#	Export playlist	
+#	Export theme	
+#	Export to M3U8…	
+#@msg	Exported {rows} tracks to {dest}	
+#	Export…	
+#	Fade	
+#	Fade out / fade in	
+#	fader position	
+#	Feedbk	
+#	file or folder to import	
+#	file to write	
+#	file to write (an export when outside the mappings folder)	
+#	Filter	
+#	filter position	
+#	Filter the browser	
+#	Find a LED	
+#	Find CLAP effect plugins in the standard CLAP folders, CLAP_PATH and the plugin folders (a confined session only scans inside its read roots). `path` adds a folder first; `force` loads every plugin again instead of using the scan cache.	
+#	Finish render	
+#	Flanger	
+#	Focus deck	
+#	Focus next deck	
+#	folder number	
+#	folder to add and scan	
+#	Folders	
+#	Follow latest report	
+#	Follow the audio crossfader	
+#	Format	
+#	Full screen	
+#	full screen on or off; leave out to toggle	
+#	Full screen output	
+#	Fullscreen	
+#	FX	
+#	FX enabled (slot)	
+#	FX slot	
+#	FX1 mix	
+#	FX1 on	
+#	FX1 param 1	
+#	Gain	
+#	gain	
+#	Gate	
+#	Generate timecode	
+#	Genre	
+#	genre	
+#@msg	give `value` or `delta`	
+#	Give a playlist another name.	
+#@msg	give either `seconds` or `ms`	
+#@msg	give exactly one of `playlist` and `smart`	
+#@msg	give exactly one of `seconds` and `fraction`	
+#@msg	give exactly one of `track_id` and `path`	
+#	Give the segment at the playhead this tempo	
+#	Go back to the built-in controller mapping (not saved until midi.mapping.save).	
+#	Go live	
+#	GRID	
+#	Grid tempo at the playhead	
+#	Halve every tempo of the grid	
+#	Halve loop	
+#	Halve the loop (and the selected loop size).	
+#	Headphone cue	
+#	Headphone mix	
+#	Headphone volume	
+#	Headphones	
+#	height	
+#@msg	height must be 720 or 1080	
+#	Hi	
+#	HID	
+#@msg	HID controller found: {name}	
+#	HID controller support: whether this operating system has it, the connection, the active mapping with its bindings, and any learn or LED search in progress.	
+#	HID controllers	
+#	HID devices	
+#	HID learn	
+#@msg	HID mapping not loaded: {e}	
+#	HID mappings	
+#	HID state	
+#	HighPass	
+#	History	
+#	Host / port	
+#	HOT CUE	
+#	Hot cue	
+#	Hot cue (index)	
+#	Hot cue label and colour	
+#	hot cue number	
+#	Hot cue {n}	
+#	Hot cue {n} · right-click: label, colour, delete	
+#	Hot cue {n}: {label} · right-click: label, colour, delete	
+#	hot cue, FX slot or pad number for indexed states	
+#	hot cue, pad, FX slot or sampler pad number	
+#	Hot cues 1–4	
+#	Hot cues: click to set / jump, right-click to rename, colour or delete	
+#	How the picture changes from side A to side B: cut, fade, wipe_left or wipe_right.	
+#	id {id}	
+#	id/first byte {id} · {bytes} bytes · {reports} reports	
+#	ignore the scan cache	
+#@msg	Import failed to start: {e}	
+#@msg	Import failed: {e}	
+#	Import library	
+#	Import tracks, playlists and cues from a Rekordbox XML, iTunes XML, M3U playlist or Serato folder (a live session imports in the background and reports in the status line).	
+#	Import tracks, playlists, cues and beat grids from other software	
+#	Import {source}	
+#@msg	Importing {label}…	
+#	IN	
+#	Incomplete rules are ignored. Days: Added/Last played use days ago; "never" works for Last played.	
+#	Index	
+#@msgplural	Indexed {n} file…|Indexed {n} files…	
+#@msg	Indexed {total}, analysing {to_analyze}…	
+#	Input	
+#	Input channels	
+#	Input device	
+#	input or output	
+#	input pair feeding the deck	
+#	Input reports	
+#@msg	input ring busy	
+#	Input status	
+#	Inputs / DVS	
+#	Inputs {first}/{second}	
+#	Insert a library track at queue position `index` (1 = first; a number past the end appends).	
+#	Insert into queue	
+#	Instr.	
+#	Instrumental	
+#	Instrumental: no vocals	
+#	INT	
+#@msg	integer {min}–{max}	
+#	Interface language	
+#	Interface languages	
+#	Internal	
+#	Invert phase	
+#	invert the right channel	
+#	inverted	
+#	is	
+#	is not	
+#	iTunes / Apple Music XML	
+#	Jog	
+#	jog steps per turn	
+#	Jog touch	
+#	Jog wheel	
+#	Jog: inner = scratch, rim = nudge	
+#@msg	JSON value	
+#	Jump `beats` beats forward (negative: back).	
+#	Jump to the cue point and play.	
+#	kbit/s (moved to the nearest one the format offers)	
+#	Keep a hidden playhead running under loops, scratches and reverse.	
+#	Keep the key when the tempo changes.	
+#	KEY	
+#	Key	
+#	Key lock	
+#	Key lock (master tempo)	
+#	Key lock on by default	
+#	Key shift	
+#	key shift	
+#	Keyboard shortcuts	
+#	Keyboard shortcuts (F1)	
+#	KEYS	
+#@msg	Keys mode: set a hot cue first	
+#	Keys: re-trigger the last used hot cue shifted −4 … +3 semitones (key lock on)	
+#	Knobs: drag, wheel, double-click = reset, Shift = fine	
+#	Label	
+#	label	
+#	label (at most 32 characters; empty clears it)	
+#	Label saved loop	
+#	Language	
+#	Last error: {e}\n	
+#	Last message: status 0x{status} data {data1} {data2}	
+#	Last played (days ago)	
+#@msg	Last track: automix stops when it ends	
+#	Latency {latency} ms (target {target} ms) · {conversion} · clock drift {drift} ppm · underruns {underruns} · overruns {overruns} · dropped blocks {dropped}	
+#@plural	Latency: {n} sample|Latency: {n} samples	
+#	lead-in {seconds} s	
+#	Learn controller output	
+#	Learn output: pick a state, then press the control whose LED should show it.	
+#	Learn which control of the connected device runs an action: call it, then move the control (press a button; sweep a fader; turn an encoder or jog). The result is bound in the active mapping; hid.state shows progress and the outcome in `message`. `action`, `deck`, `index` and `value` are as in mapping files.	
+#@msg	Learned HID output: {label}	
+#@msg	Learned output: {state}	
+#@msg	Learned {action}	
+#@msg	Learned {label}	
+#@msg	Learned {label}: {input}	
+#	Learning {control}: {hint}	
+#	Leave full screen	
+#	Leave the active loop.	
+#	LED finder: pick a state and the output report, then step through bits until the right LED lights. Only for devices that accept output reports (feature reports are not supported).	
+#	LED test	
+#	left edge	
+#	Length	
+#	length in minutes	
+#	Let DjCraft mix the queue on decks A and B.	
+#	level 0–1	
+#	level {level} dBFS	
+#	Library	
+#	library folder	
+#	library folder; empty for all	
+#	Library state	
+#	library track id	
+#@msg	library: {e}	
+#	Light	
+#	Light every bound output of the active mapping for one second.	
+#	Light every mapped controller output for one second.	
+#	Light every mapped output for one second	
+#	Lighting byte {byte}, bit {bit} for “{state}”. Is the LED on?	
+#	LIM −{db} dB	
+#	limit to	
+#	Linear	
+#	Linked to the audio crossfader	
+#	List in public directories	
+#	List the HID interfaces that are attached (path, ids, product, usage page and usage). Fails with the reason where HID controllers are not supported (Windows and macOS: not yet) or the list cannot be read; an empty list means nothing is attached.	
+#	List themes	
+#	live	
+#	Live bytes of the device's reports. Bits that just changed are highlighted: move a control and watch which one lights up.	
+#	Live stream state (idle, connecting, reconnecting, live, error), counters, the last error and the settings (without the password).	
+#	Load	
+#	Load a file directly to the focused deck	
+#	Load a library track (`track_id`) or an audio file (`path`) into a deck.	
+#	Load an audio file into a sampler pad.	
+#	Load every plugin again, including ones that failed	
+#@msg	Load failed: {error}	
+#@msg	load failed: {e}	
+#	Load from queue	
+#	Load HID mapping	
+#	Load MIDI mapping	
+#	Load next to deck {deck}	
+#	Load plugin	
+#	Load queue entry `index` into a deck and take it off the queue.	
+#	Load sample	
+#	Load sample…	
+#	Load selected to focused deck	
+#	Load selected track	
+#	Load the track selected in the library browser.	
+#	Load to deck A	
+#	Load to deck A and remove from the queue	
+#	Load to deck B	
+#	Load to deck B and remove from the queue	
+#	Load to deck {deck}	
+#	Load track	
+#@msg	Loaded to deck {deck}	
+#@msg	Loading the next track…	
+#	Loading…	
+#	Load…	
+#	Lock-free real-time engine · WSOLA key lock · BPM & key analysis · MIDI learn	
+#	longest wait (default 600)	
+#	Look for audio input devices (for timecode control) again.	
+#	Look for MIDI input devices again.	
+#	Look for MIDI output devices again.	
+#	Loop	
+#	Loop `beats` beats from the playhead (the deck's selected loop size when left out).	
+#	Loop active	
+#	Loop in	
+#	Loop in / out	
+#	loop length in beats	
+#	Loop out	
+#	Loop roll: hold a pad for a 1/16 … 8 beat roll; playback resumes where it would have been	
+#@msg	Loop saved to slot {n}	
+#	LOOP {beats}	
+#	Loop ½	
+#	Loop ½ / ×2	
+#	Loop ×2	
+#	LOOPS	
+#	Low	
+#	Lower the tempo of the segment at the playhead	
+#	LowPass	
+#	L{n}	
+#	M	
+#	M3U playlist	
+#	M3U8 playlist	
+#	Make a sampler pad loop (toggles unless `on` is given).	
+#	Make sync master	
+#	Make the deck the one shortcuts without a deck act on.	
+#	Make the deck the tempo master other decks sync to.	
+#@msg	mapping export failed: {e}	
+#	mapping file	
+#	mapping file (.hid.toml)	
+#@msg	Mapping load failed: {e}	
+#@msg	mapping load failed: {e}	
+#@msg	Mapping save failed: {e}	
+#	Mapping: {name}	
+#	MASTER	
+#	Master	
+#	Master effects	
+#	Master limiter	
+#	Master vol	
+#	Master volume	
+#	Master VU	
+#	Match	
+#	Match the deck's tempo and phase to the sync master.	
+#	Memory: about {size} MB per minute of track per deck, on top of the track itself.	
+#	Metadata error: {e}\n	
+#	Mid	
+#	MIDI	
+#	MIDI controller	
+#	MIDI controllers	
+#	MIDI input device	
+#	MIDI learn	
+#	MIDI learn deck	
+#@msg	MIDI mapping saved	
+#	MIDI output device	
+#	MIDI/HID controller connected (click for mapping)	
+#	milliseconds	
+#	milliseconds to move by (negative: earlier)	
+#	Minimum input level accepted as timecode. Lower it for quiet phono-level inputs.	
+#@msg	minutes must be between 0 and {MAX_MINUTES}	
+#@msg	missing parameter `{name}`	
+#@msg	missing required parameter `{name}` ({describe})	
+#	MIT OR Apache-2.0	
+#	Mix	
+#	mix	
+#	Mix into the next queued track now.	
+#	Mixer	
+#	Mixer state	
+#	Mixing	
+#@msg	Mixing {out} → {incoming} ({percent}%)	
+#	Mode	
+#@msg	mode device needs a `name`	
+#	Mode, signal, speed and (absolute mode) needle position with its confidence and the detected wiring of a deck, plus the audio input's rate, latency and xruns.	
+#	More	
+#	most rows returned (default 200)	
+#	Mount point	
+#	mount point, such as /live	
+#	Move an anchor to `seconds`, or by `ms` milliseconds; its beat stays, the tempo on either side follows.	
+#	Move down	
+#	Move grid	
+#	Move grid anchor	
+#	Move queue entry	
+#	Move queue entry `from` to position `to` (1 = first; a number past the end puts it last).	
+#	Move selection	
+#	Move the anchor nearest the playhead earlier (5 ms, shift: 1 ms)	
+#	Move the anchor nearest the playhead later (5 ms, shift: 1 ms)	
+#	Move the browser selection by `delta` rows.	
+#	Move the fader or knob through its whole range.	
+#@msg	Move the fader or knob through its whole range.	
+#	Move the LED finder to another bit and light it (next, previous, or the first bit of the next byte).	
+#	Move the output window to the projector's screen first; it reopens there.	
+#	Move the playhead by `seconds` (negative: back).	
+#	Move the playhead to `seconds` from the start, or to `fraction` (0–1) of the track.	
+#	Move the tempo slider by `delta` (clamped to −1..1).	
+#	Move the whole grid earlier (5 ms, shift: 1 ms)	
+#	Move the whole grid earlier (negative) or later by `ms` milliseconds.	
+#	Move the whole grid later (5 ms, shift: 1 ms)	
+#	Move to front	
+#	Move up	
+#	Mute or unmute a stem (toggles unless `on` is given).	
+#	Mute stem	
+#	Mute {stem} (deck {deck})	
+#	N seconds before end	
+#	Name	
+#	name	
+#	Name a hot cue and/or give it a colour (0xRRGGBB as a number); `default_color` goes back to the pad's own colour.	
+#	Name a saved loop (at most 32 characters).	
+#	needle {time}	
+#	needle: no signal	
+#	needle: reading position…	
+#	new name	
+#	New playlist	
+#	new position	
+#	New smart playlist	
+#	new track time	
+#	new value	
+#	next (default), previous or next_byte	
+#	Next byte ⏭	
+#	Next effect	
+#	Next LED candidate	
+#	Next pad mode	
+#	Next video transition	
+#	Next ▶	
+#@msg	Next: {title} in {time}	
+#@msg	No active loop to save: start a loop first	
+#@msg	no anchor added: too close to another anchor, on a beat another anchor holds, or the tempo would leave 20–400 BPM	
+#@msg	no attached HID device has that path (see hid.devices)	
+#	NO AUDIO	
+#	NO AUDIO DEVICE	
+#@msg	No audio device ({e}). Running silently; check Settings → Audio	
+#@msg	no beat found to build a grid from; the grid is unchanged	
+#	No CLAP plugins found (Settings → Plugins)	
+#	No deck has a picture	
+#	No device, running silently: {e}	
+#@msg	no HID device is connected: open one first (hid.open)	
+#	No input selected	
+#@msg	no LED search is running (hid.led.start)	
+#	No MIDI or HID controller (click to set up)	
+#@msg	no MIDI output is connected	
+#	No playlists yet	
+#@msg	no render is running	
+#	No reports yet: move a control on the device.	
+#@msg	no scan is running	
+#@msg	no setting `{key}`; settings.get without a key lists them	
+#	no signal	
+#	No smart playlists	
+#@msg	no such anchor	
+#@msg	no such deck	
+#@msg	no such effect slot	
+#@msg	no such hot cue	
+#@msg	no such pad	
+#@msg	no such playlist	
+#@msg	no such plugin folder; see fx.plugin.list	
+#@msg	no such smart playlist	
+#@msg	no theme `{id}`; see ui.theme.list	
+#	No timecode signal	
+#@msg	no track is selected in the library	
+#	No track loaded — drag a track here or press Enter	
+#@msg	no track with id {id}	
+#@msg	no track with id {id} in the library	
+#	None	
+#	none	
+#	None (no input)	
+#	not an effect: not supported	
+#	Not available: {e}	
+#	Not connected	
+#	Not ready: {e}	
+#	Nothing played yet	
+#	Now playing: {track}\n	
+#	Nudge	
+#	Nudge position	
+#	number	
+#@msg	number {min}–{max}	
+#	of these rules	
+#	Off	
+#	off	
+#	Off: the record has full control of speed (default).	
+#	ON	
+#	on or off; leave out to toggle	
+#	On screen: {decks}	
+#	One anchor: the tempo is steady	
+#	One library track by id.	
+#@msg	one of {choices}	
+#	One setting by its dotted name in the settings file (`audio.sample_rate`), or all of them; the broadcast password is hidden.	
+#@msg	only a button can be inverted	
+#@msg	only a jog wheel has steps per turn	
+#@msg	only in an offline session (djcraft-cli run / mcp); a live session runs on its own clock	
+#@msg	only in the desktop app; a headless session has no output window	
+#	only keys that mix with the focused deck's	
+#	Only show tracks harmonically compatible with the focused deck	
+#	Only show tracks within ±8% of the focused deck's BPM	
+#	only tempos within 8% of the focused deck's	
+#	Open file…	
+#	Open HID device	
+#	Open or close the video output window (desktop app only).	
+#	open or close; leave out to toggle	
+#	Open output window	
+#	Open the audio device again with the current audio settings; the decks' tracks are loaded again.	
+#	Open the folder of theme files in the system's file manager.	
+#	Open themes folder	
+#	Open-source DJ software written in Rust.	
+#	Opening video…	
+#	Options	
+#	Other	
+#	OUT	
+#	out id {id} byte {byte} bit {bit}	
+#	Output	
+#	Output device	
+#	output report id (default 0: unnumbered)	
+#	output state	
+#	Output: {fps} frames/s	
+#	Pad	
+#	Pad mode	
+#	pad mode	
+#	pad number	
+#	pad number, for hot_cue and sampler_pad	
+#	pad or slot number, for states that need one	
+#	Pad {pad}	
+#	parameter	
+#	parameter id	
+#@msg	parameters must be a JSON object	
+#	Password	
+#@msg	path	
+#	Performance pad	
+#	PFL	
+#	Phaser	
+#	Phones	
+#	Phones vol	
+#	Pick a device	
+#	Pick an action, then move the control. Wiggle the other controls once first so the idle state is known.	
+#	Pick an action, then move/press the control on your device.	
+#	Picture delay	
+#	Pin the grid's nearest beat to the playhead (or `seconds`): the tempo on either side follows, so the grid bends to where the music really is.	
+#	Pitch	
+#	Pitch bend	
+#	Pitch bend − / +	
+#	PLAY	
+#	Play	
+#	Play / pause	
+#	Play a sampler pad from the start.	
+#	Play at `rate` times the tempo for a moment (0.5–2), as a turn of the jog rim does; 1 releases.	
+#	Play backwards while on.	
+#	Play count	
+#	Play next	
+#	play next	
+#	Play/pause focused deck	
+#	playback rate	
+#	Playing	
+#@msg	Playing next	
+#	Playlist	
+#	playlist id	
+#	playlist id; 0 for all tracks	
+#	Playlists	
+#	Plays	
+#	Plugin failed	
+#	Plugin failed to load	
+#@msg	Plugin failed to load: {e}	
+#	Plugin failed: bypassed	
+#	plugin folder to add	
+#@msg	Plugin not found. Check the plugin folders in Settings and rescan.	
+#	Plugin parameter	
+#@msg	Plugin scan: {found} found, {failed} failed	
+#	Plugin state	
+#	Plugins	
+#	Plugins (CLAP)	
+#@msg	port must be 1–65535	
+#	position	
+#	position as a fraction of the track	
+#	position in seconds	
+#	Press and release the button.	
+#@msg	Press and release the button.	
+#	pressed (default) or released, as a controller button	
+#	Put a beat at the playhead (a steady grid moves its first beat here)	
+#	Put a beat at the playhead: a steady grid moves its anchor (first beat) here; a variable grid moves as a whole.	
+#	Put a CLAP effect plugin (by its plugin id, see fx.plugin.list) in an effect slot, replacing its built-in effect. If it fails to load, the slot keeps the assignment, is switched off and the error says why.	
+#	Put the channel on the left or right of the crossfader, or through it.	
+#	Q	
+#	quality {percent} %	
+#	Quantise	
+#	Quantise cues & loops to the beat grid	
+#	Quantise on by default	
+#	Quantize	
+#	Queue	
+#@msg	Queue error: {e}	
+#	queue position	
+#	Queue selected track	
+#	Quit	
+#	Raise or lower the tempo of the grid segment at the playhead by `delta` BPM (fine adjust).	
+#	Raise the tempo of the segment at the playhead	
+#	Rate	
+#	Rate a track	
+#	Rating	
+#	Re-analyse grid	
+#	Re-analyse the grid as one steady tempo	
+#	Re-analyse the grid following a tempo that moves (live recordings, tempo changes)	
+#	Read a HID mapping file, make it the active one and connect to the device it is for. A mapping that asks for feature reports is refused.	
+#	Read settings	
+#	receiving	
+#	Reconnect audio input	
+#	Reconnect input	
+#	reconnecting	
+#	Reconnects: {count}\n	
+#	Record	
+#	Record master to WAV (F5)	
+#	Record speed	
+#	Recording	
+#@msg	Recording error: {e}	
+#@msg	Recording saved: {path}	
+#@msg	Recording to {path}	
+#	Recordings folder	
+#	Refresh device list	
+#	Refresh MIDI inputs	
+#	Refresh MIDI outputs	
+#	Refresh output list	
+#	Rekordbox XML	
+#	REL	
+#	Relative	
+#	RELOOP	
+#	Reloop	
+#	Reloop / exit	
+#	Remember video output window	
+#	Remember where the video output window is and how big (a window event, saved when the window closes or settings are next saved).	
+#	Remove	
+#	Remove a control (`input`) or an LED (`output`) from the active mapping by its number in hid.state (counting from 1).	
+#	Remove a folder from the library (its files stay on disk); `path` is the folder as library.state lists it.	
+#	Remove a folder you added from the plugin search (1 = the first), then scan again.	
+#	Remove a HID binding	
+#	Remove control binding `index` (1 = the first) from the mapping.	
+#	Remove every feedback output from the mapping.	
+#	Remove from library	
+#	Remove from playlist	
+#	Remove from queue	
+#	Remove from the queue	
+#	Remove from this playlist	
+#	Remove library folder	
+#	Remove MIDI binding	
+#	Remove plugin folder	
+#	Remove queue entry `index` (1 = first).	
+#	Remove rule	
+#	Remove the plugin from an effect slot; the slot returns to its built-in effect.	
+#	Remove this folder from the plugin search	
+#@msgplural	Removed {n} missing track|Removed {n} missing tracks	
+#	Rename	
+#	Rename playlist	
+#	Render `seconds` of the mix (offline sessions), into the render file when one is open.	
+#	Render to file	
+#@msg	render: {e}	
+#@msg	rendering to a file needs an offline session; record the master instead	
+#	Repeat the track list in view	
+#	Report id	
+#	report length in bytes, id included (default 8)	
+#	Reports start with a report id	
+#	Rescan	
+#	Rescan & analyse	
+#	Rescan audio inputs	
+#	Rescan devices	
+#	Reset	
+#	Reset clip light	
+#	Reset MIDI mapping	
+#	Reset tempo	
+#	Reset to default	
+#	Reset: clear every mute and solo	
+#	Reso	
+#	Restore tempo	
+#	Retry	
+#	Retry plugin	
+#	Reverb	
+#	Reverse	
+#	Reverse (hold)	
+#	reverse on or off	
+#	Reverse order	
+#	reverse the order	
+#	Right-click a track: Add to queue / Play next.\nCtrl+Enter queues the selected track.\nDrag tracks from the Playlists tab onto the Queue tab.	
+#	ROLL	
+#	row number	
+#	rows to move	
+#	S	
+#	same rate as the output	
+#@msg	Sample load failed: {error}	
+#@msg	sample load failed: {status}	
+#	Sample rate	
+#	sample rate (default 44100)	
+#@msg	sample rate must be between {start} and {end} Hz	
+#	Sample rate, audio device, load, xruns, recording and streaming.	
+#	SAMPLER	
+#	Sampler	
+#	Sampler pad (index)	
+#	Sampler pad loop	
+#	sampler pad number	
+#	Sampler pad volume	
+#	Sampler volume	
+#	Save	
+#	Save active loop here	
+#	Save HID mapping	
+#	Save loop	
+#	Save MIDI mapping	
+#	Save smart playlist	
+#	Save the active loop into a saved loop slot (keeping the slot's label).	
+#	Save the controller mapping in the mappings folder and use it from now on.	
+#	saved loop slot	
+#	Saved loop {n}	
+#	Saved loops: click an empty pad to save the active loop, a saved one to recall it	
+#	Saved mappings	
+#	Saved next to the MIDI mappings as *.hid.toml and loaded automatically when the device is found	
+#	Saved the mapping	
+#	Saved {path}	
+#@msg	Scan cancelled	
+#	Scan folder	
+#	Scan for plugins	
+#@msg	Scanning…	
+#	SCRATCH	
+#	Scratch speed	
+#	Search library	
+#	Search the library (title, artist, album, genre, comment); the browser shows the result.	
+#@msg	seconds must be a finite number ≥ 0	
+#	seconds of waveform in view	
+#	seconds or m:ss	
+#	Seek	
+#	Segment tempo: the BPM SET gives the grid segment at the playhead	
+#	Select a colour theme by id (`dark`, `club`, `light`, `colour-blind`, or `user:<file name>`) and save the choice.	
+#	Select a row	
+#	Select browser row `index` (1 = the first).	
+#	Select the next video transition (cut, fade, wipe left, wipe right, then cut again).	
+#	Send "now playing" (on-air deck)	
+#	Send the channel to the headphones.	
+#	send the on-air track's title	
+#	Separate loaded tracks into stems (toggles unless `on` is given); applies to the next load.	
+#	Separate loaded tracks into vocals, drums, bass and other	
+#	Separated tracks are kept here so each file is separated once. 0 turns caching off.	
+#	separating {percent}%	
+#	Separation status and the stem controls of a deck.	
+#	Serato folder	
+#	server host name or address	
+#	server port	
+#	Session state	
+#	SET	
+#	Set a channel fader (0–1).	
+#	Set a plugin parameter by its id (see fx.plugin.state), in the plugin's own range; the value is clamped to it.	
+#	Set a slot's dry/wet mix (0–1).	
+#	Set a stem's fader level (`value` 0–1) or move it by `delta`. Stems are a signal-processing approximation (docs/STEMS.md).	
+#	Set a track's star rating (0 clears it).	
+#	Set effect parameter 1 or 2 (0–1).	
+#	Set grid tempo	
+#	Set hot cue {n}	
+#	Set one EQ band in dB (−60 kills the band).	
+#	Set one sampler pad's volume (0–1).	
+#	Set the "now playing" title sent to listeners instead of the on-air deck's; leave `text` out or empty to follow the decks again.	
+#	Set the channel trim in dB.	
+#	Set the crossfader: 0 left … 1 right.	
+#	Set the DJ filter: −1 low-pass … 0 off … 1 high-pass.	
+#	Set the headphone volume (0–1).	
+#	Set the loop end at the playhead and start looping.	
+#	Set the loop start at the playhead.	
+#	Set the master volume (0–1).	
+#	Set the sampler's volume (0–1).	
+#	Set the tempo of the grid segment at the playhead (the whole grid when it has one anchor). A segment between two anchors keeps a whole number of beats, so it gets the nearest possible tempo.	
+#	Set the tempo slider: −1 to 1 across the tempo range (0 = original tempo).	
+#	Set theme	
+#	Set timecode mode	
+#	setting name	
+#	setting name; leave out for all	
+#	Settings	
+#	Settings / MIDI	
+#@msg	settings cannot contain line breaks or control characters	
+#	Shift	
+#	Shift (4 decks): keys target decks C/D	
+#	Shift the key by semitones (with key lock).	
+#	Show a tab of the library sidebar: playlists, folders, history, sampler or queue.	
+#	Show artist and title on the output	
+#	Show effects	
+#	Show or hide the About window.	
+#	Show or hide the effects row and the beat grid editor row of a deck panel, and set how many seconds of waveform it shows.	
+#	Show or hide the MIDI window.	
+#	Show or hide the settings window.	
+#	Show or hide the shortcut list.	
+#	Show or hide the video mixer window.	
+#	show or hide; leave out to toggle	
+#	Show the artist and title of the deck on screen as a caption on the output.	
+#	show the beat grid editor row	
+#	show the effects row	
+#	Show the interface in another language, or follow the system language (auto). Takes effect at once.	
+#	Show the video output window full screen on the screen it is on (desktop app only; opens the window).	
+#	Shuffle the track list in view	
+#	Sidebar tab	
+#	Signal OK, speed {speed}×	
+#	signal threshold in dBFS	
+#	Size	
+#	SLICE	
+#	Slice: the 8-beat window is split into 8 slices; a pad jumps to its slice	
+#	slider change	
+#	slider position	
+#	SLIP	
+#	Slip	
+#	Slip mode	
+#	smart playlist id	
+#	smart playlist id; 0 for none	
+#	smart playlist id; leave out to create one	
+#	Smooth	
+#	Smooth crossfade	
+#	Snap cues, loops and jumps to the beat grid.	
+#	Solo a stem (toggles unless `on` is given); any solo silences the others.	
+#	Solo stem	
+#	Solo {stem} (deck {deck})	
+#	Sort	
+#	Sort the browser	
+#	Sort the track table by a column.	
+#	source password	
+#	source user name	
+#	Spin the jog wheel several full turns.	
+#@msg	Spin the jog wheel several full turns.	
+#	Standard folders	
+#	stars	
+#	Start finder	
+#	Start or stop a deck (toggles unless `state` says play or pause).	
+#	Start or stop recording the master to a WAV file (`path`, or a new file in the recordings folder).	
+#	Start or stop streaming the master to the server in the broadcast settings.	
+#	Start the LED finder: light one bit of an output report at a time (hid.led.step) until the right LED shows, then bind it with hid.led.accept. Only for devices that accept output reports.	
+#	Start the transition to the next track right away	
+#	Start: at end − length	
+#	Start: at OUT cue (pad 8)	
+#	Start: {seconds} s before end	
+#	starts with	
+#	State not restored	
+#	State: {state}\n	
+#	Status	
+#	STEADY	
+#@msg	Stem cache cleared	
+#	Stem level	
+#	Stem separation	
+#	Stem state	
+#	Stems	
+#	Stems are estimated with signal processing (no trained model): expect parts of one instrument in another stem. See docs/STEMS.md.	
+#@msg	Stems failed on deck {deck}: {error}	
+#@msg	Stems ready on deck {deck} (from cache)	
+#@msg	Stems ready on deck {deck} (in {seconds} s)	
+#	Stems unavailable: {e}	
+#	Step a slot to the next effect.	
+#	Step the deck's timecode control mode: internal, absolute (DjCraft timecode only), relative, through.	
+#	Step to the next pad mode.	
+#	steps/turn	
+#	stereo	
+#	Stop	
+#	Stop a sampler pad.	
+#	Stop after the last track	
+#	Stop learning a control.	
+#	Stop sample	
+#	Stop the LED finder	
+#	Stop the LED search and switch its LED off.	
+#	Stop the running library scan or analysis.	
+#	Stop waiting for a control (input or output learn).	
+#	stream description	
+#	Stream name	
+#	stream name	
+#	Stream the master to {url}\nClick to go live. Configure in Settings → Broadcast.	
+#	Stream title	
+#	Swap L/R	
+#	swap left and right	
+#	Switch an effect slot on or off.	
+#	Switch HID controller support on or off (toggles unless `on` is given); off disconnects the controller.	
+#	SYNC	
+#	Sync	
+#	System default	
+#	tab	
+#	Take a track out of a playlist.	
+#	TAP	
+#	Tap along with the beat: from the second tap the tempo of the grid segment at the playhead follows the taps (average of up to 8 intervals; 2 s without a tap starts over).	
+#	Tap tempo	
+#	Tap tempo for the grid segment at the playhead (average of up to 8 intervals) · taps: {taps}	
+#	Tempo	
+#	Tempo fader	
+#	tempo multiplier	
+#	Tempo nudge	
+#	Tempo range	
+#	Tempo slider multiplies record speed	
+#	tempo slider multiplies the record speed (relative mode)	
+#	Tempo-sync the incoming track (key lock on)	
+#	Temporarily speed up (1), slow down (−1) or release (0).	
+#	text	
+#@msg	text	
+#@msg	that saved loop slot is empty	
+#@msg	that tempo does not change this segment (its anchors fix its beat count)	
+#@msg	the anchor cannot pass or come within 50 ms of its neighbours, and the tempo must stay in 20–400 BPM	
+#	the application state the LED shows	
+#@msg	the audio device did not start the engine	
+#	The audio plays normally.	
+#	The available colour themes (built-in and user files) and the selected one.	
+#@msg	The beat grid analysis stopped unexpectedly	
+#@msg	the browser has {rows} rows	
+#	The CLAP plugins found by the last scan, the ones that could not be used (with the reason), and the plugin folders.	
+#@msg	the connected device has no outputs in the active mapping	
+#	the control mode	
+#	The cue button: stopped, sets or previews the cue point while held; playing, returns to it.	
+#	the deck	
+#	The deck is the one selected under MIDI learn below.	
+#	The deck's beat grid: its anchors (time, beat, tempo), the tempo at the playhead and the dominant tempo.	
+#	The deck's track, transport, loop, cues and channel settings.	
+#@msg	The description cannot contain line breaks or control characters.	
+#	the first byte of every report is a report id	
+#@msg	the focused deck has no tempo to match	
+#@msg	The genre cannot contain line breaks or control characters.	
+#@msg	the grid has {map} anchor(s)	
+#	The HID mappings (*.hid.toml) in the mappings folder.	
+#@msg	The host name cannot contain spaces.	
+#	The languages the interface can be shown in, the setting and the language in use.	
+#	The LED that is lit belongs to the state: bind it in the active mapping.	
+#@msg	the mapping has {n} bindings	
+#	The mapping is for another device; its controls are not active.	
+#@msg	The mount point may only contain letters, digits and - . _ ~ / (no spaces).	
+#@msg	The password cannot contain line breaks or control characters.	
+#@msg	the plugin has no such parameter	
+#	The plugin in an effect slot: id, name, whether it loaded, its fault, latency and parameters (null without a plugin).	
+#@msg	the plugin is not loaded	
+#	The plugin produced invalid samples (NaN or infinity); those blocks were silenced.	
+#	The plugin reported a processing error. The slot passes the dry signal.	
+#@msg	The port must be between 1 and 65535.	
+#@msg	the queue has {rows} entries	
+#	The queue is empty. Right-click a track and choose "Add to queue", or press Ctrl+Enter.	
+#	The queued tracks in order.	
+#	the rules	
+#@msg	the slot has no loaded plugin	
+#@msg	the slot holds no plugin	
+#@msg	The stream name cannot contain line breaks or control characters.	
+#	the stream's web site	
+#@msg	the system gave no random bytes for a token	
+#@msg	the tempo would leave 20–400 BPM	
+#	the title, such as "Artist - Title"	
+#@msg	the track has no beat grid	
+#@msg	the track has no beat grid: tap the tempo or re-analyse it first	
+#@msg	the track is still loading	
+#	the transition	
+#@msg	The user name cannot contain a colon.	
+#@msg	The user name cannot contain line breaks or control characters.	
+#@msg	the value must be a finite number	
+#	The video fader, 0 (side A) to 1 (side B); it sets the mix when video.link is off.	
+#	The video mixer settings, what is on screen (layers per deck) and every deck's movie: codec, size, whether its pictures decode and why not.	
+#@msg	The web site cannot contain line breaks or control characters.	
+#	Theme	
+#@msg	Theme `{theme}` not found; using {default}	
+#@msg	Theme exported to {path}	
+#	Theme file	
+#@msg	Theme file {file} removed	
+#	Theme files (*.toml) in this folder appear in the list and reload when saved	
+#	theme id from ui.theme.list	
+#@msg	Theme {file} not loaded: {e}	
+#@msg	Theme {file} not loaded: {e} (keeping the previous version)	
+#@msg	Theme {file}: {warning}	
+#@msg	Themes folder: {dir}	
+#@msg	there are only {list_len} bindings in that list	
+#@msg	there is no control with that number	
+#@msg	this action needs an `index`	
+#@msg	This build cannot connect with TLS (https); turn TLS off or use a local relay.	
+#	This build has no translations; the interface is in English.	
+#@msg	this parameter is read-only	
+#@msg	this segment's tempo is fixed by its anchors; move an anchor, or set a tempo with a different beat count	
+#@msg	this session does not use the stem cache folder	
+#	Threshold	
+#	Through	
+#	THRU	
+#	Tick when the first byte of every report is a report id (numbered reports)	
+#	Time	
+#	Timecode	
+#	Timecode control: absolute (the needle position sets the track position).	
+#	Timecode control: absolute, but the needle position is not known yet, so the deck follows speed and direction only (relative).	
+#	Timecode control: input pass-through (the input audio replaces the track).	
+#	Timecode control: internal transport.	
+#	Timecode control: relative (the record sets speed and direction).	
+#	Timecode mode	
+#	Timecode settings	
+#	timecode signal / carrier preset	
+#	Timecode state	
+#	Title	
+#	TLS (https)	
+#	toggle (default), play or pause	
+#	Tone	
+#	top edge	
+#	Total {time}	
+#	Touch (scratch) or release the platter.	
+#	touched	
+#	Track count, folders, scan progress, browser rows, playlists, queue and automix.	
+#	Track details	
+#	Track loaded	
+#	track time; default: the playhead	
+#	Transition	
+#	Trigger sample	
+#	Trim	
+#	trim	
+#	Turn the encoder a few clicks in one direction.	
+#@msg	Turn the encoder a few clicks in one direction.	
+#	Turn the jog wheel by `ticks`: scratches while touched, otherwise nudges the tempo.	
+#	turntable speed that counts as 1.0×	
+#	UI scale	
+#@msg	unknown action `{action}`; the MIDI window lists them	
+#@msg	unknown action `{name}`	
+#@msg	unknown band	
+#@msg	unknown column	
+#@msg	unknown command `{id}`	
+#@msg	unknown effect	
+#@msg	unknown format {format}	
+#@msg	unknown language `{language}`; use auto or one of: {known}	
+#@msg	Unknown language {language}; use auto or one of: {known}	
+#@msg	unknown mode	
+#@msg	unknown output state `{state}`; one of {states}	
+#@msg	unknown pad mode	
+#@msg	unknown parameter `{name}`; its parameters are: {known}	
+#@msg	unknown state	
+#@msg	unknown stem	
+#@msg	unknown tab	
+#@msg	unknown transition	
+#	Unload plugin	
+#	Unload the deck's track.	
+#	Unmute all stems	
+#	Uptime: {uptime}\n	
+#	Use channels 3/4 for headphone cue when available	
+#	Use the controller mapping in a TOML file (see docs/MIDI.md) and remember it.	
+#	use the pad's default colour	
+#	User	
+#	value	
+#	VAR	
+#	VARIABLE	
+#	Variable tempo: the BPM shown is the tempo at the playhead	
+#	Version {version}	
+#	Video	
+#	Video caption	
+#	Video decode size	
+#	Video fader	
+#	Video follows crossfader	
+#	Video link	
+#@msg	Video mix follows the crossfader	
+#@msg	Video mix uses the video fader	
+#	Video mixer	
+#	Video mixer and output window	
+#	Video mixer state	
+#	Video mixer window	
+#	Video output	
+#	Video output full screen	
+#	Video output window	
+#	Video transition	
+#@msg	Video transition: {name}	
+#	Vocals	
+#	Vocals only (press again for the full mix)	
+#	Vocals only; again for the full mix.	
+#	vocals, drums, bass or other	
+#	Vol	
+#	Volume	
+#	volume	
+#	vorbis, opus or mp3	
+#	Wait for a control on the MIDI device and bind a feedback state (LED) to it. `state` is a name from the mapping file format (playing, cue, hot_cue, …).	
+#	Wait for a control on the MIDI device and bind it to an action (`action` is an id from the MIDI window: play, cue, hot_cue, …; hot_cue and sampler_pad take `index`).	
+#	wait for the scan to finish (offline sessions; default true)	
+#	Waiting for a control…	
+#	Waiting for MIDI…	
+#	waiting for samples	
+#	Waiting for the device to be plugged in…	
+#@msg	Waiting to start	
+#@msg	Waiting: the queue is empty	
+#	WAV file to record to	
+#	WAV file to write	
+#	Waveform: drag = scratch, wheel = nudge, Ctrl+wheel = zoom	
+#	Web site	
+#	what to import	
+#	wheel ticks	
+#	When empty: repeat list	
+#	When empty: shuffle list	
+#	When empty: stop	
+#	Where controller feedback (LEDs) goes: `auto` (the output matching the input), `off`, or the output whose name contains `name`.	
+#	Whether the video mix follows the audio crossfader (on) or the video fader (off).	
+#	While the platter or waveform is held (`deck.jog.touch`), play at `velocity` times normal speed (negative: backwards).	
+#	width	
+#	Wipe left	
+#	Wipe right	
+#@msg	Without TLS the password and the stream are sent unencrypted.	
+#	words to search for (empty: everything)	
+#	Write a playlist (`playlist`) or smart playlist (`smart`) to an M3U8 file.	
+#	Write the active mapping to `path`; without it, to its own file in the mappings folder, where it is found again when its device is plugged in.	
+#	Write the controller mapping in use to a TOML file.	
+#	Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo WAV file to burn to CD, play from a media player or cut to vinyl. Writing takes a few seconds per ten minutes of signal; the session waits for it.	
+#	Write the selected theme, in full, as a TOML file to edit	
+#	Write the selected theme, in full, as a TOML file to edit (see docs/THEMES.md).	
+#	Write what session.advance renders to a WAV file (offline sessions).	
+#	Year	
+#	yes / no	
+#	Yes, bind it	
+#	Your folders	
+#	{bitrate} kbps	
+#	{codec} {bitrate} kbps · sending {rate} kbps\nSent: {sent} · buffered: {buffered}\n	
+#	{controls} controls · {outputs} outputs	
+#	{count} shown	
+#	{device} ({channels} ch)	
+#	{device} · {rate} Hz · {channels} ch · {state} · xruns {xruns}	
+#	{device} · {rate} Hz · {channels} channels	
+#@msg	{folder} is not a folder	
+#	{frames} samples	
+#	{frames} samples ({ms} ms)	
+#	{h}p	
+#	{icon} New smart playlist…	
+#	{kind} ch{channel} #{number} {mode}	
+#	{kind} ch{channel} #{number} {mode} [shift]	
+#	{mode}\nClick to cycle internal → absolute (DjCraft timecode) → relative → through.\n{signal}	
+#	{name} (file)	
+#@plural	{n} beat|{n} beats	
+#@plural	{n} colour pair is below the readability minimum|{n} colour pairs are below the readability minimum	
+#@plural	{n} control|{n} controls	
+#@plural	{n} could not be used|{n} could not be used	
+#@plural	{n} mapped output|{n} mapped outputs	
+#@plural	{n} plugin found ({loaded} loaded in the last scan, {cached} from the cache)|{n} plugins found ({loaded} loaded in the last scan, {cached} from the cache)	
+#@plural	{n} track matches|{n} tracks match	
+#@plural	{n} track queued|{n} tracks queued	
+#@plural	{n} track, {time}|{n} tracks, {time}	
+#@plural	{n} track|{n} tracks	
+#	{option} needs a folder	
+#	{pair}: {ratio}:1 (needs {min}:1)	
+#@msg	{path} is not a folder	
+#	{pictures} new pictures/s · decode {ms} ms	
+#	{rate} Hz · {frames} smp · DSP {load}%	
+#	{rate} Hz · {frames} smp · DSP {load}% · {xruns} xruns	
+#	{seconds} s	
+#	{size} kB	
+#	{size} MB	
+#	{sr} Hz	
+#	{start} s – {end} s	
+#	{state} · deck {deck}	
+#	{stem} level: {percent}%	
+#	{stem}: off (click to mute on deck {deck})	
+#	{stem}: off (click to unmute on deck {deck})	
+#	{stem}: on (click to mute on deck {deck})	
+#	{stem}: on (click to unmute on deck {deck})	
+#	± BPM	
+#	⏭ Skip now	
+#	◀ Previous	
+#	○ Automix off	
+#	● Automix ON	
+#	● REC	
+#	● REC {time}	
+#	♯ Key match	
+#	⚙ Settings	
+#	⚠ No video: {e}	
+#	➕ Add music folder…	
+#	⟳ Rescan all	
+#	⬇ Import…	
+#	🎬 Video	
+#	🎬 Video: output on	
+#	🔍 Search title, artist, album, genre…	
+# ---- end djcraft ----
+# ---- begin djcraft-cli ----
+#	A command: `<id> {json params}`, e.g. `deck.play {"deck":1}`. Repeat for more	
+#	Add folders to the library, read tags and analyse new tracks	
+#	Analyse tracks and manage the DjCraft library without the GUI	
+#	analysed {done}/{total}	
+#	Audio file to separate	
+#	Audio files to analyse	
+#@msg	cannot create {path}: {e}	
+#@msg	cannot open library {path}: {e}	
+#	config   {path}	
+#	Confine reads to this folder (repeatable)	
+#	Confine writes to this folder (repeatable)	
+#	data     {path}	
+#	Detect tempo, beat grid, key, loudness gain and duration of audio files	
+#	Do not print progress	
+#	Folder for `<name>.<stem>.wav` (created if missing)	
+#	Folder the server may read from (required, repeatable)	
+#	Folder the server may write to (required, repeatable)	
+#	Folders to scan recursively	
+#@plural	indexed {n} file, analysing {analyse}|indexed {n} files, analysing {analyse}	
+#@plural	indexed {n} file|indexed {n} files	
+#	Length in minutes (up to 120)	
+#	library  {path}	
+#	Library database (default: a fresh in-memory library)	
+#	Library database (default: the desktop app's database)	
+#@plural	library has {n} track ({failures} could not be analysed)|library has {n} tracks ({failures} could not be analysed)	
+#	List or search tracks in the library	
+#	List the registered commands (ids, labels, parameters)	
+#	Maximum number of tracks	
+#	not detected	
+#	note: {description}	
+#	Only print the final summary	
+#	Print a JSON array instead of text	
+#	Print JSON instead of text	
+#	Print one JSON object per file instead of text	
+#	Print where DjCraft keeps its settings and library	
+#	Run commands in a headless, offline session; prints one JSON line per command	
+#	Run the remaining commands after one fails	
+#	Sample rate in Hz (44100 for CD)	
+#	separating {path} ({seconds} s)	
+#	Serve the commands as MCP tools on stdin/stdout (headless, offline, confined to the roots)	
+#	Split a file into vocals, drums, bass and other WAV files (signal-processing approximation, not a trained separator)	
+#	The DjCraft timecode signal (absolute and relative DVS control; docs/DVS.md)	
+#	took {seconds} s	
+#	Words to search for in title, artist, album, genre and comment	
+#	Write the master to this WAV file while `session.advance` renders	
+#	Write the signal as a 16-bit stereo WAV file (burn it to CD, play it from a media player or have it cut to vinyl). Commercial timecode records work in relative mode only	
+#	wrote {path}	
+#@plural	{bpm} BPM (dominant; the tempo varies, {n} grid anchor)|{bpm} BPM (dominant; the tempo varies, {n} grid anchors)	
+#@msg	{e}; `mcp` needs both --automation-read-root and --automation-write-root	
+#@msg	{failed} of {total} files could not be analysed	
+#@msgplural	{n} command failed|{n} commands failed	
+#@plural	{n} command|{n} commands	
+#	{path}\n  duration {duration} s · {rate} Hz\n  tempo    {tempo}\n  key      {key}\n  gain     {gain} dB	
+#	{path}: {minutes} min of DjCraft timecode at {rate} Hz ({frames} frames; the first {lead_in} s are the lead-in)	
+# ---- end djcraft-cli ----

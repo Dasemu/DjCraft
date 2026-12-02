@@ -3,6 +3,7 @@
 use super::theme;
 use crate::app::DjCraftApp;
 use djcraft_broadcast::{BroadcastState, Codec};
+use djcraft_i18n::{msg, tr, trf};
 use egui::RichText;
 
 fn fmt_uptime(secs: u64) -> String {
@@ -11,9 +12,9 @@ fn fmt_uptime(secs: u64) -> String {
 
 fn fmt_bytes(b: u64) -> String {
     if b >= 1 << 20 {
-        format!("{:.1} MB", b as f64 / (1u64 << 20) as f64)
+        trf!("{size} MB", size = format!("{:.1}", b as f64 / (1u64 << 20) as f64))
     } else {
-        format!("{:.0} kB", b as f64 / 1024.0)
+        trf!("{size} kB", size = format!("{:.0}", b as f64 / 1024.0))
     }
 }
 
@@ -35,62 +36,62 @@ pub fn live_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     };
     let label = match (&snap, state) {
         (Some(s), BroadcastState::Live) => {
-            format!("((•)) LIVE {}", fmt_uptime(s.uptime.map(|u| u.as_secs()).unwrap_or(0)))
+            trf!("((•)) LIVE {uptime}", uptime = fmt_uptime(s.uptime.map(|u| u.as_secs()).unwrap_or(0)))
         }
-        (_, BroadcastState::Connecting) => "((•)) CONNECTING".into(),
-        (_, BroadcastState::Reconnecting) => "((•)) RECONNECTING".into(),
-        (_, BroadcastState::Error) => "((•)) LIVE ERROR".into(),
-        _ => "((•)) LIVE".into(),
+        (_, BroadcastState::Connecting) => tr("((•)) CONNECTING").into(),
+        (_, BroadcastState::Reconnecting) => tr("((•)) RECONNECTING").into(),
+        (_, BroadcastState::Error) => tr("((•)) LIVE ERROR").into(),
+        _ => tr("((•)) LIVE").into(),
     };
     let mut tip = String::new();
     let cfg = &app.config.broadcast;
     match &snap {
         None => {
-            tip.push_str(&format!(
-                "Stream the master to {}\nClick to go live. Configure in Settings → Broadcast.",
-                cfg.listen_url()
+            tip.push_str(&trf!(
+                "Stream the master to {url}\nClick to go live. Configure in Settings → Broadcast.",
+                url = cfg.listen_url()
             ));
         }
         Some(s) => {
-            tip.push_str(&format!("State: {}\n", s.state.label()));
+            tip.push_str(&trf!("State: {state}\n", state = tr(s.state.label())));
             if let Some(u) = s.uptime {
-                tip.push_str(&format!("Uptime: {}\n", fmt_uptime(u.as_secs())));
+                tip.push_str(&trf!("Uptime: {uptime}\n", uptime = fmt_uptime(u.as_secs())));
             }
-            tip.push_str(&format!(
-                "{} {} kbps · sending {:.0} kbps\nSent: {} · buffered: {}\n",
-                cfg.codec.label(),
-                cfg.bitrate_kbps(),
-                s.kbps,
-                fmt_bytes(s.bytes_sent),
-                fmt_bytes(s.buffered_bytes)
+            tip.push_str(&trf!(
+                "{codec} {bitrate} kbps · sending {rate} kbps\nSent: {sent} · buffered: {buffered}\n",
+                codec = cfg.codec.label(),
+                bitrate = cfg.bitrate_kbps(),
+                rate = format!("{:.0}", s.kbps),
+                sent = fmt_bytes(s.bytes_sent),
+                buffered = fmt_bytes(s.buffered_bytes)
             ));
             let engine_dropped =
                 app.engine.shared().broadcast_dropped_samples.load(std::sync::atomic::Ordering::Relaxed) / 2;
             if s.dropped_frames > 0 || engine_dropped > 0 {
                 let sr = app.sample_rate().max(1) as f64;
-                tip.push_str(&format!(
-                    "Dropped audio: {:.1} s (network) + {:.1} s (tap)\n",
-                    s.dropped_frames as f64 / sr,
-                    engine_dropped as f64 / sr
+                tip.push_str(&trf!(
+                    "Dropped audio: {network} s (network) + {tap} s (tap)\n",
+                    network = format!("{:.1}", s.dropped_frames as f64 / sr),
+                    tap = format!("{:.1}", engine_dropped as f64 / sr)
                 ));
             }
             if s.reconnects > 0 {
-                tip.push_str(&format!("Reconnects: {}\n", s.reconnects));
+                tip.push_str(&trf!("Reconnects: {count}\n", count = s.reconnects));
             }
             if let Some(np) = &s.now_playing {
-                tip.push_str(&format!("Now playing: {np}\n"));
+                tip.push_str(&trf!("Now playing: {track}\n", track = np));
             }
             if let Some(e) = &s.last_error {
-                tip.push_str(&format!("Last error: {e}\n"));
+                tip.push_str(&trf!("Last error: {e}\n", e = msg(e)));
             }
             if let Some(e) = &s.metadata_error {
-                tip.push_str(&format!("Metadata error: {e}\n"));
+                tip.push_str(&trf!("Metadata error: {e}\n", e = msg(e)));
             }
             if !s.message.is_empty() {
-                tip.push_str(&s.message);
+                tip.push_str(&msg(&s.message));
                 tip.push('\n');
             }
-            tip.push_str("Click to disconnect.");
+            tip.push_str(tr("Click to disconnect."));
         }
     }
     if ui
@@ -108,49 +109,49 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let before = app.config.broadcast.clone();
     let mut edited = before.clone();
     let live = app.broadcast.broadcaster.is_some();
-    let title = if live { "Broadcast (live)" } else { "Broadcast" };
+    let title = if live { tr("Broadcast (live)") } else { tr("Broadcast") };
     let header = egui::CollapsingHeader::new(RichText::new(title).heading()).id_salt("bc_section");
     header.default_open(live).show(ui, |ui| {
         ui.add_enabled_ui(!live, |ui| {
             let cfg = &mut edited;
             egui::Grid::new("broadcast_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                ui.label("Host / port");
+                ui.label(tr("Host / port"));
                 ui.horizontal(|ui| {
                     changed |=
                         ui.add(egui::TextEdit::singleline(&mut cfg.host).desired_width(220.0)).changed();
                     changed |= ui.add(egui::DragValue::new(&mut cfg.port).range(1..=65535)).changed();
-                    changed |= ui.checkbox(&mut cfg.tls, "TLS (https)").changed();
+                    changed |= ui.checkbox(&mut cfg.tls, tr("TLS (https)")).changed();
                 });
                 ui.end_row();
 
-                ui.label("Mount point");
+                ui.label(tr("Mount point"));
                 changed |= ui.add(egui::TextEdit::singleline(&mut cfg.mount).desired_width(220.0)).changed();
                 ui.end_row();
-                ui.label("User");
+                ui.label(tr("User"));
                 changed |= ui.add(egui::TextEdit::singleline(&mut cfg.user).desired_width(220.0)).changed();
                 ui.end_row();
 
-                ui.label("Password");
+                ui.label(tr("Password"));
                 changed |= ui
                     .add(egui::TextEdit::singleline(&mut cfg.password).password(true).desired_width(220.0))
                     .changed();
                 ui.end_row();
 
-                ui.label("Stream name");
+                ui.label(tr("Stream name"));
                 changed |= ui.add(egui::TextEdit::singleline(&mut cfg.name).desired_width(300.0)).changed();
                 ui.end_row();
-                ui.label("Description");
+                ui.label(tr("Description"));
                 changed |=
                     ui.add(egui::TextEdit::singleline(&mut cfg.description).desired_width(300.0)).changed();
                 ui.end_row();
-                ui.label("Genre");
+                ui.label(tr("Genre"));
                 changed |= ui.add(egui::TextEdit::singleline(&mut cfg.genre).desired_width(220.0)).changed();
                 ui.end_row();
-                ui.label("Web site");
+                ui.label(tr("Web site"));
                 changed |= ui.add(egui::TextEdit::singleline(&mut cfg.url).desired_width(300.0)).changed();
                 ui.end_row();
 
-                ui.label("Format");
+                ui.label(tr("Format"));
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("bc_codec").selected_text(cfg.codec.label()).show_ui(
                         ui,
@@ -164,35 +165,45 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                         },
                     );
                     egui::ComboBox::from_id_salt("bc_bitrate")
-                        .selected_text(format!("{} kbps", cfg.bitrate_kbps()))
+                        .selected_text(trf!("{bitrate} kbps", bitrate = cfg.bitrate_kbps()))
                         .show_ui(ui, |ui| {
                             for &b in cfg.codec.bitrates() {
-                                changed |=
-                                    ui.selectable_value(&mut cfg.bitrate, b, format!("{b} kbps")).changed();
+                                changed |= ui
+                                    .selectable_value(
+                                        &mut cfg.bitrate,
+                                        b,
+                                        trf!("{bitrate} kbps", bitrate = b),
+                                    )
+                                    .changed();
                             }
                         });
-                    ui.label(RichText::new("stereo").small().color(theme::tokens().dim));
+                    ui.label(RichText::new(tr("stereo")).small().color(theme::tokens().dim));
                 });
                 ui.end_row();
 
-                ui.label("Options");
+                ui.label(tr("Options"));
                 ui.vertical(|ui| {
-                    changed |= ui.checkbox(&mut cfg.public, "List in public directories").changed();
-                    changed |=
-                        ui.checkbox(&mut cfg.send_metadata, "Send \"now playing\" (on-air deck)").changed();
+                    changed |= ui.checkbox(&mut cfg.public, tr("List in public directories")).changed();
+                    changed |= ui
+                        .checkbox(&mut cfg.send_metadata, tr("Send \"now playing\" (on-air deck)"))
+                        .changed();
                 });
                 ui.end_row();
             });
             if let Some(w) = cfg.warning() {
-                ui.label(RichText::new(w).small().color(theme::tokens().warn));
+                ui.label(RichText::new(msg(&w)).small().color(theme::tokens().warn));
             }
             if let Err(e) = cfg.validate() {
-                ui.label(RichText::new(format!("Not ready: {e}")).small().color(theme::tokens().dim));
+                ui.label(
+                    RichText::new(trf!("Not ready: {e}", e = msg(&e.to_string())))
+                        .small()
+                        .color(theme::tokens().dim),
+                );
             }
         });
         if live {
             ui.label(
-                RichText::new("Disconnect (LIVE button) to change the broadcast settings.")
+                RichText::new(tr("Disconnect (LIVE button) to change the broadcast settings."))
                     .small()
                     .color(theme::tokens().dim),
             );

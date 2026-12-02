@@ -2,6 +2,7 @@
 
 use super::{deck_color, theme, widgets};
 use crate::app::{eq_to_knob, knob_to_eq, DjCraftApp};
+use djcraft_i18n::tr;
 use egui::{Align, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -28,8 +29,10 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, height: f32) {
         ui.add_space(4.0);
         crossfader(app, ui);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Curve").small().color(theme::tokens().dim));
-            for (label, key) in [("Smooth", "equal_power"), ("Linear", "linear"), ("Cut", "sharp")] {
+            ui.label(RichText::new(tr("Curve")).small().color(theme::tokens().dim));
+            for (label, key) in
+                [(tr("Smooth"), "equal_power"), (tr("Linear"), "linear"), (tr("Cut"), "sharp")]
+            {
                 if ui
                     .selectable_label(app.config.crossfader_curve == key, RichText::new(label).small())
                     .clicked()
@@ -46,10 +49,10 @@ fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
     let knob = 34.0;
     ui.label(RichText::new(format!("{}", crate::app::deck_letter(d))).strong().color(accent));
     let mut gain = app.decks[d].gain_db;
-    if widgets::knob_colored(ui, &mut gain, -24.0, 12.0, 0.0, "Gain", knob, accent, true).changed() {
+    if widgets::knob_colored(ui, &mut gain, -24.0, 12.0, 0.0, tr("Gain"), knob, accent, true).changed() {
         app.run("deck.gain.set", json!({"deck": d + 1, "db": gain}));
     }
-    for (band, label) in ["Hi", "Mid", "Low"].iter().enumerate().map(|(i, l)| (2 - i, l)) {
+    for (band, label) in [tr("Hi"), tr("Mid"), tr("Low")].iter().enumerate().map(|(i, l)| (2 - i, l)) {
         let mut k = eq_to_knob(app.decks[d].eq[band]);
         if widgets::knob_colored(ui, &mut k, 0.0, 1.0, 0.5, label, knob, accent, true).changed() {
             let band = ["low", "mid", "high"][band];
@@ -57,8 +60,18 @@ fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
         }
     }
     let mut filter = app.decks[d].filter;
-    if widgets::knob_colored(ui, &mut filter, -1.0, 1.0, 0.0, "Filter", knob, theme::tokens().filter, true)
-        .changed()
+    if widgets::knob_colored(
+        ui,
+        &mut filter,
+        -1.0,
+        1.0,
+        0.0,
+        tr("Filter"),
+        knob,
+        theme::tokens().filter,
+        true,
+    )
+    .changed()
     {
         app.run("mixer.channel.filter.set", json!({"deck": d + 1, "value": filter}));
     }
@@ -66,7 +79,7 @@ fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, fader_h: f32) {
     let shared = app.engine.shared().clone();
     let st = &shared.decks[d];
     let pfl = st.pfl.load(Ordering::Relaxed);
-    if widgets::toggle(ui, "🎧", pfl, theme::tokens().good).on_hover_text("Headphone cue").clicked() {
+    if widgets::toggle(ui, "🎧", pfl, theme::tokens().good).on_hover_text(tr("Headphone cue")).clicked() {
         app.run("mixer.channel.pfl", json!({"deck": d + 1, "on": !pfl}));
     }
     // Fader + meter.

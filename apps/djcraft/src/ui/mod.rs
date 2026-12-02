@@ -9,6 +9,7 @@ pub mod fx;
 pub mod grid_editor;
 pub mod hid;
 pub mod import;
+pub mod language; // Translations: the language picker in Settings
 pub mod mixer;
 pub mod pads;
 pub mod plugins;
@@ -27,6 +28,7 @@ pub mod waveform;
 pub mod widgets;
 
 use crate::app::{deck_letter, DjCraftApp};
+use djcraft_i18n::{msg, tr, trf, trn};
 use egui::{Align, Color32, Layout, RichText};
 use std::sync::atomic::Ordering;
 
@@ -67,10 +69,10 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
 
                 // Deck count toggle.
                 let two = app.visible_decks() == 2;
-                if ui.selectable_label(two, "2 decks").clicked() {
+                if ui.selectable_label(two, tr("2 decks")).clicked() {
                     dispatch::set_setting(app, "decks", 2);
                 }
-                if ui.selectable_label(!two, "4 decks").clicked() {
+                if ui.selectable_label(!two, tr("4 decks")).clicked() {
                     dispatch::set_setting(app, "decks", 4);
                 }
                 ui.add_space(12.0);
@@ -78,34 +80,40 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 // Master section.
                 let st = app.engine.shared().clone();
                 let (pl, pr) = (st.master_peak_l.get(), st.master_peak_r.get());
-                ui.label(RichText::new("MASTER").small().color(theme::tokens().dim));
+                ui.label(RichText::new(tr("MASTER")).small().color(theme::tokens().dim));
                 widgets::vu_horizontal(ui, pl, pr, 160.0);
                 if st.master_clip.load(Ordering::Relaxed)
                     && ui
                         .add(
-                            egui::Button::new(RichText::new("CLIP").color(theme::tokens().on_danger).small())
-                                .fill(theme::tokens().bad),
+                            egui::Button::new(
+                                RichText::new(tr("CLIP")).color(theme::tokens().on_danger).small(),
+                            )
+                            .fill(theme::tokens().bad),
                         )
-                        .on_hover_text("Click to reset")
+                        .on_hover_text(tr("Click to reset"))
                         .clicked()
                 {
                     app.run("mixer.clip.reset", serde_json::json!({}));
                 }
                 let gr = st.limiter_gr_db.get();
                 if gr > 0.1 {
-                    ui.label(RichText::new(format!("LIM −{gr:.1} dB")).small().color(theme::tokens().warn));
+                    ui.label(
+                        RichText::new(trf!("LIM −{db} dB", db = format!("{gr:.1}")))
+                            .small()
+                            .color(theme::tokens().warn),
+                    );
                 }
                 ui.add_space(6.0);
                 let mut mv = app.mixer.master;
-                if widgets::knob(ui, &mut mv, 0.0, 1.0, 0.8, "Vol", 28.0).changed() {
+                if widgets::knob(ui, &mut mv, 0.0, 1.0, 0.8, tr("Vol"), 28.0).changed() {
                     app.run("mixer.master_volume.set", serde_json::json!({"value": mv}));
                 }
                 let mut hv = app.mixer.headphone_vol;
-                if widgets::knob(ui, &mut hv, 0.0, 1.0, 0.8, "Phones", 28.0).changed() {
+                if widgets::knob(ui, &mut hv, 0.0, 1.0, 0.8, tr("Phones"), 28.0).changed() {
                     app.run("mixer.headphone_volume.set", serde_json::json!({"value": hv}));
                 }
                 let mut hm = app.mixer.headphone_mix;
-                if widgets::knob(ui, &mut hm, 0.0, 1.0, 0.0, "Cue/Mix", 28.0).changed() {
+                if widgets::knob(ui, &mut hm, 0.0, 1.0, 0.0, tr("Cue/Mix"), 28.0).changed() {
                     app.run("mixer.headphone_mix.set", serde_json::json!({"value": hm}));
                 }
 
@@ -114,16 +122,16 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 let recording = app.engine.is_recording();
                 let rec_label = if recording {
                     let secs = app.engine.recording_frames() as f64 / app.sample_rate() as f64;
-                    format!("● REC {}", fmt_time(secs))
+                    trf!("● REC {time}", time = fmt_time(secs))
                 } else {
-                    "● REC".to_string()
+                    tr("● REC").to_string()
                 };
                 let fill =
                     if recording { theme::tokens().record_active } else { theme::tokens().panel_light };
                 let rec_text = if recording { theme::readable_on(fill) } else { theme::tokens().text_strong };
                 if ui
                     .add(egui::Button::new(RichText::new(rec_label).color(rec_text)).fill(fill))
-                    .on_hover_text("Record master to WAV (F5)")
+                    .on_hover_text(tr("Record master to WAV (F5)"))
                     .clicked()
                 {
                     app.run("record.toggle", serde_json::json!({}));
@@ -132,7 +140,7 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 video::top_bar_button(app, ui);
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button("⚙ Settings").clicked() {
+                    if ui.button(tr("⚙ Settings")).clicked() {
                         app.run("ui.settings.toggle", serde_json::json!({}));
                     }
                     let midi_on = app.midi.conn.is_some() || app.hid.status.connected; // MIDI or HID
@@ -146,17 +154,17 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                         theme::tokens().dim
                     };
                     if ui
-                        .add(egui::Button::new(RichText::new("MIDI").color(midi_color)))
+                        .add(egui::Button::new(RichText::new(tr("MIDI")).color(midi_color)))
                         .on_hover_text(if midi_on {
-                            "MIDI/HID controller connected (click for mapping)"
+                            tr("MIDI/HID controller connected (click for mapping)")
                         } else {
-                            "No MIDI or HID controller (click to set up)"
+                            tr("No MIDI or HID controller (click to set up)")
                         })
                         .clicked()
                     {
                         app.run("ui.midi.toggle", serde_json::json!({}));
                     }
-                    if ui.button("?").on_hover_text("Keyboard shortcuts (F1)").clicked() {
+                    if ui.button("?").on_hover_text(tr("Keyboard shortcuts (F1)")).clicked() {
                         app.run("ui.shortcuts.toggle", serde_json::json!({}));
                     }
                     // Engine stats.
@@ -170,15 +178,21 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                         theme::tokens().dim
                     };
                     let info = match &app.stream {
-                        Some(s) if s.is_null => "NO AUDIO DEVICE".to_string(),
-                        Some(s) => format!(
-                            "{} Hz · {} smp · DSP {:>3.0}%{}",
-                            s.sample_rate,
-                            st.buffer_frames.load(Ordering::Relaxed),
-                            load * 100.0,
-                            if xruns > 0 { format!(" · {xruns} xruns") } else { String::new() }
+                        Some(s) if s.is_null => tr("NO AUDIO DEVICE").to_string(),
+                        Some(s) if xruns > 0 => trf!(
+                            "{rate} Hz · {frames} smp · DSP {load}% · {xruns} xruns",
+                            rate = s.sample_rate,
+                            frames = st.buffer_frames.load(Ordering::Relaxed),
+                            load = format!("{:>3.0}", load * 100.0),
+                            xruns = xruns
                         ),
-                        None => "NO AUDIO".to_string(),
+                        Some(s) => trf!(
+                            "{rate} Hz · {frames} smp · DSP {load}%",
+                            rate = s.sample_rate,
+                            frames = st.buffer_frames.load(Ordering::Relaxed),
+                            load = format!("{:>3.0}", load * 100.0)
+                        ),
+                        None => tr("NO AUDIO").to_string(),
                     };
                     let no_audio = app.stream.as_ref().map(|s| s.is_null).unwrap_or(true);
                     ui.label(RichText::new(info).small().monospace().color(if no_audio {
@@ -200,15 +214,17 @@ fn status_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 let show = app.status_time.elapsed().as_secs() < 8;
-                let text = if show { app.status.as_str() } else { "" };
+                let text = if show { msg(&app.status) } else { String::new() };
                 ui.label(RichText::new(text).small().color(theme::tokens().dim));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if !app.browser.scan_status.is_empty() {
                         ui.spinner();
-                        ui.label(RichText::new(&app.browser.scan_status).small().color(theme::tokens().dim));
+                        ui.label(
+                            RichText::new(msg(&app.browser.scan_status)).small().color(theme::tokens().dim),
+                        );
                     }
                     ui.label(
-                        RichText::new(format!("{} tracks", app.browser.track_count))
+                        RichText::new(trn(app.browser.track_count, "{n} track", "{n} tracks"))
                             .small()
                             .color(theme::tokens().dim),
                     );
@@ -271,5 +287,10 @@ pub fn deck_color(d: usize) -> Color32 {
 }
 
 pub fn deck_name(d: usize) -> String {
-    format!("DECK {}", deck_letter(d))
+    trf!("DECK {deck}", deck = deck_letter(d))
 }
+
+// Translations: the scan that keeps interface text going through the lookup. (At the end: the
+// other source scans stop at the first test module.)
+#[cfg(test)]
+mod text_scan;

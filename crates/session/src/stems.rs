@@ -12,6 +12,7 @@ use djcraft_analysis::stems::cache::{content_hash, CacheKey, StemCache};
 use djcraft_analysis::stems::dsp::DspSeparator;
 use djcraft_analysis::stems::{separate_compact, SeparationControl, StemSeparator, Stems};
 use djcraft_engine::{Command, Stem, StemShortcut, Track, NUM_DECKS};
+use djcraft_i18n::en;
 use djcraft_midi::Action;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -238,7 +239,7 @@ pub fn on_track_loaded(s: &mut Session, deck: usize, track: &Arc<Track>) {
     });
     if let Err(e) = spawned {
         s.stems.jobs[deck] = None;
-        s.stems.status[deck] = DeckStems::Failed(format!("could not start: {e}"));
+        s.stems.status[deck] = DeckStems::Failed(en!("could not start: {e}", e = e));
     }
 }
 
@@ -262,7 +263,7 @@ fn separate_track(
         }
     }
     if control.is_cancelled() {
-        return Err("cancelled".into());
+        return Err(en!("cancelled"));
     }
     let stems =
         separate_compact(&sep, &track.samples, track.sample_rate, control).map_err(|e| e.to_string())?;
@@ -295,12 +296,23 @@ pub fn poll(s: &mut Session) {
         match msg {
             JobDone::Ok { cached, secs, .. } => {
                 s.stems.status[deck] = DeckStems::Ready;
-                let how = if cached { "from cache".to_string() } else { format!("in {secs:.0} s") };
-                s.set_status(format!("Stems ready on deck {} ({how})", crate::deck_letter(deck)));
+                s.set_status(if cached {
+                    en!("Stems ready on deck {deck} (from cache)", deck = crate::deck_letter(deck))
+                } else {
+                    en!(
+                        "Stems ready on deck {deck} (in {seconds} s)",
+                        deck = crate::deck_letter(deck),
+                        seconds = format!("{secs:.0}")
+                    )
+                });
             }
             JobDone::Err { error, .. } => {
                 if !StemJobs::is_cancellation(&error) {
-                    s.set_status(format!("Stems failed on deck {}: {error}", crate::deck_letter(deck)));
+                    s.set_status(en!(
+                        "Stems failed on deck {deck}: {error}",
+                        deck = crate::deck_letter(deck),
+                        error = error
+                    ));
                 }
                 s.stems.status[deck] = DeckStems::Failed(error);
             }

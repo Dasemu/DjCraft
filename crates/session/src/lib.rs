@@ -18,6 +18,7 @@ pub mod grid;
 pub mod hid;
 pub mod import;
 pub mod inspect;
+pub mod language; // Translations
 pub mod loader;
 pub mod midi_bridge;
 pub mod panel_commands;
@@ -33,6 +34,7 @@ pub mod video;
 
 pub use access::FileAccess;
 pub use config::{AppConfig, Paths, TEMPO_RANGES};
+use djcraft_i18n::{en, enn};
 pub use registry::{CommandError, CommandSpec, ParamSpec, ParamType};
 pub use state::{
     deck_letter, eq_to_knob, fmt_time_short, knob_to_eq, Browser, Deck, FxSlot, Mixer, Pad, SidebarTab,
@@ -161,8 +163,9 @@ impl Session {
     pub fn open(opts: SessionOptions) -> Result<Session, String> {
         let SessionOptions { paths, config, audio, library, access, persist_config, analyse_pending } = opts;
         let config = config.unwrap_or_else(|| AppConfig::load(&paths));
+        language::apply(&config.language); // Translations
         let library = match &library {
-            LibraryLocation::Memory => Library::open_in_memory().map_err(|e| format!("library: {e}"))?,
+            LibraryLocation::Memory => Library::open_in_memory().map_err(|e| en!("library: {e}", e = e))?,
             LibraryLocation::Default | LibraryLocation::File(_) => {
                 let path = match &library {
                     LibraryLocation::File(p) => p.clone(),
@@ -172,7 +175,7 @@ impl Session {
                     Ok(l) => l,
                     Err(e) => {
                         log::error!("library open failed ({e}); using in-memory database");
-                        Library::open_in_memory().map_err(|e| format!("library: {e}"))?
+                        Library::open_in_memory().map_err(|e| en!("library: {e}", e = e))?
                     }
                 }
             }
@@ -227,7 +230,7 @@ impl Session {
         session.push_initial_state();
         session.init_hid(); // HID controllers
         if let Some(e) = session.audio_error.clone() {
-            session.set_status(format!("No audio device ({e}). Running silently; check Settings → Audio"));
+            session.set_status(en!("No audio device ({e}). Running silently; check Settings → Audio", e = e));
         }
         if analyse_pending {
             session.start_analysis_only();
@@ -268,7 +271,7 @@ impl Session {
                     }
                     (opened, _) => {
                         let e = match opened {
-                            Ok(_) => "the audio device did not start the engine".to_string(),
+                            Ok(_) => en!("the audio device did not start the engine"),
                             Err(e) => e.to_string(),
                         };
                         log::error!("audio open failed: {e}; running the silent fallback driver");
@@ -310,9 +313,9 @@ impl Session {
             self.audio_devices = djcraft_engine::audio_io::list_output_devices();
         }
         match (&self.audio_error, &self.stream) {
-            (Some(e), _) => self.set_status(format!("Audio error: {e} (running silently)")),
+            (Some(e), _) => self.set_status(en!("Audio error: {e} (running silently)", e = e)),
             (None, Some(s)) => {
-                let msg = format!("Audio: {} @ {} Hz", s.device_name, s.sample_rate);
+                let msg = en!("Audio: {device} @ {rate} Hz", device = s.device_name, rate = s.sample_rate);
                 self.set_status(msg);
             }
             _ => {}
@@ -440,10 +443,10 @@ impl Session {
     /// [`Session::tick`] every block. Returns the number of frames rendered.
     pub fn advance(&mut self, secs: f64) -> Result<u64, String> {
         if self.offline.is_none() {
-            return Err("advance needs an offline session; a live session runs on its own clock".into());
+            return Err(en!("advance needs an offline session; a live session runs on its own clock"));
         }
         if !secs.is_finite() || secs < 0.0 {
-            return Err("seconds must be a finite number ≥ 0".into());
+            return Err(en!("seconds must be a finite number ≥ 0"));
         }
         let sr = f64::from(self.sample_rate());
         let total = (secs * sr).round() as u64;
@@ -688,12 +691,12 @@ impl Session {
                                 self.decks[d].perf.restore(&cues);
                             }
                         }
-                        self.set_status(format!("Loaded to deck {}", deck_letter(d)));
+                        self.set_status(en!("Loaded to deck {deck}", deck = deck_letter(d)));
                     }
                     None => {
                         deck.error = res.error.clone();
                         deck.path = None;
-                        self.set_status(format!("Load failed: {}", res.error.unwrap_or_default()));
+                        self.set_status(en!("Load failed: {error}", error = res.error.unwrap_or_default()));
                     }
                 }
             }
@@ -707,7 +710,10 @@ impl Session {
                     None => {
                         pad.path = None;
                         pad.name.clear();
-                        self.set_status(format!("Sample load failed: {}", res.error.unwrap_or_default()));
+                        self.set_status(en!(
+                            "Sample load failed: {error}",
+                            error = res.error.unwrap_or_default()
+                        ));
                     }
                 }
             }
@@ -829,7 +835,7 @@ impl Session {
         let roots: Vec<PathBuf> = self.browser.roots.iter().map(PathBuf::from).collect();
         let removed = self.library.lock().remove_missing().unwrap_or(0);
         if removed > 0 {
-            self.set_status(format!("Removed {removed} missing tracks"));
+            self.set_status(enn!(removed, "Removed {n} missing track", "Removed {n} missing tracks"));
         }
         self.start_scan(roots);
     }
@@ -840,7 +846,7 @@ impl Session {
         if let Some(s) = &self.browser.scanner {
             s.cancel();
         }
-        self.browser.scan_status = "Scanning…".into();
+        self.browser.scan_status = en!("Scanning…");
         self.browser.scanner =
             Some(Scanner::start(roots, self.library.clone(), self.browser.scan_tx.clone()));
     }
@@ -848,7 +854,7 @@ impl Session {
     pub fn start_analysis_only(&mut self) {
         let pending = self.library.lock().unanalyzed().map(|v| v.len()).unwrap_or(0);
         if pending > 0 && self.browser.scanner.is_none() {
-            self.browser.scan_status = format!("Analysing {pending} tracks…");
+            self.browser.scan_status = enn!(pending, "Analysing {n} track…", "Analysing {n} tracks…");
             self.browser.scanner =
                 Some(Scanner::analyze_pending(self.library.clone(), self.browser.scan_tx.clone()));
         }
@@ -859,17 +865,21 @@ impl Session {
         for ev in events {
             match ev {
                 ScanEvent::Indexed { count } => {
-                    self.browser.scan_status = format!("Indexed {count} files…");
+                    self.browser.scan_status = enn!(count, "Indexed {n} file…", "Indexed {n} files…");
                     if count % 200 == 0 {
                         self.browser.dirty = true;
                     }
                 }
                 ScanEvent::IndexDone { total, to_analyze } => {
-                    self.browser.scan_status = format!("Indexed {total}, analysing {to_analyze}…");
+                    self.browser.scan_status = en!(
+                        "Indexed {total}, analysing {to_analyze}…",
+                        total = total,
+                        to_analyze = to_analyze
+                    );
                     self.browser.dirty = true;
                 }
                 ScanEvent::Analyzed { done, total, .. } => {
-                    self.browser.scan_status = format!("Analysing {done}/{total}");
+                    self.browser.scan_status = en!("Analysing {done}/{total}", done = done, total = total);
                     self.browser.analyzed_since_refresh += 1;
                     if self.browser.analyzed_since_refresh >= 10 {
                         self.browser.dirty = true;
@@ -879,8 +889,7 @@ impl Session {
                     log::warn!("analysis failed for {path}: {error}");
                 }
                 ScanEvent::Finished { cancelled } => {
-                    self.browser.scan_status =
-                        if cancelled { "Scan cancelled".into() } else { String::new() };
+                    self.browser.scan_status = if cancelled { en!("Scan cancelled") } else { String::new() };
                     self.browser.scanner = None;
                     self.browser.dirty = true;
                 }
@@ -1118,7 +1127,7 @@ impl Session {
     /// Start recording the master, to `path` or a new file in the recordings folder.
     pub fn start_recording(&mut self, path: Option<PathBuf>) -> Result<PathBuf, String> {
         if self.engine.is_recording() {
-            return Err("already recording".into());
+            return Err(en!("already recording"));
         }
         let path = match path {
             Some(p) => p,
@@ -1136,10 +1145,10 @@ impl Session {
         });
         match &result {
             Ok(path) => {
-                self.set_status(format!("Recording to {}", path.display()));
+                self.set_status(en!("Recording to {path}", path = path.display()));
                 self.recording_path = Some(path.clone());
             }
-            Err(e) => self.set_status(format!("Cannot record: {e}")),
+            Err(e) => self.set_status(en!("Cannot record: {e}", e = e)),
         }
         result
     }
@@ -1148,12 +1157,12 @@ impl Session {
     pub fn stop_recording(&mut self) -> Option<PathBuf> {
         let saved = match self.engine.stop_recording() {
             Ok(Some(p)) => {
-                self.set_status(format!("Recording saved: {}", p.display()));
+                self.set_status(en!("Recording saved: {path}", path = p.display()));
                 Some(p)
             }
             Ok(None) => None,
             Err(e) => {
-                self.set_status(format!("Recording error: {e}"));
+                self.set_status(en!("Recording error: {e}", e = e));
                 None
             }
         };
@@ -1180,7 +1189,7 @@ impl Session {
     /// Start writing what [`Session::advance`] renders to a WAV file (offline sessions only).
     pub fn start_render(&mut self, path: &Path) -> Result<PathBuf, String> {
         if self.offline.is_none() {
-            return Err("rendering to a file needs an offline session; record the master instead".into());
+            return Err(en!("rendering to a file needs an offline session; record the master instead"));
         }
         let path = self.access.write(path)?;
         self.render.start(&path, self.sample_rate())?;

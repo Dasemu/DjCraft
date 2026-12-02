@@ -10,6 +10,7 @@ use djcraft_dsp::timecode::TimecodeFormat;
 use djcraft_dsp::timecode_position::{PositionStatus, LEAD_IN_SECS};
 use djcraft_engine::dvs::{DvsDeckShared, DvsMode, INPUT_PAIRS};
 use djcraft_engine::{EngineHandle, NUM_DECKS};
+use djcraft_i18n::{msg, tr, trf};
 use djcraft_session::dvs::DvsDeckSettings;
 use egui::{Color32, CornerRadius, RichText, Sense, Stroke, Vec2};
 use serde_json::json;
@@ -28,22 +29,22 @@ fn mode_color(mode: DvsMode) -> Color32 {
 /// like relative mode, and says so.
 fn effective(st: &DvsDeckShared) -> (DvsMode, &'static str) {
     match st.mode() {
-        DvsMode::Absolute if st.following.load(Ordering::Relaxed) => (DvsMode::Absolute, "ABS"),
-        DvsMode::Absolute => (DvsMode::Relative, "ABS›REL"),
-        m => (m, m.short_label()),
+        DvsMode::Absolute if st.following.load(Ordering::Relaxed) => (DvsMode::Absolute, tr("ABS")),
+        DvsMode::Absolute => (DvsMode::Relative, tr("ABS›REL")),
+        m => (m, tr(m.short_label())),
     }
 }
 
 fn mode_description(st: &DvsDeckShared) -> &'static str {
     match st.mode() {
-        DvsMode::Off => "Timecode control: internal transport.",
-        DvsMode::Relative => "Timecode control: relative (the record sets speed and direction).",
-        DvsMode::Through => "Timecode control: input pass-through (the input audio replaces the track).",
+        DvsMode::Off => tr("Timecode control: internal transport."),
+        DvsMode::Relative => tr("Timecode control: relative (the record sets speed and direction)."),
+        DvsMode::Through => tr("Timecode control: input pass-through (the input audio replaces the track)."),
         DvsMode::Absolute if st.following.load(Ordering::Relaxed) => {
-            "Timecode control: absolute (the needle position sets the track position)."
+            tr("Timecode control: absolute (the needle position sets the track position).")
         }
         DvsMode::Absolute => {
-            "Timecode control: absolute, but the needle position is not known yet, so the deck follows speed and direction only (relative)."
+            tr("Timecode control: absolute, but the needle position is not known yet, so the deck follows speed and direction only (relative).")
         }
     }
 }
@@ -70,13 +71,13 @@ pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) -> bool {
         // Requested absolute, running relative: outline in the absolute colour.
         btn = btn.stroke(Stroke::new(1.5_f32, mode_color(DvsMode::Absolute)));
     }
-    let resp = ui.add(btn).on_hover_text(format!(
-        "{}\nClick to cycle internal → absolute (DjCraft timecode) → relative → through.\n{}",
-        mode_description(st),
-        if signal {
-            format!("Signal OK, speed {:+.3}×", st.speed.get())
+    let resp = ui.add(btn).on_hover_text(trf!(
+        "{mode}\nClick to cycle internal → absolute (DjCraft timecode) → relative → through.\n{signal}",
+        mode = mode_description(st),
+        signal = if signal {
+            trf!("Signal OK, speed {speed}×", speed = format!("{:+.3}", st.speed.get()))
         } else {
-            "No timecode signal".into()
+            tr("No timecode signal").to_string()
         }
     ));
     let clicked = resp.clicked();
@@ -97,7 +98,7 @@ pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) -> bool {
 pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.separator();
     let active = app.config.audio.input_device.is_some();
-    egui::CollapsingHeader::new(RichText::new("Inputs / DVS").heading())
+    egui::CollapsingHeader::new(RichText::new(tr("Inputs / DVS")).heading())
         .id_salt("dvs_section")
         .default_open(active)
         .show(ui, |ui| section_body(app, ui));
@@ -105,9 +106,9 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 
 fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.label(
-        RichText::new(
+        RichText::new(tr(
             "Control decks with timecode records or CDs. Inputs 1/2 feed deck A, 3/4 deck B (configurable).",
-        )
+        ))
         .small()
         .color(theme::tokens().dim),
     );
@@ -115,14 +116,14 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         app.run("dvs.devices.refresh", json!({}));
     }
     egui::Grid::new("dvs_input_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-        ui.label("Input device");
-        let current = app.config.audio.input_device.clone().unwrap_or_else(|| "None (no input)".into());
+        ui.label(tr("Input device"));
+        let current = app.config.audio.input_device.clone().unwrap_or_else(|| tr("None (no input)").into());
         egui::ComboBox::from_id_salt("dvs_in_dev").selected_text(&current).width(300.0).show_ui(ui, |ui| {
-            if ui.selectable_label(app.config.audio.input_device.is_none(), "None (no input)").clicked() {
+            if ui.selectable_label(app.config.audio.input_device.is_none(), tr("None (no input)")).clicked() {
                 super::dispatch::set_setting(app, "audio.input_device", serde_json::Value::Null);
             }
             for d in app.dvs.devices.clone() {
-                let label = format!("{} ({} ch)", d.name, d.max_channels);
+                let label = trf!("{device} ({channels} ch)", device = d.name, channels = d.max_channels);
                 if ui
                     .selectable_label(app.config.audio.input_device.as_deref() == Some(&d.name), label)
                     .clicked()
@@ -133,9 +134,9 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         });
         ui.end_row();
 
-        ui.label("Input channels");
+        ui.label(tr("Input channels"));
         ui.horizontal(|ui| {
-            for (ch, label) in [(2u16, "2 (deck A)"), (4u16, "4 (decks A + B)")] {
+            for (ch, label) in [(2u16, tr("2 (deck A)")), (4u16, tr("4 (decks A + B)"))] {
                 if ui.selectable_label(app.config.audio.input_channels == ch, label).clicked()
                     && app.config.audio.input_channels != ch
                 {
@@ -145,7 +146,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         });
         ui.end_row();
 
-        ui.label("Input status");
+        ui.label(tr("Input status"));
         let shared = app.engine.shared().clone();
         let xruns = shared.dvs.total_xruns();
         match (&app.dvs.input, &app.dvs.error) {
@@ -153,12 +154,13 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 let active = shared.dvs.input_active.load(Ordering::Relaxed);
                 ui.vertical(|ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "{} · {} Hz · {} ch · {} · xruns {xruns}",
-                            s.device_name,
-                            s.sample_rate,
-                            s.channels,
-                            if active { "receiving" } else { "waiting for samples" }
+                        RichText::new(trf!(
+                            "{device} · {rate} Hz · {channels} ch · {state} · xruns {xruns}",
+                            device = s.device_name,
+                            rate = s.sample_rate,
+                            channels = s.channels,
+                            state = if active { tr("receiving") } else { tr("waiting for samples") },
+                            xruns = xruns
                         ))
                         .color(if active {
                             theme::tokens().good
@@ -168,19 +170,20 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     );
                     let d = &shared.dvs;
                     let conversion = if s.sample_rate == app.sample_rate() {
-                        "same rate as the output".to_string()
+                        tr("same rate as the output").to_string()
                     } else {
-                        format!("converted to {} Hz", app.sample_rate())
+                        trf!("converted to {rate} Hz", rate = app.sample_rate())
                     };
                     ui.label(
-                        RichText::new(format!(
-                            "Latency {:.1} ms (target {:.1} ms) · {conversion} · clock drift {:+.0} ppm · underruns {} · overruns {} · dropped blocks {}",
-                            d.input_latency_ms.get(),
-                            d.input_target_ms.get(),
-                            d.input_correction.get() as f64 * 1e6,
-                            d.input_underruns.load(Ordering::Relaxed),
-                            d.input_overruns.load(Ordering::Relaxed),
-                            d.input_overflows.load(Ordering::Relaxed),
+                        RichText::new(trf!(
+                            "Latency {latency} ms (target {target} ms) · {conversion} · clock drift {drift} ppm · underruns {underruns} · overruns {overruns} · dropped blocks {dropped}",
+                            latency = format!("{:.1}", d.input_latency_ms.get()),
+                            target = format!("{:.1}", d.input_target_ms.get()),
+                            conversion = conversion,
+                            drift = format!("{:+.0}", d.input_correction.get() as f64 * 1e6),
+                            underruns = d.input_underruns.load(Ordering::Relaxed),
+                            overruns = d.input_overruns.load(Ordering::Relaxed),
+                            dropped = d.input_overflows.load(Ordering::Relaxed),
                         ))
                         .small()
                         .color(theme::tokens().dim),
@@ -188,26 +191,26 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 });
             }
             (None, Some(e)) => {
-                ui.label(RichText::new(format!("Not available: {e}")).color(theme::tokens().bad));
+                ui.label(RichText::new(trf!("Not available: {e}", e = msg(e))).color(theme::tokens().bad));
             }
             (None, None) => {
-                ui.label(RichText::new("No input selected").color(theme::tokens().dim));
+                ui.label(RichText::new(tr("No input selected")).color(theme::tokens().dim));
             }
         }
         ui.end_row();
     });
     ui.horizontal(|ui| {
-        if ui.button("Reconnect input").clicked() {
+        if ui.button(tr("Reconnect input")).clicked() {
             app.run("dvs.input.reopen", json!({}));
         }
-        if ui.button("Rescan devices").clicked() {
+        if ui.button(tr("Rescan devices")).clicked() {
             app.run("dvs.devices.refresh", json!({}));
         }
     });
 
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        ui.label("Deck");
+        ui.label(tr("Deck"));
         for d in 0..app.visible_decks().min(NUM_DECKS) {
             ui.selectable_value(&mut app.view.dvs_deck, d, deck_letter(d).to_string());
         }
@@ -229,7 +232,7 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
     let before = s.clone();
     let mut mode_request = None;
     egui::Grid::new(("dvs_deck_grid", d)).num_columns(2).spacing([10.0, 5.0]).show(ui, |ui| {
-        ui.label("Mode");
+        ui.label(tr("Mode"));
         ui.horizontal(|ui| {
             let mode = app.engine.shared().dvs.decks.get(d).map(|s| s.mode()).unwrap_or_default();
             let code = s.format().has_position_code();
@@ -237,10 +240,10 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
                 let enabled = m != DvsMode::Absolute || code;
                 let resp = ui.add_enabled(enabled, egui::SelectableLabel::new(mode == m, m.short_label()));
                 let resp = if enabled {
-                    resp.on_hover_text(m.label())
+                    resp.on_hover_text(tr(m.label()))
                 } else {
                     resp.on_disabled_hover_text(
-                        "Absolute mode needs the DjCraft timecode signal. Commercial timecode records work in relative mode only.",
+                        tr("Absolute mode needs the DjCraft timecode signal. Commercial timecode records work in relative mode only."),
                     )
                 };
                 if resp.clicked() {
@@ -250,15 +253,15 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
         });
         ui.end_row();
 
-        ui.label("Input");
+        ui.label(tr("Input"));
         let pair_label = |p: Option<u8>| match p {
-            Some(p) => format!("Inputs {}/{}", p * 2 + 1, p * 2 + 2),
-            None => "None".to_string(),
+            Some(p) => trf!("Inputs {first}/{second}", first = p * 2 + 1, second = p * 2 + 2),
+            None => tr("None").to_string(),
         };
         egui::ComboBox::from_id_salt(("dvs_pair", d)).selected_text(pair_label(s.input_pair)).show_ui(
             ui,
             |ui| {
-                ui.selectable_value(&mut s.input_pair, None, "None");
+                ui.selectable_value(&mut s.input_pair, None, tr("None"));
                 for p in 0..INPUT_PAIRS as u8 {
                     ui.selectable_value(&mut s.input_pair, Some(p), pair_label(Some(p)));
                 }
@@ -266,13 +269,13 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
         );
         ui.end_row();
 
-        ui.label("Timecode");
+        ui.label(tr("Timecode"));
         let fmt = s.format();
-        egui::ComboBox::from_id_salt(("dvs_fmt", d)).selected_text(fmt.label()).width(240.0).show_ui(
+        egui::ComboBox::from_id_salt(("dvs_fmt", d)).selected_text(tr(fmt.label())).width(240.0).show_ui(
             ui,
             |ui| {
                 for f in TimecodeFormat::ALL {
-                    if ui.selectable_label(fmt == f, f.label()).clicked() {
+                    if ui.selectable_label(fmt == f, tr(f.label())).clicked() {
                         s.timecode = f.id().into();
                     }
                 }
@@ -281,33 +284,33 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
         ui.end_row();
 
         if s.format() == TimecodeFormat::Custom {
-            ui.label("Carrier");
+            ui.label(tr("Carrier"));
             ui.add(egui::DragValue::new(&mut s.custom_hz).range(100.0..=10_000.0).speed(5.0).suffix(" Hz"));
             ui.end_row();
         }
 
-        ui.label("Record speed");
+        ui.label(tr("Record speed"));
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut s.rpm45, false, "33⅓ rpm");
-            ui.selectable_value(&mut s.rpm45, true, "45 rpm");
+            ui.selectable_value(&mut s.rpm45, false, tr("33⅓ rpm"));
+            ui.selectable_value(&mut s.rpm45, true, tr("45 rpm"));
         });
         ui.end_row();
 
-        ui.label("Channels");
+        ui.label(tr("Channels"));
         ui.horizontal(|ui| {
-            ui.checkbox(&mut s.swap, "Swap L/R");
-            ui.checkbox(&mut s.invert, "Invert phase");
+            ui.checkbox(&mut s.swap, tr("Swap L/R"));
+            ui.checkbox(&mut s.invert, tr("Invert phase"));
         });
         ui.end_row();
 
-        ui.label("Pitch");
-        ui.checkbox(&mut s.software_pitch, "Tempo slider multiplies record speed")
-            .on_hover_text("Off: the record has full control of speed (default).");
+        ui.label(tr("Pitch"));
+        ui.checkbox(&mut s.software_pitch, tr("Tempo slider multiplies record speed"))
+            .on_hover_text(tr("Off: the record has full control of speed (default)."));
         ui.end_row();
 
-        ui.label("Threshold");
-        ui.add(egui::Slider::new(&mut s.threshold_db, -80.0..=-20.0).suffix(" dBFS")).on_hover_text(
-            "Minimum input level accepted as timecode. Lower it for quiet phono-level inputs.",
+        ui.label(tr("Threshold"));
+        ui.add(egui::Slider::new(&mut s.threshold_db, -80.0..=-20.0).suffix(tr(" dBFS"))).on_hover_text(
+            tr("Minimum input level accepted as timecode. Lower it for quiet phono-level inputs."),
         );
         ui.end_row();
     });
@@ -387,16 +390,19 @@ fn scope(app: &DjCraftApp, ui: &mut egui::Ui, d: usize) {
             }
         }
         ui.label(
-            RichText::new(if signal { format!("{speed:+.3}×") } else { "no signal".into() })
+            RichText::new(if signal { format!("{speed:+.3}×") } else { tr("no signal").into() })
                 .monospace()
                 .strong()
                 .color(if signal { theme::tokens().dvs_signal } else { theme::tokens().dvs_lost }),
         );
         ui.label(
-            RichText::new(format!("level {level:5.1} dBFS")).small().monospace().color(theme::tokens().dim),
+            RichText::new(trf!("level {level} dBFS", level = format!("{level:5.1}")))
+                .small()
+                .monospace()
+                .color(theme::tokens().dim),
         );
         ui.label(
-            RichText::new(format!("quality {:3.0} %", quality * 100.0))
+            RichText::new(trf!("quality {percent} %", percent = format!("{:3.0}", quality * 100.0)))
                 .small()
                 .monospace()
                 .color(theme::tokens().dim),
@@ -416,22 +422,25 @@ fn position_readout(ui: &mut egui::Ui, st: &DvsDeckShared) {
         (PositionStatus::Locked, Some(rec)) => {
             let t = rec - LEAD_IN_SECS;
             if t < 0.0 {
-                format!("lead-in {:.1} s", -t)
+                trf!("lead-in {seconds} s", seconds = format!("{:.1}", -t))
             } else {
-                format!("needle {}:{:06.3}", (t / 60.0).floor() as u64, t % 60.0)
+                trf!("needle {time}", time = format!("{}:{:06.3}", (t / 60.0).floor() as u64, t % 60.0))
             }
         }
-        (PositionStatus::NoSignal, _) => "needle: no signal".into(),
-        _ => "needle: reading position…".into(),
+        (PositionStatus::NoSignal, _) => tr("needle: no signal").into(),
+        _ => tr("needle: reading position…").into(),
     };
     let color = if shown == DvsMode::Absolute { theme::tokens().dvs_absolute } else { theme::tokens().dim };
     ui.label(RichText::new(text).small().monospace().color(color));
     if status == PositionStatus::Locked {
         ui.label(
-            RichText::new(format!("confidence {:3.0} %", st.confidence.get() * 100.0))
-                .small()
-                .monospace()
-                .color(theme::tokens().dim),
+            RichText::new(trf!(
+                "confidence {percent} %",
+                percent = format!("{:3.0}", st.confidence.get() * 100.0)
+            ))
+            .small()
+            .monospace()
+            .color(theme::tokens().dim),
         );
     }
     if let Some(w) = st.wiring().filter(|w| w.reversed()) {

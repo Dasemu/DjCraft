@@ -56,6 +56,10 @@ pub struct AppConfig {
     pub stems: crate::stems::StemSettings,
     /// Video decks: mixer and output window settings.
     pub video: crate::video::VideoSettings,
+    // Translations: begin
+    /// Interface language: `auto` (the system language) or a language code (`es`, `pt-br`).
+    pub language: String,
+    // Translations: end
 }
 
 impl Default for AppConfig {
@@ -84,6 +88,7 @@ impl Default for AppConfig {
             plugins: crate::plugins::PluginSettings::default(),
             stems: crate::stems::StemSettings::default(),
             video: crate::video::VideoSettings::default(),
+            language: djcraft_i18n::AUTO.into(), // Translations
         }
     }
 }

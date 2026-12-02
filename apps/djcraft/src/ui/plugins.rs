@@ -7,6 +7,7 @@ use crate::app::DjCraftApp;
 use djcraft_clap_host::{ParamInfo, PluginDescriptor};
 use djcraft_dsp::plugin::PluginFault;
 use djcraft_engine::FxTarget;
+use djcraft_i18n::{en, tr, trnf};
 use egui::{Color32, RichText};
 use serde_json::json;
 
@@ -28,11 +29,13 @@ pub fn selector_entries(
     ui.separator();
     if list.is_empty() {
         ui.label(
-            RichText::new("No CLAP plugins found (Settings → Plugins)").small().color(theme::tokens().dim),
+            RichText::new(tr("No CLAP plugins found (Settings → Plugins)"))
+                .small()
+                .color(theme::tokens().dim),
         );
         return;
     }
-    ui.label(RichText::new("CLAP plugins").small().color(theme::tokens().dim));
+    ui.label(RichText::new(tr("CLAP plugins")).small().color(theme::tokens().dim));
     for p in list {
         let on = current.as_ref().is_some_and(|(id, _)| *id == p.id);
         let r = ui.selectable_label(on, &p.name).on_hover_text(format!("{} ({})", p.vendor, p.id));
@@ -108,28 +111,32 @@ pub fn slot_panel(
     let mut retry = false;
     match (loaded, fault) {
         (false, _) => {
-            let msg = error.clone().unwrap_or_else(|| "Plugin failed to load".into());
-            ui.label(RichText::new("Plugin failed").small().color(theme::tokens().bad)).on_hover_text(msg);
+            let msg =
+                error.as_deref().map_or_else(|| tr("Plugin failed to load").to_string(), djcraft_i18n::msg);
+            ui.label(RichText::new(tr("Plugin failed")).small().color(theme::tokens().bad))
+                .on_hover_text(msg);
         }
         (true, PluginFault::Error) => {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Plugin failed: bypassed").small().color(theme::tokens().bad))
-                    .on_hover_text("The plugin reported a processing error. The slot passes the dry signal.");
-                retry = ui.small_button("Retry").clicked();
+                ui.label(RichText::new(tr("Plugin failed: bypassed")).small().color(theme::tokens().bad))
+                    .on_hover_text(tr(
+                        "The plugin reported a processing error. The slot passes the dry signal.",
+                    ));
+                retry = ui.small_button(tr("Retry")).clicked();
             });
         }
         (true, PluginFault::NonFinite) => {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Bad output silenced").small().color(theme::tokens().warn))
-                    .on_hover_text(
+                ui.label(RichText::new(tr("Bad output silenced")).small().color(theme::tokens().warn))
+                    .on_hover_text(tr(
                         "The plugin produced invalid samples (NaN or infinity); those blocks were silenced.",
-                    );
-                retry = ui.small_button("Reset").clicked();
+                    ));
+                retry = ui.small_button(tr("Reset")).clicked();
             });
         }
         (true, PluginFault::None) => {
             if let Some(w) = &error {
-                ui.label(RichText::new("State not restored").small().color(theme::tokens().warn))
+                ui.label(RichText::new(tr("State not restored")).small().color(theme::tokens().warn))
                     .on_hover_text(w);
             }
         }
@@ -163,13 +170,15 @@ pub fn slot_panel(
             }
         }
         let mut m = mix;
-        if widgets::knob_colored(ui, &mut m, 0.0, 1.0, 0.5, "Mix", 24.0, accent, false).changed() {
+        if widgets::knob_colored(ui, &mut m, 0.0, 1.0, 0.5, tr("Mix"), 24.0, accent, false).changed() {
             new_mix = Some(m);
         }
         if !params.is_empty() {
-            ui.menu_button(RichText::new("More").small(), |ui| {
+            ui.menu_button(RichText::new(tr("More")).small(), |ui| {
                 ui.label(
-                    RichText::new(format!("Latency: {latency} samples")).small().color(theme::tokens().dim),
+                    RichText::new(trnf!(latency, "Latency: {n} sample", "Latency: {n} samples"))
+                        .small()
+                        .color(theme::tokens().dim),
                 );
                 egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     for (p, text) in params.iter().zip(texts.iter()) {
@@ -181,7 +190,7 @@ pub fn slot_panel(
                 });
             })
             .response
-            .on_hover_text("All plugin parameters");
+            .on_hover_text(tr("All plugin parameters"));
         }
     });
     for (id, v) in changes {
@@ -195,7 +204,7 @@ pub fn slot_panel(
 /// Settings → Plugins.
 pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.separator();
-    egui::CollapsingHeader::new(RichText::new("Plugins (CLAP)").heading())
+    egui::CollapsingHeader::new(RichText::new(tr("Plugins (CLAP)")).heading())
         .id_salt("plugins_section")
         .default_open(false)
         .show(ui, |ui| section_body(app, ui));
@@ -203,24 +212,27 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 
 fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.label(
-        RichText::new(
+        RichText::new(tr(
             "CLAP effect plugins can be loaded into deck and master effect slots. Plugins run inside \
              DjCraft: a plugin that crashes takes DjCraft with it. Plugin windows are not shown; \
              parameters are edited in the slot.",
-        )
+        ))
         .small()
         .color(theme::tokens().dim),
     );
-    ui.label(RichText::new("Standard folders").strong());
+    ui.label(RichText::new(tr("Standard folders")).strong());
     for d in djcraft_clap_host::default_search_paths() {
         ui.label(RichText::new(d.display().to_string()).small().color(theme::tokens().dim));
     }
-    ui.label(RichText::new("Your folders").strong());
+    ui.label(RichText::new(tr("Your folders")).strong());
     let mut remove = None;
     for (i, d) in app.config.plugins.folders.iter().enumerate() {
         ui.horizontal(|ui| {
             ui.label(RichText::new(d.display().to_string()).small());
-            if ui.small_button("Remove").on_hover_text("Remove this folder from the plugin search").clicked()
+            if ui
+                .small_button(tr("Remove"))
+                .on_hover_text(tr("Remove this folder from the plugin search"))
+                .clicked()
             {
                 remove = Some(i);
             }
@@ -231,33 +243,37 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     }
     let mut rescan = false;
     ui.horizontal(|ui| {
-        if ui.button("Add folder…").clicked() {
+        if ui.button(tr("Add folder…")).clicked() {
             if let Some(d) = rfd::FileDialog::new().pick_folder() {
                 app.run("fx.plugin.scan", json!({"path": super::dispatch::path_arg(&d)}));
             }
         }
-        if ui.button("Rescan").on_hover_text("Load every plugin again, including ones that failed").clicked()
+        if ui
+            .button(tr("Rescan"))
+            .on_hover_text(tr("Load every plugin again, including ones that failed"))
+            .clicked()
         {
             rescan = true;
         }
     });
     if rescan {
         app.run("fx.plugin.scan", json!({"force": true}));
-        let msg = format!(
-            "Plugin scan: {} found, {} failed",
-            app.plugins.report.plugins.len(),
-            app.plugins.report.failures.len()
+        let msg = en!(
+            "Plugin scan: {found} found, {failed} failed",
+            found = app.plugins.report.plugins.len(),
+            failed = app.plugins.report.failures.len()
         );
         app.set_status(msg);
     }
 
     let report = &app.plugins.report;
     ui.label(
-        RichText::new(format!(
-            "{} plugins found ({} loaded in the last scan, {} from the cache)",
+        RichText::new(trnf!(
             report.plugins.len(),
-            report.loaded,
-            report.cached
+            "{n} plugin found ({loaded} loaded in the last scan, {cached} from the cache)",
+            "{n} plugins found ({loaded} loaded in the last scan, {cached} from the cache)",
+            loaded = report.loaded,
+            cached = report.cached
         ))
         .small(),
     );
@@ -266,16 +282,19 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             ui.label(&p.name);
             ui.label(RichText::new(&p.vendor).small().color(theme::tokens().dim));
             if p.is_effect() {
-                ui.label(RichText::new("effect").small().color(theme::tokens().good));
+                ui.label(RichText::new(tr("effect")).small().color(theme::tokens().good));
             } else {
-                ui.label(RichText::new("not an effect: not supported").small().color(theme::tokens().dim));
+                ui.label(
+                    RichText::new(tr("not an effect: not supported")).small().color(theme::tokens().dim),
+                );
             }
             ui.end_row();
         }
     });
     if !report.failures.is_empty() {
         ui.label(
-            RichText::new(format!("{} could not be used", report.failures.len())).color(theme::tokens().bad),
+            RichText::new(trnf!(report.failures.len(), "{n} could not be used", "{n} could not be used"))
+                .color(theme::tokens().bad),
         );
         for f in &report.failures {
             ui.label(
@@ -287,9 +306,11 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     }
 
     ui.separator();
-    ui.label(RichText::new("Master effects").strong());
+    ui.label(RichText::new(tr("Master effects")).strong());
     ui.label(
-        RichText::new("Effects on the master output, after the mixer.").small().color(theme::tokens().dim),
+        RichText::new(tr("Effects on the master output, after the mixer."))
+            .small()
+            .color(theme::tokens().dim),
     );
     super::fx::chain(app, ui, FxTarget::Master, theme::tokens().accent);
 }

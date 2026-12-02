@@ -5,6 +5,7 @@
 //! roots apply to them too.
 
 use crate::app::DjCraftApp;
+use djcraft_i18n::en;
 use djcraft_midi::{Action, OutputState};
 use djcraft_session::registry::{always, opt, req, CommandSpec, Effect, ParamType};
 use serde_json::{json, Value};
@@ -86,10 +87,10 @@ pub fn output_state_id(state: OutputState) -> String {
 fn output_state(id: &str) -> Result<OutputState, String> {
     OutputState::ALL.into_iter().find(|s| output_state_id(*s) == id).ok_or_else(|| {
         let ids: Vec<String> = OutputState::ALL.iter().map(|s| output_state_id(*s)).collect();
-        format!(
-            "unknown output state `{}`; one of {}",
-            id.chars().take(40).collect::<String>(),
-            ids.join(", ")
+        en!(
+            "unknown output state `{state}`; one of {states}",
+            state = id.chars().take(40).collect::<String>(),
+            states = ids.join(", ")
         )
     })
 }
@@ -144,7 +145,7 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
                 "device" => Some(
                     a.opt_text("name")
                         .filter(|n| !n.is_empty())
-                        .ok_or("mode device needs a `name`")?
+                        .ok_or(en!("mode device needs a `name`"))?
                         .to_string(),
                 ),
                 _ => None,
@@ -187,7 +188,7 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
         enabled: always,
         run: |app, a| {
             let path = app.session.access.read(&a.path("path")?)?;
-            djcraft_midi::Mapping::load(&path).map_err(|e| format!("mapping load failed: {e}"))?;
+            djcraft_midi::Mapping::load(&path).map_err(|e| en!("mapping load failed: {e}", e = e))?;
             app.session.config.midi_mapping = Some(path);
             app.session.save_config();
             app.load_midi_mapping();
@@ -203,7 +204,7 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
         enabled: always,
         run: |app, a| {
             let path = app.session.access.write(&a.path("path")?)?;
-            app.midi.mapping.save(&path).map_err(|e| format!("mapping export failed: {e}"))?;
+            app.midi.mapping.save(&path).map_err(|e| en!("mapping export failed: {e}", e = e))?;
             Ok(json!({"path": path.display().to_string()}))
         },
     },
@@ -230,7 +231,7 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
         run: |app, a| {
             let i = a.index("index")?;
             if i >= app.midi.mapping.controls.len() {
-                return Err(format!("the mapping has {} bindings", app.midi.mapping.controls.len()));
+                return Err(en!("the mapping has {n} bindings", n = app.midi.mapping.controls.len()));
             }
             app.midi.mapping.controls.remove(i);
             app.midi.dispatcher = djcraft_midi::Dispatcher::new(&app.midi.mapping);
@@ -263,10 +264,10 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
         run: |app, a| {
             let id = a.text("action")?;
             let l = learnable_by_id(id).ok_or_else(|| {
-                format!("unknown action `{}`; the MIDI window lists them", id.chars().take(40).collect::<String>())
+                en!("unknown action `{action}`; the MIDI window lists them", action = id.chars().take(40).collect::<String>())
             })?;
             let deck = a.opt_deck("deck").unwrap_or(app.midi.learn_deck);
-            let index = if l.indexed { a.opt_int("index").ok_or("this action needs an `index`")? as usize - 1 } else { 0 };
+            let index = if l.indexed { a.opt_int("index").ok_or(en!("this action needs an `index`"))? as usize - 1 } else { 0 };
             app.midi.learn = Some((l.make)(deck, index));
             app.midi.feedback.learn = None;
             Ok(json!({"waiting": true}))
@@ -315,7 +316,7 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
             if app.midi.feedback.out.is_some() {
                 Ok(())
             } else {
-                Err("no MIDI output is connected".into())
+                Err(en!("no MIDI output is connected"))
             }
         },
         run: |app, _| {
@@ -345,7 +346,7 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
         run: |app, a| {
             let path = app.session.access.write(&a.path("path")?)?;
             app.themes.export_current(&path)?;
-            app.set_status(format!("Theme exported to {}", path.display()));
+            app.set_status(en!("Theme exported to {path}", path = path.display()));
             Ok(json!({"path": path.display().to_string()}))
         },
     },
@@ -359,7 +360,7 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
         run: |app, _| {
             app.themes.open_folder()?;
             let dir = app.themes.dir().display().to_string();
-            app.set_status(format!("Themes folder: {dir}"));
+            app.set_status(en!("Themes folder: {dir}", dir = dir));
             Ok(json!({"folder": dir}))
         },
     },

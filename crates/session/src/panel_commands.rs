@@ -11,6 +11,7 @@ use crate::registry::{always, opt, req, CommandSpec, Effect, ParamSpec, ParamTyp
 use crate::{inspect, settings, Session, SidebarTab};
 use djcraft_engine::track::NUM_HOT_CUES;
 use djcraft_engine::{Command, NUM_SAMPLER_PADS};
+use djcraft_i18n::en;
 use djcraft_library::{SmartPlaylist, SortBy, TrackQuery};
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -85,7 +86,7 @@ fn tab_id(t: SidebarTab) -> &'static str {
 fn label_arg(a: &crate::registry::Args) -> Result<Option<String>, String> {
     match a.opt_text("label") {
         Some(l) if l.chars().count() > MAX_LABEL_CHARS => {
-            Err(format!("`label` is at most {MAX_LABEL_CHARS} characters"))
+            Err(en!("`label` is at most {MAX_LABEL_CHARS} characters", MAX_LABEL_CHARS = MAX_LABEL_CHARS))
         }
         Some(l) => Ok(Some(l.to_string())),
         None => Ok(None),
@@ -94,7 +95,7 @@ fn label_arg(a: &crate::registry::Args) -> Result<Option<String>, String> {
 
 /// Run a library change and report a database error as the command's error.
 fn db<T>(r: Result<T, impl std::fmt::Display>) -> Result<T, String> {
-    r.map_err(|e| format!("library: {e}"))
+    r.map_err(|e| en!("library: {e}", e = e))
 }
 
 /// The panel and settings commands.
@@ -122,7 +123,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let d = a.deck("deck")?;
             let rate = a.number("rate")?;
-            let deck = s.decks.get_mut(d).ok_or("no such deck")?;
+            let deck = s.decks.get_mut(d).ok_or(en!("no such deck"))?;
             if (rate - 1.0).abs() < 1e-9 {
                 deck.jog_last_time = None;
                 // A held bend button keeps the speed it set.
@@ -163,7 +164,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let d = a.deck("deck")?;
-            let deck = s.decks.get_mut(d).ok_or("no such deck")?;
+            let deck = s.decks.get_mut(d).ok_or(en!("no such deck"))?;
             if let Some(v) = a.opt_bool("fx") {
                 deck.show_fx = v;
             }
@@ -197,7 +198,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 .decks
                 .get_mut(d)
                 .and_then(|k| k.perf.cue_meta.get_mut(i))
-                .ok_or("no such hot cue")?;
+                .ok_or(en!("no such hot cue"))?;
             if let Some(l) = label {
                 meta.label = l;
             }
@@ -249,7 +250,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                     l.label = label;
                     ok()
                 }
-                _ => Err("that saved loop slot is empty".into()),
+                _ => Err(en!("that saved loop slot is empty")),
             }
         },
     },
@@ -289,7 +290,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let i = a.index("pad")?;
-            let pad = s.pads.get_mut(i).ok_or("no such pad")?;
+            let pad = s.pads.get_mut(i).ok_or(en!("no such pad"))?;
             pad.looped = a.opt_bool("on").unwrap_or(!pad.looped);
             let on = pad.looped;
             s.send(Command::SamplerLoop(i, on));
@@ -306,7 +307,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let i = a.index("pad")?;
             let v = a.number("value")? as f32;
-            s.pads.get_mut(i).ok_or("no such pad")?.volume = v;
+            s.pads.get_mut(i).ok_or(en!("no such pad"))?.volume = v;
             s.send(Command::SamplerVolume(i, v));
             ok()
         },
@@ -320,11 +321,11 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             if s.access.is_refused() {
-                return Err(format!("automation path rejected: {}", s.access.describe()));
+                return Err(en!("automation path rejected: {describe}", describe = s.access.describe()));
             }
             let i = a.index("index")?;
             if i >= s.config.plugins.folders.len() {
-                return Err("no such plugin folder; see fx.plugin.list".into());
+                return Err(en!("no such plugin folder; see fx.plugin.list"));
             }
             crate::plugins::remove_folder(s, i);
             Ok(crate::plugins::list_json(s))
@@ -342,7 +343,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let by = sort_by(a.text("by")?).ok_or("unknown column")?;
+            let by = sort_by(a.text("by")?).ok_or(en!("unknown column"))?;
             s.browser.query.sort = by;
             s.browser.query.descending = a.bool_or("descending", false);
             s.browser.dirty = true;
@@ -386,7 +387,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             if let Some(on) = a.opt_bool("bpm_match") {
                 let bpm = s.engine.shared().decks.get(focused).map_or(0.0, |d| d.bpm.get());
                 if on && bpm <= 0.0 {
-                    return Err("the focused deck has no tempo to match".into());
+                    return Err(en!("the focused deck has no tempo to match"));
                 }
                 s.browser.query.bpm_range = on.then_some((bpm * 0.92, bpm * 1.08));
             }
@@ -406,7 +407,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             s.refresh_browser_if_dirty();
             let i = a.index("index")?;
             if i >= s.browser.rows.len() {
-                return Err(format!("the browser has {} rows", s.browser.rows.len()));
+                return Err(en!("the browser has {rows} rows", rows = s.browser.rows.len()));
             }
             s.browser.selected = Some(i);
             Ok(json!({"selected": i + 1, "track": s.browser.rows.get(i).map(inspect::track)}))
@@ -420,7 +421,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let tab = tab_of(a.text("tab")?).ok_or("unknown tab")?;
+            let tab = tab_of(a.text("tab")?).ok_or(en!("unknown tab"))?;
             s.browser.tab = tab;
             if tab == SidebarTab::History {
                 s.browser.dirty = true;
@@ -442,7 +443,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let name = a.text("name")?.trim().to_string();
             if name.is_empty() {
-                return Err("a playlist needs a name".into());
+                return Err(en!("a playlist needs a name"));
             }
             let id = db(s.library.lock().create_playlist(&name))?;
             s.browser.query.playlist = Some(id);
@@ -461,7 +462,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let name = a.text("name")?.trim().to_string();
             if name.is_empty() {
-                return Err("a playlist needs a name".into());
+                return Err(en!("a playlist needs a name"));
             }
             db(s.library.lock().rename_playlist(a.int("playlist")?, &name))?;
             s.browser.dirty = true;
@@ -497,7 +498,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             db(s.library.lock().add_to_playlist(pl, id))?;
             s.browser.dirty = true;
             let name = s.browser.playlists.iter().find(|p| p.id == pl).map(|p| p.name.clone());
-            s.set_status(format!("Added to {}", name.unwrap_or_else(|| "the playlist".into())));
+            s.set_status(en!("Added to {playlist}", playlist = name.unwrap_or_else(|| "the playlist".into())));
             ok()
         },
     },
@@ -546,7 +547,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         help: "Stop the running library scan or analysis.",
         params: &[],
         effect: Effect::Changes,
-        enabled: |s| if s.browser.scanner.is_some() { Ok(()) } else { Err("no scan is running".into()) },
+        enabled: |s| if s.browser.scanner.is_some() { Ok(()) } else { Err(en!("no scan is running")) },
         run: |s, _| {
             if let Some(sc) = &s.browser.scanner {
                 sc.cancel();
@@ -575,19 +576,19 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                         limit: 1_000_000,
                         ..Default::default()
                     };
-                    (name.ok_or("no such playlist")?, db(s.library.lock().query(&q))?)
+                    (name.ok_or(en!("no such playlist"))?, db(s.library.lock().query(&q))?)
                 }
                 (None, Some(id)) => {
                     let sp = s.browser.smart_lists.iter().find(|p| p.id == id).cloned();
-                    let sp = sp.ok_or("no such smart playlist")?;
+                    let sp = sp.ok_or(en!("no such smart playlist"))?;
                     let rows = db(s.library.lock().evaluate(&sp))?;
                     (sp.name, rows)
                 }
-                _ => return Err("give exactly one of `playlist` and `smart`".into()),
+                _ => return Err(en!("give exactly one of `playlist` and `smart`")),
             };
             let dest = s.access.write(&a.path("path")?)?;
-            djcraft_library::import::write_m3u8(&name, &rows, &dest).map_err(|e| format!("export failed: {e}"))?;
-            s.set_status(format!("Exported {} tracks to {}", rows.len(), dest.display()));
+            djcraft_library::import::write_m3u8(&name, &rows, &dest).map_err(|e| en!("export failed: {e}", e = e))?;
+            s.set_status(en!("Exported {rows} tracks to {dest}", rows = rows.len(), dest = dest.display()));
             Ok(json!({"tracks": rows.len(), "path": dest.display().to_string()}))
         },
     },
@@ -605,12 +606,12 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let name = a.text("name")?.trim().to_string();
             if name.is_empty() {
-                return Err("a smart playlist needs a name".into());
+                return Err(en!("a smart playlist needs a name"));
             }
             let mut sp: SmartPlaylist = serde_json::from_value(a.json("definition")?.clone())
-                .map_err(|e| format!("`definition` is not a smart playlist: {e}"))?;
+                .map_err(|e| en!("`definition` is not a smart playlist: {e}", e = e))?;
             if sp.rules.len() > 64 {
-                return Err("a smart playlist has at most 64 rules".into());
+                return Err(en!("a smart playlist has at most 64 rules"));
             }
             sp.name = name;
             let id = match a.opt_int("id") {
@@ -677,7 +678,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let id = a.int("track_id")?;
             if s.library.lock().track(id).ok().flatten().is_none() {
-                return Err(format!("no track with id {id}"));
+                return Err(en!("no track with id {id}", id = id));
             }
             s.queue_insert(a.index("index")?, id);
             s.refresh_queue();
@@ -733,10 +734,10 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, _| {
             if !s.persist_config || s.access.is_confined() {
-                return Err("this session does not use the stem cache folder".into());
+                return Err(en!("this session does not use the stem cache folder"));
             }
-            crate::stems::cache(s).clear().map_err(|e| format!("could not clear the stem cache: {e}"))?;
-            s.set_status("Stem cache cleared");
+            crate::stems::cache(s).clear().map_err(|e| en!("could not clear the stem cache: {e}", e = e))?;
+            s.set_status(en!("Stem cache cleared"));
             ok()
         },
     },

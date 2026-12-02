@@ -7,6 +7,9 @@ mod app;
 mod command_coverage;
 #[cfg(test)]
 mod control_tests;
+// Translations: the English key list for craft-i18n (`i18n/en/djcraft.tsv`).
+#[cfg(test)]
+mod i18n_keys;
 mod keyboard;
 mod midi_feedback;
 mod performance;
@@ -43,9 +46,13 @@ fn parse_args() -> CliArgs {
         let s = a.to_string_lossy();
         match s.as_ref() {
             "-h" | "--help" => {
+                djcraft_i18n::set_language(djcraft_i18n::AUTO).ok();
                 println!(
-                    "DjCraft {}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  --import-rekordbox <XML>  import a Rekordbox XML export\n  --import-itunes <XML>     import an iTunes / Apple Music Library.xml\n  --import-m3u <FILE>       import an M3U / M3U8 playlist\n  --import-serato <DIR>     import Serato crates (_Serato_ folder or its drive)\n  --control <PORT>    serve the JSON control channel on 127.0.0.1 (0 = any free port)\n  --automation-read-root <DIR>   folder the control channel may read (repeatable)\n  --automation-write-root <DIR>  folder the control channel may write (repeatable)\n  -h, --help          show this help\n  -V, --version       show version",
-                    env!("CARGO_PKG_VERSION")
+                    "{}",
+                    djcraft_i18n::trf!(
+                        "DjCraft {version}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  --import-rekordbox <XML>  import a Rekordbox XML export\n  --import-itunes <XML>     import an iTunes / Apple Music Library.xml\n  --import-m3u <FILE>       import an M3U / M3U8 playlist\n  --import-serato <DIR>     import Serato crates (_Serato_ folder or its drive)\n  --control <PORT>    serve the JSON control channel on 127.0.0.1 (0 = any free port)\n  --automation-read-root <DIR>   folder the control channel may read (repeatable)\n  --automation-write-root <DIR>  folder the control channel may write (repeatable)\n  -h, --help          show this help\n  -V, --version       show version",
+                        version = env!("CARGO_PKG_VERSION")
+                    )
                 );
                 std::process::exit(0);
             }
@@ -56,7 +63,10 @@ fn parse_args() -> CliArgs {
             "--control" => match args.next().and_then(|p| p.to_string_lossy().parse::<u16>().ok()) {
                 Some(port) => out.control_port = Some(port),
                 None => {
-                    eprintln!("djcraft: --control needs a port number (0 = any free port)");
+                    eprintln!(
+                        "djcraft: {}",
+                        djcraft_i18n::tr("--control needs a port number (0 = any free port)")
+                    );
                     std::process::exit(2);
                 }
             },
@@ -64,7 +74,7 @@ fn parse_args() -> CliArgs {
                 Some(d) if s.as_ref() == "--automation-read-root" => out.read_roots.push(d.into()),
                 Some(d) => out.write_roots.push(d.into()),
                 None => {
-                    eprintln!("djcraft: {s} needs a folder");
+                    eprintln!("djcraft: {}", djcraft_i18n::trf!("{option} needs a folder", option = s));
                     std::process::exit(2);
                 }
             },

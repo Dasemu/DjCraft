@@ -7,6 +7,7 @@
 
 use crate::config::Paths;
 use crossbeam_channel::{Receiver, Sender};
+use djcraft_i18n::en;
 use djcraft_midi::{Action, ControlEvent, Dispatcher, Mapping, MidiConnection, RawMidi};
 use djcraft_session::control::ControlServer;
 use djcraft_session::{FileAccess, Session, SessionOptions};
@@ -190,7 +191,7 @@ impl DjCraftApp {
             }
             Err(e) => {
                 log::error!("{e}");
-                self.set_status(format!("Control channel not started: {e}"));
+                self.set_status(en!("Control channel not started: {e}", e = e));
             }
         }
     }
@@ -311,7 +312,7 @@ impl DjCraftApp {
             Some(p) => match Mapping::load(p) {
                 Ok(m) => m,
                 Err(e) => {
-                    self.midi.error = Some(format!("mapping load failed: {e}"));
+                    self.midi.error = Some(en!("Mapping load failed: {e}", e = e));
                     djcraft_midi::mapping::default_mapping()
                 }
             },
@@ -331,9 +332,9 @@ impl DjCraftApp {
                 self.midi.mapping_path = Some(path.clone());
                 self.session.config.midi_mapping = Some(path);
                 self.session.save_config();
-                self.set_status("MIDI mapping saved");
+                self.set_status(en!("MIDI mapping saved"));
             }
-            Err(e) => self.set_status(format!("Mapping save failed: {e}")),
+            Err(e) => self.set_status(en!("Mapping save failed: {e}", e = e)),
         }
     }
 
@@ -397,7 +398,7 @@ impl DjCraftApp {
                     self.midi.mapping.bind(kind, channel, number, None, control);
                     self.midi.dispatcher = Dispatcher::new(&self.midi.mapping);
                     self.midi.learn = None;
-                    self.set_status(format!("Learned {action:?}"));
+                    self.set_status(en!("Learned {action}", action = format!("{action:?}")));
                 }
                 continue;
             }
