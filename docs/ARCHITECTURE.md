@@ -103,6 +103,15 @@ snapping of auto loops, whole-bar jumps and the slicer applies only when the bar
 `deck.grid.downbeat`, `deck.grid.bar_shift` and `deck.grid.beats_per_bar` edit them and the library keeps
 them in `track_bars`.
 
+## Background jobs of the session
+
+Work that would freeze the window runs on its own thread and is collected by `Session::tick`: library
+imports (`import.rs`), stem separation (`stems.rs`), grid re-analysis (`grid.rs`) and writing the DjCraft
+timecode file (`timecode_job.rs`; `dvs.timecode.generate`, `.state`, `.cancel`). Each keeps its state on the
+`Session` for the panels and `session.state`, and an offline session runs the job inside the command so scripts
+are deterministic. The timecode job reports progress through an atomic, can be cancelled, writes to a
+temporary name next to the target and renames at the end, and runs one at a time.
+
 ## Mixer
 
 Channel faders and the crossfader are smoothed (`Smoother`, one-pole). Crossfader curves: equal-power,

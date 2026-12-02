@@ -146,7 +146,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 <!-- commands:session:begin -->
 
-193 session commands (`djcraft-cli commands` prints the current list). This table is
+195 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -193,7 +193,9 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `deck.dvs_mode.set` | Choose how the deck uses its timecode input: internal (own transport), absolute (speed and needle position; needs the DjCraft timecode signal), relative (speed and direction) or through (the input audio replaces the track). | `deck` deck 1–4 or A–D; `mode` one of internal, absolute, relative, through | changes |
 | `deck.dvs.configure` | Change a deck's timecode settings; parameters left out stay as they are. | `deck` deck 1–4 or A–D; [`timecode` one of djcraft_v1, serato_cv02, traktor_mk1, traktor_mk2, mixvibes, custom]; [`custom_hz` number 100–10000]; [`rpm` one of 33, 45]; [`swap` boolean]; [`invert` boolean]; [`software_pitch` boolean]; [`input` one of none, 1/2, 3/4]; [`threshold_db` number -80–-20] | changes |
 | `deck.dvs.state` | Mode, signal, speed and (absolute mode) needle position with its confidence and the detected wiring of a deck, plus the audio input's rate, latency and xruns. | `deck` deck 1–4 or A–D | query |
-| `dvs.timecode.generate` | Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo WAV file to burn to CD, play from a media player or cut to vinyl. Writing takes a few seconds per ten minutes of signal; the session waits for it. | `path` path; `minutes` number 0.01–120; [`sample_rate` integer 32000–192000] | files |
+| `dvs.timecode.generate` | Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo WAV file to burn to CD, play from a media player or cut to vinyl. The file is written in the background under a temporary name and renamed when complete, one at a time: the window shows progress, and `dvs.timecode.state` and `dvs.timecode.cancel` do the same for automation. An offline session (djcraft-cli run or mcp) waits and answers with the finished file's summary. | `path` path; `minutes` number 0.01–120; [`sample_rate` integer 32000–192000] | files |
+| `dvs.timecode.state` | The timecode file job: `state` (idle, running, done, failed or cancelled), `progress` 0..1, the file, its estimated size and, when it ended, the result or the error. | — | query |
+| `dvs.timecode.cancel` | Stop writing the timecode file; the partial file is removed. | — | changes |
 | `deck.tempo.set` | Set the tempo slider: −1 to 1 across the tempo range (0 = original tempo). | `deck` deck 1–4 or A–D; `slider` number -1–1 | changes |
 | `deck.tempo.nudge` | Move the tempo slider by `delta` (clamped to −1..1). | `deck` deck 1–4 or A–D; `delta` number -2–2 | changes |
 | `deck.tempo.reset` | Back to the original tempo. | `deck` deck 1–4 or A–D | changes |

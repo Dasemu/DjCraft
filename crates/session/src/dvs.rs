@@ -361,9 +361,33 @@ pub struct GeneratedTimecode {
     pub lead_in_secs: f64,
 }
 
-/// Write `minutes` of the DjCraft timecode signal as a 16-bit stereo WAV file, from record
-/// time 0 (the lead-in first). Not for the audio thread: writes the whole file.
-pub fn generate_timecode(path: &Path, minutes: f64, sample_rate: u32) -> Result<GeneratedTimecode, String> {
+/// Largest WAV file the generator may write: the data chunk's length is a 32-bit field.
+pub const MAX_WAV_BYTES: u64 = u32::MAX as u64;
+
+/// Frames of `minutes` of signal at `sample_rate`.
+fn timecode_frames(minutes: f64, sample_rate: u32) -> u64 {
+    (minutes * 60.0 * f64::from(sample_rate)).round().max(0.0) as u64
+}
+
+/// Size in bytes of the WAV file for `minutes` at `sample_rate` (16-bit stereo plus the header).
+pub fn timecode_file_bytes(minutes: f64, sample_rate: u32) -> u64 {
+    44 + 4 * timecode_frames(minutes, sample_rate)
+}
+
+/// `bytes` as a short size: `850 KB`, `12.3 MB`, `1.27 GB` (decimal units, as file managers show).
+pub fn format_bytes(bytes: u64) -> String {
+    let b = bytes as f64;
+    if b >= 1e9 {
+        format!("{:.2} GB", b / 1e9)
+    } else if b >= 1e6 {
+        format!("{:.1} MB", b / 1e6)
+    } else {
+        format!("{:.0} KB", (b / 1e3).max(1.0))
+    }
+}
+
+/// Check a request for a timecode file before anything is written.
+pub fn check_timecode_request(minutes: f64, sample_rate: u32) -> Result<(), String> {
     if !(minutes.is_finite() && minutes > 0.0 && minutes <= MAX_MINUTES as f64) {
         return Err(en!("minutes must be between 0 and {MAX_MINUTES}", MAX_MINUTES = MAX_MINUTES));
     }
@@ -374,41 +398,143 @@ pub fn generate_timecode(path: &Path, minutes: f64, sample_rate: u32) -> Result<
             end = GENERATOR_RATES.end()
         ));
     }
+    let bytes = timecode_file_bytes(minutes, sample_rate);
+    if bytes > MAX_WAV_BYTES {
+        return Err(en!(
+            "that file would be about {size}, more than a WAV file can hold (4 GiB): use fewer minutes or a lower sample rate",
+            size = format_bytes(bytes)
+        ));
+    }
+    Ok(())
+}
+
+/// A write error in plain words: what went wrong with `path` and what to do about it.
+fn write_error(path: &Path, e: &std::io::Error, bytes: u64) -> String {
+    use std::io::ErrorKind;
+    match e.kind() {
+        ErrorKind::PermissionDenied => {
+            en!("no permission to write {path}: choose a folder you can write to", path = path.display())
+        }
+        ErrorKind::StorageFull => en!(
+            "the disk is full: {path} needs about {size} of free space",
+            path = path.display(),
+            size = format_bytes(bytes)
+        ),
+        ErrorKind::NotFound => en!("the folder for {path} does not exist", path = path.display()),
+        ErrorKind::ReadOnlyFilesystem => en!("{path} is on a read-only disk", path = path.display()),
+        _ => en!("cannot write {path}: {e}", path = path.display(), e = e),
+    }
+}
+
+/// [`write_error`] for hound's error type.
+fn wav_error(path: &Path, e: hound::Error, bytes: u64) -> String {
+    match e {
+        hound::Error::IoError(io) => write_error(path, &io, bytes),
+        other => en!("cannot write {path}: {e}", path = path.display(), e = other),
+    }
+}
+
+/// How a timecode file write ended.
+#[derive(Debug, Clone)]
+pub enum TimecodeWrite {
+    /// The file is complete at its final name.
+    Written(GeneratedTimecode),
+    /// `progress` returned `false`; no file was kept.
+    Cancelled,
+}
+
+/// The name a file is written under until it is complete.
+pub fn partial_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(".djcraft-partial");
+    path.with_file_name(name)
+}
+
+/// Write `minutes` of the DjCraft timecode signal as a 16-bit stereo WAV file, from record time 0
+/// (the lead-in first). It is written to [`partial_path`] and renamed at the end, so an error or
+/// a cancel leaves nothing behind (and an existing file at `path` is untouched until the new one
+/// is complete). `progress` gets the fraction done about once per second of audio, then 1.0; it
+/// returns `false` to cancel. Not for the audio thread: writes the whole file.
+pub fn generate_timecode_with(
+    path: &Path,
+    minutes: f64,
+    sample_rate: u32,
+    progress: &mut dyn FnMut(f64) -> bool,
+) -> Result<TimecodeWrite, String> {
+    check_timecode_request(minutes, sample_rate)?;
+    let bytes = timecode_file_bytes(minutes, sample_rate);
     let spec = hound::WavSpec {
         channels: 2,
         sample_rate,
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     };
-    let mut w = hound::WavWriter::create(path, spec)
-        .map_err(|e| en!("cannot write {path}: {e}", path = path.display(), e = e))?;
-    let frames = (minutes * 60.0 * sample_rate as f64).round() as u64;
-    let mut g = CodeGenerator::new(sample_rate);
-    let q = |v: f32| (v * 32767.0).round().clamp(-32768.0, 32767.0) as i16;
-    for _ in 0..frames {
-        let (l, r) = g.next(1.0);
-        w.write_sample(q(l)).map_err(|e| e.to_string())?;
-        w.write_sample(q(r)).map_err(|e| e.to_string())?;
+    let partial = partial_path(path);
+    // A leftover of a crashed earlier write has this name too and is ours to replace.
+    let _ = std::fs::remove_file(&partial);
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&partial)
+        .map_err(|e| write_error(path, &e, bytes))?;
+    let frames = timecode_frames(minutes, sample_rate);
+    let written = (|| -> Result<bool, String> {
+        let mut w = hound::WavWriter::new(std::io::BufWriter::new(file), spec)
+            .map_err(|e| wav_error(path, e, bytes))?;
+        let mut g = CodeGenerator::new(sample_rate);
+        let q = |v: f32| (v * 32767.0).round().clamp(-32768.0, 32767.0) as i16;
+        let step = u64::from(sample_rate).max(1);
+        let mut done = 0u64;
+        while done < frames {
+            if !progress(done as f64 / frames as f64) {
+                return Ok(false);
+            }
+            let end = (done + step).min(frames);
+            for _ in done..end {
+                let (l, r) = g.next(1.0);
+                w.write_sample(q(l)).map_err(|e| wav_error(path, e, bytes))?;
+                w.write_sample(q(r)).map_err(|e| wav_error(path, e, bytes))?;
+            }
+            done = end;
+        }
+        if !progress(1.0) {
+            return Ok(false);
+        }
+        w.finalize().map_err(|e| wav_error(path, e, bytes))?;
+        Ok(true)
+    })();
+    match written {
+        Ok(true) => {
+            if let Err(e) = std::fs::rename(&partial, path) {
+                let _ = std::fs::remove_file(&partial);
+                return Err(write_error(path, &e, bytes));
+            }
+            Ok(TimecodeWrite::Written(GeneratedTimecode {
+                path: path.display().to_string(),
+                minutes,
+                sample_rate,
+                frames,
+                lead_in_secs: LEAD_IN_SECS,
+            }))
+        }
+        Ok(false) => {
+            let _ = std::fs::remove_file(&partial);
+            Ok(TimecodeWrite::Cancelled)
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&partial);
+            Err(e)
+        }
     }
-    w.finalize().map_err(|e| e.to_string())?;
-    Ok(GeneratedTimecode {
-        path: path.display().to_string(),
-        minutes,
-        sample_rate,
-        frames,
-        lead_in_secs: LEAD_IN_SECS,
-    })
 }
 
-/// [`generate_timecode`] for a session: the path goes through the session's file access.
-pub fn generate_for_session(
-    s: &Session,
-    path: &Path,
-    minutes: f64,
-    sample_rate: u32,
-) -> Result<GeneratedTimecode, String> {
-    let path: PathBuf = s.access.write(path)?;
-    generate_timecode(&path, minutes, sample_rate)
+/// Write `minutes` of the DjCraft timecode signal to `path` and wait for it (the CLI's
+/// `timecode generate`); see [`generate_timecode_with`].
+pub fn generate_timecode(path: &Path, minutes: f64, sample_rate: u32) -> Result<GeneratedTimecode, String> {
+    match generate_timecode_with(path, minutes, sample_rate, &mut |_| true)? {
+        TimecodeWrite::Written(g) => Ok(g),
+        TimecodeWrite::Cancelled => Err(en!("cancelled")),
+    }
 }
 
 /// Whether a deck shows an absolute position right now (for the UI).

@@ -219,6 +219,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             app.run("dvs.devices.refresh", json!({}));
         }
     });
+    super::timecode_file::section(app, ui);
 
     ui.add_space(4.0);
     ui.horizontal(|ui| {

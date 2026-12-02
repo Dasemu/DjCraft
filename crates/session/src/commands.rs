@@ -574,25 +574,10 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             Ok(json!({"deck": crate::dvs::inspect(s, d), "input": crate::dvs::input_state(s)}))
         },
     },
-    CommandSpec {
-        id: "dvs.timecode.generate",
-        label: "Generate timecode",
-        help: "Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo \
-               WAV file to burn to CD, play from a media player or cut to vinyl. Writing takes a few \
-               seconds per ten minutes of signal; the session waits for it.",
-        params: &[
-            req("path", ParamType::Path, "WAV file to write"),
-            req("minutes", ParamType::Number { min: 0.01, max: 120.0 }, "length in minutes"),
-            opt("sample_rate", ParamType::Int { min: 32_000, max: 192_000 }, "sample rate (default 44100)"),
-        ],
-        effect: Effect::Files,
-        enabled: always,
-        run: |s, a| {
-            let rate = a.opt_int("sample_rate").unwrap_or(44_100) as u32;
-            let out = crate::dvs::generate_for_session(s, &a.path("path")?, a.number("minutes")?, rate)?;
-            serde_json::to_value(out).map_err(|e| e.to_string())
-        },
-    },
+    // timecode file as a background job (timecode_job.rs)
+    crate::timecode_job::GENERATE,
+    crate::timecode_job::STATE,
+    crate::timecode_job::CANCEL,
     // ------------------------------------------------------------------ tempo
     CommandSpec {
         id: "deck.tempo.set",

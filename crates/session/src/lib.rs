@@ -39,6 +39,7 @@ pub mod settings;
 pub mod state;
 pub mod stem_fx;
 pub mod stems;
+pub mod timecode_job; // timecode file generation as a background job
 pub mod video;
 pub mod video_fx;
 
@@ -166,6 +167,8 @@ pub struct Session {
     render: render::Render,
     /// Stem separation jobs per deck.
     pub stems: stems::StemJobs,
+    // ---- timecode file generation (background job) ----
+    pub timecode_jobs: timecode_job::TimecodeJobs,
 }
 
 impl Session {
@@ -236,6 +239,7 @@ impl Session {
             persist_config,
             render: render::Render::default(),
             stems: Default::default(),
+            timecode_jobs: Default::default(),
         };
         session.push_initial_state();
         session.init_hid(); // HID controllers
@@ -438,6 +442,7 @@ impl Session {
         self.poll_scanner();
         import::poll(self);
         stems::poll(self);
+        timecode_job::poll(self);
         self.engine.collect_garbage();
         self.mark_played_if_needed();
         self.tick_automix();

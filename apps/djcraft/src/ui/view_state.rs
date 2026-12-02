@@ -19,6 +19,8 @@ pub struct ViewState {
     pub rename_text: String,
     /// Name typed for a new playlist.
     pub new_playlist: String,
+    /// Length and rate chosen in the timecode file panel (the job itself is the session's).
+    pub timecode_file: super::timecode_file::TimecodeFileUi,
     /// Accessibility: regions, open windows, the live region (see `ui::a11y`).
     pub a11y: super::a11y::A11yView,
 }
