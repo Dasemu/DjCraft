@@ -48,11 +48,17 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
   (`docs/THEMES.md`)
 - **Bar detection** with a confidence, and bar-aware loops, jumps and automix (`docs/PERFORMANCE.md`)
 - **Timecode file** written from the desktop app in the background (`docs/DVS.md`)
+- **Library folders**: incremental and automatic rescans, missing tracks kept, moved files relinked,
+  folder tree, no 5,000-row cap (`docs/LIBRARY.md`)
+- **Automix mix points**, tempo-sync range, matching-track refill and "Automix this list"
+  (`docs/AUTOMIX.md`)
 - **Never-crash lints**: `unwrap`, `expect`, `panic`, `todo`, `unimplemented` and `unreachable` are
   denied outside tests in every crate
 
 ## Next
 
+- **Automix and library**: checked with a real collection and real music (only synthetic tracks so
+  far); file-system notifications instead of the periodic check
 - **Beat grids**: bar detection checked against real music (only synthetic patterns so far);
   metres other than 4/4 and 3/4 are set by hand
 - **Stems**: a neural separation backend behind the existing `StemSeparator` trait

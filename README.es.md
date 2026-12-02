@@ -38,7 +38,10 @@ forma de onda a color; se ejecuta en segundo plano y en varios hilos mientras pi
 
 **Biblioteca** — base de datos SQLite, escaneo de carpetas con lectura de tags (MP3/AAC/FLAC/OGG/WAV/AIFF/Opus),
 playlists, historial, valoraciones, búsqueda instantánea, filtros de **tonalidad compatible** y **±BPM**,
-arrastrar y soltar en los decks, los cues se guardan por pista
+arrastrar y soltar en los decks, los cues se guardan por pista. Las carpetas se revisan al arrancar y cada
+15 minutos, solo se leen los ficheros que cambian, los que desaparecen se conservan marcados como no
+encontrados (desconectar un disco no borra nada) y los ficheros movidos conservan sus cues y listas.
+Ver [docs/LIBRARY.md](docs/LIBRARY.md)
 
 **Control** — atajos de teclado completos, **MIDI learn**, mapeos TOML legibles, mapeo genérico de 2 decks incluido
 
@@ -49,7 +52,10 @@ derivan (sync, loops y cuantización siguen los beats reales), **detección de c
 automix caen en línea de compás cuando se conoce el primer tiempo), memory cues y loops guardados con etiquetas y colores,
 modos de pad (hot cue, roll, slice, keys, loops guardados)
 
-**Cola y automix** — lista de preparación y automix con transiciones suave, corte, fundido e intercambio de graves
+**Cola y automix** — lista de preparación y automix con transiciones suave, corte, fundido e intercambio de graves.
+El automix encuentra los puntos de mezcla de cada pista (salta silencios iniciales y finales, detecta fundidos,
+entra en un compás), sincroniza el tempo solo dentro de un margen (incluidos medio y doble tempo), elige pistas
+compatibles por tonalidad, tempo y volumen cuando se vacía la cola y reproduce una lista entera con un clic.
 
 **Herramientas de biblioteca** — smart playlists, importación de Rekordbox XML, iTunes XML, crates de Serato
 y M3U, y exportación a M3U8
