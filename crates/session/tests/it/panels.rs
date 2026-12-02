@@ -31,7 +31,8 @@ fn settings_change_by_name_and_are_checked() {
     run(&mut s, "settings.set", json!({"key": "tempo_range", "value": 16}));
     assert_eq!(s.config.tempo_range, 16.0);
     assert_eq!(run(&mut s, "settings.get", json!({"key": "tempo_range"})), json!(16.0));
-    run(&mut s, "settings.set", json!({"key": "dvs.decks.1.rpm45", "value": true}));
+    // Timecode settings have one path, deck.dvs.configure.
+    run(&mut s, "deck.dvs.configure", json!({"deck": 2, "rpm": "45"}));
     assert!(s.config.dvs.deck(1).rpm45);
     run(&mut s, "settings.set", json!({"key": "automix.length", "value": 8}));
     assert_eq!(s.config.automix.length, 8.0);
@@ -45,6 +46,7 @@ fn settings_change_by_name_and_are_checked() {
         ("limiter", json!("yes")),
         ("no.such.key", json!(1)),
         ("broadcast.host", json!("x")),
+        ("dvs.decks.1.rpm45", json!(false)),
         ("theme", json!("club")),
         ("midi_device", json!("x")),
         ("video.caption", json!(false)),

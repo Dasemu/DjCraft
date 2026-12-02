@@ -152,6 +152,7 @@ define_tokens! {
         filter: "mixer.filter" = "#d95fe0", "Mixer filter knob arc.";
         focus_ring: "focus.ring" = "#ffffff", "Outline of the hovered or selected pad and control.";
         dvs_relative: "dvs.relative" = "#2fb7f5", "Timecode control in relative mode.";
+        dvs_absolute: "dvs.absolute" = "#3ddc97", "Timecode control in absolute mode (following the needle position).";
         dvs_through: "dvs.through" = "#f5c12f", "Timecode control passing the input through.";
         dvs_signal: "dvs.signal" = "#4cd964", "Timecode signal present.";
         dvs_lost: "dvs.lost" = "#e53935", "Timecode signal lost.";

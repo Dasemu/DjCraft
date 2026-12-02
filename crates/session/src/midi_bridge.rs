@@ -132,6 +132,10 @@ pub fn translate(ev: &ControlEvent) -> Option<(&'static str, Value)> {
         Action::Automix => press("automix.toggle", json!({})),
         Action::AutomixSkip => press("automix.skip", json!({})),
         Action::DvsMode { deck: d } => press("deck.dvs_mode.cycle", json!({"deck": deck(d)})),
+        Action::DvsModeSet { deck: d, mode } => {
+            let mode = crate::dvs::MODE_IDS.get(mode).copied().unwrap_or("internal");
+            press("deck.dvs_mode.set", json!({"deck": deck(d), "mode": mode}))
+        }
         // ---- stems ----
         Action::StemGain { deck: d, stem } => {
             let stem = stem_id(stem);
@@ -235,6 +239,7 @@ pub fn all_actions() -> Vec<Action> {
         Action::Automix,
         Action::AutomixSkip,
         Action::DvsMode { deck },
+        Action::DvsModeSet { deck, mode: 2 },
         Action::PadMode { deck, mode: 1 },
         Action::PadModeNext { deck },
         Action::Pad { deck, index },

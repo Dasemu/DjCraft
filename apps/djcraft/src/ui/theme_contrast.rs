@@ -78,6 +78,7 @@ pub fn audit(t: &Tokens) -> Vec<Check> {
         ("broadcast live", t.broadcast_live),
         ("broadcast error", t.broadcast_error),
         ("timecode relative", t.dvs_relative),
+        ("timecode absolute", t.dvs_absolute),
         ("timecode through", t.dvs_through),
     ] {
         add(&format!("label on {n} fill"), label(t, c), c, TEXT_MIN);
@@ -111,6 +112,7 @@ pub fn audit(t: &Tokens) -> Vec<Check> {
     }
     for (n, c) in [
         ("relative", t.dvs_relative),
+        ("absolute", t.dvs_absolute),
         ("through", t.dvs_through),
         ("signal", t.dvs_signal),
         ("lost", t.dvs_lost),

@@ -482,16 +482,105 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             ok()
         },
     },
+    // ------------------------------------------------------------------ timecode control (DVS)
     CommandSpec {
         id: "deck.dvs_mode.cycle",
         label: "Timecode mode",
-        help: "Step the deck's timecode control mode (off, absolute, relative).",
+        help: "Step the deck's timecode control mode: internal, absolute (DjCraft timecode only), \
+               relative, through.",
         params: &[DECK],
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            s.send(Command::CycleDvsMode(a.deck("deck")?));
-            ok()
+            let mode = crate::dvs::cycle_mode(s, a.deck("deck")?);
+            Ok(json!({"mode": mode.id()}))
+        },
+    },
+    CommandSpec {
+        id: "deck.dvs_mode.set",
+        label: "Set timecode mode",
+        help: "Choose how the deck uses its timecode input: internal (own transport), absolute \
+               (speed and needle position; needs the DjCraft timecode signal), relative (speed \
+               and direction) or through (the input audio replaces the track).",
+        params: &[DECK, req("mode", ParamType::Choice(&crate::dvs::MODE_IDS), "the control mode")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let mode = djcraft_engine::dvs::DvsMode::from_id(a.text("mode")?).ok_or("unknown mode")?;
+            crate::dvs::set_mode(s, d, mode)?;
+            Ok(json!({"mode": mode.id()}))
+        },
+    },
+    CommandSpec {
+        id: "deck.dvs.configure",
+        label: "Timecode settings",
+        help: "Change a deck's timecode settings; parameters left out stay as they are.",
+        params: &[
+            DECK,
+            opt("timecode", ParamType::Choice(&crate::dvs::FORMAT_IDS), "timecode signal / carrier preset"),
+            opt("custom_hz", ParamType::Number { min: 100.0, max: 10_000.0 }, "carrier of the custom preset"),
+            opt("rpm", ParamType::Choice(&["33", "45"]), "turntable speed that counts as 1.0×"),
+            opt("swap", ParamType::Bool, "swap left and right"),
+            opt("invert", ParamType::Bool, "invert the right channel"),
+            opt("software_pitch", ParamType::Bool, "tempo slider multiplies the record speed (relative mode)"),
+            opt("input", ParamType::Choice(&crate::dvs::INPUT_IDS), "input pair feeding the deck"),
+            opt("threshold_db", ParamType::Number { min: -80.0, max: -20.0 }, "signal threshold in dBFS"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let input = a.opt_text("input").map(|i| match i {
+                "1/2" => Some(0),
+                "3/4" => Some(1),
+                _ => None,
+            });
+            let changes = crate::dvs::DeckChanges {
+                timecode: a.opt_text("timecode").map(str::to_string),
+                rpm45: a.opt_text("rpm").map(|r| r == "45"),
+                swap: a.opt_bool("swap"),
+                invert: a.opt_bool("invert"),
+                software_pitch: a.opt_bool("software_pitch"),
+                input_pair: input,
+                threshold_db: a.opt_number("threshold_db").map(|v| v as f32),
+                custom_hz: a.opt_number("custom_hz").map(|v| v as f32),
+            };
+            crate::dvs::configure(s, d, changes);
+            s.settle();
+            Ok(crate::dvs::inspect(s, d))
+        },
+    },
+    CommandSpec {
+        id: "deck.dvs.state",
+        label: "Timecode state",
+        help: "Mode, signal, speed and (absolute mode) needle position with its confidence and \
+               the detected wiring of a deck, plus the audio input's rate, latency and xruns.",
+        params: &[DECK],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            Ok(json!({"deck": crate::dvs::inspect(s, d), "input": crate::dvs::input_state(s)}))
+        },
+    },
+    CommandSpec {
+        id: "dvs.timecode.generate",
+        label: "Generate timecode",
+        help: "Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo \
+               WAV file to burn to CD, play from a media player or cut to vinyl. Writing takes a few \
+               seconds per ten minutes of signal; the session waits for it.",
+        params: &[
+            req("path", ParamType::Path, "WAV file to write"),
+            req("minutes", ParamType::Number { min: 0.01, max: 120.0 }, "length in minutes"),
+            opt("sample_rate", ParamType::Int { min: 32_000, max: 192_000 }, "sample rate (default 44100)"),
+        ],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            let rate = a.opt_int("sample_rate").unwrap_or(44_100) as u32;
+            let out = crate::dvs::generate_for_session(s, &a.path("path")?, a.number("minutes")?, rate)?;
+            serde_json::to_value(out).map_err(|e| e.to_string())
         },
     },
     // ------------------------------------------------------------------ tempo

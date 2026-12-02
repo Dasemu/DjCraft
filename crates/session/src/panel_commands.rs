@@ -9,7 +9,6 @@
 
 use crate::registry::{always, opt, req, CommandSpec, Effect, ParamSpec, ParamType};
 use crate::{inspect, settings, Session, SidebarTab};
-use djcraft_engine::dvs::DvsMode;
 use djcraft_engine::track::NUM_HOT_CUES;
 use djcraft_engine::{Command, NUM_SAMPLER_PADS};
 use djcraft_library::{SmartPlaylist, SortBy, TrackQuery};
@@ -31,7 +30,6 @@ const ON: ParamSpec = opt("on", ParamType::Bool, "on or off; leave out to toggle
 /// Longest hot cue or saved loop label (characters).
 pub const MAX_LABEL_CHARS: usize = 32;
 
-const DVS_MODES: [&str; 3] = ["off", "relative", "through"];
 const CURVES: [&str; 3] = ["equal_power", "linear", "sharp"];
 /// Sort columns of `library.sort`.
 pub const SORT_IDS: [&str; 10] =
@@ -176,23 +174,6 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 deck.zoom_secs = z as f32;
             }
             Ok(json!({"fx": deck.show_fx, "grid": deck.perf.show_grid, "zoom_secs": deck.zoom_secs}))
-        },
-    },
-    CommandSpec {
-        id: "deck.dvs_mode.set",
-        label: "Timecode mode",
-        help: "Set the deck's timecode control mode: off (internal transport), relative (the record drives speed) or through (the input replaces the track).",
-        params: &[DECK, req("mode", ParamType::Choice(&DVS_MODES), "off, relative or through")],
-        effect: Effect::Changes,
-        enabled: always,
-        run: |s, a| {
-            let mode = match a.text("mode")? {
-                "relative" => DvsMode::Relative,
-                "through" => DvsMode::Through,
-                _ => DvsMode::Off,
-            };
-            s.send(Command::SetDvsMode(a.deck("deck")?, mode));
-            ok()
         },
     },
     // ------------------------------------------------------------------ cues, loops and the grid
@@ -771,7 +752,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     CommandSpec {
         id: "settings.set",
         label: "Change a setting",
-        help: "Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `dvs.decks.0.rpm45`, …). Theme, MIDI and plugin folders have their own commands.",
+        help: "Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `automix.length`, …). Theme, MIDI, plugin folders, broadcast and timecode (deck.dvs.configure) have their own commands.",
         params: &[
             req("key", ParamType::Text, "setting name"),
             req("value", ParamType::Json, "new value"),

@@ -5,6 +5,7 @@
 
 mod automation;
 mod stems;
+mod timecode;
 
 use clap::{Parser, Subcommand};
 use djcraft_library::{Library, ScanEvent, Scanner, TrackQuery};
@@ -76,6 +77,11 @@ enum Cmd {
         /// Do not print progress.
         #[arg(long)]
         quiet: bool,
+    },
+    /// The DjCraft timecode signal (absolute and relative DVS control; docs/DVS.md).
+    Timecode {
+        #[command(subcommand)]
+        action: timecode::TimecodeCmd,
     },
     /// List the registered commands (ids, labels, parameters).
     Commands {
@@ -290,6 +296,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Cmd::Stems { file, out, quiet } => stems::run(file, out, *quiet).map(|_| ()),
+        Cmd::Timecode { action } => timecode::run(action),
         Cmd::Commands { json } => automation::list(*json),
         Cmd::Run { cmds, library, render, keep_going, read_roots, write_roots } => {
             automation::run(automation::RunOptions {

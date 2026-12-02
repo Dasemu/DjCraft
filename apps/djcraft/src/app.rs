@@ -513,6 +513,10 @@ pub(crate) fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usiz
         Action::Automix => ("automix".into(), None, None, None),
         Action::AutomixSkip => ("automix_skip".into(), None, None, None),
         Action::DvsMode { deck } => ("dvs_mode".into(), d(deck), None, None),
+        Action::DvsModeSet { deck, mode } => {
+            let name = ["dvs_internal", "dvs_absolute", "dvs_relative", "dvs_through"].get(mode).copied();
+            (name.unwrap_or("dvs_internal").into(), d(deck), None, None)
+        }
         Action::PadMode { deck, mode } => ("pad_mode".into(), d(deck), None, Some(mode as f64 + 1.0)),
         Action::PadModeNext { deck } => ("pad_mode_next".into(), d(deck), None, None),
         Action::Pad { deck, index } => ("pad".into(), d(deck), i(index), None),

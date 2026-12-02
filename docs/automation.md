@@ -47,12 +47,13 @@ field that changed.
 
 `settings.get` reads the settings file as one JSON document (or one value by dotted key) and
 `settings.set {key, value}` changes one value, checks it, applies it (the audio device restarts, the
-tempo range reaches the decks, DVS settings reach the engine) and saves it. Keys are the names in
+tempo range reaches the decks) and saves it. Keys are the names in
 the settings file: `audio.sample_rate`, `tempo_range`, `limiter`, `ui_scale`, `decks`,
-`broadcast.host`, `automix.length`, `stems.cache_limit_gib`, `dvs.decks.0.rpm45`, … A value of the
+`broadcast.host`, `automix.length`, `stems.cache_limit_gib`, … A value of the
 wrong type, out of range or for an unknown key is refused and nothing changes. Settings that
 belong to another command are refused with a pointer to it (`theme` to `ui.theme.set`, the MIDI
-device and mapping to `midi.*`, plugin folders to `fx.plugin.scan`). The broadcast password can be
+device and mapping to `midi.*`, plugin folders to `fx.plugin.scan`, timecode settings to
+`deck.dvs.configure` and `deck.dvs_mode.set`). The broadcast password can be
 set but is never returned. Broadcast settings cannot change while streaming.
 
 ## Conventions
@@ -126,7 +127,7 @@ through:
   each library folder; folders outside are skipped), `library.import`, `fx.plugin.scan`
   (plugin folders), `midi.mapping.load` (desktop app);
 - writes: `render.start`, `record.toggle` (live sessions), `library.export`,
-  `midi.mapping.export` and `ui.theme.export` (desktop app).
+  `dvs.timecode.generate`, `midi.mapping.export` and `ui.theme.export` (desktop app).
 
 The desktop app's control channel confines its clients the same way with `--automation-read-root`
 and `--automation-write-root`, and refuses every file command when it has no roots
@@ -145,7 +146,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 <!-- commands:session:begin -->
 
-170 session commands (`djcraft-cli commands` prints the current list). This table is
+173 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -185,7 +186,11 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `deck.slip` | Keep a hidden playhead running under loops, scratches and reverse. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.quantize` | Snap cues, loops and jumps to the beat grid. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.reverse` | Play backwards while on. | `deck` deck 1–4 or A–D; `on` boolean | changes |
-| `deck.dvs_mode.cycle` | Step the deck's timecode control mode (off, absolute, relative). | `deck` deck 1–4 or A–D | changes |
+| `deck.dvs_mode.cycle` | Step the deck's timecode control mode: internal, absolute (DjCraft timecode only), relative, through. | `deck` deck 1–4 or A–D | changes |
+| `deck.dvs_mode.set` | Choose how the deck uses its timecode input: internal (own transport), absolute (speed and needle position; needs the DjCraft timecode signal), relative (speed and direction) or through (the input audio replaces the track). | `deck` deck 1–4 or A–D; `mode` one of internal, absolute, relative, through | changes |
+| `deck.dvs.configure` | Change a deck's timecode settings; parameters left out stay as they are. | `deck` deck 1–4 or A–D; [`timecode` one of djcraft_v1, serato_cv02, traktor_mk1, traktor_mk2, mixvibes, custom]; [`custom_hz` number 100–10000]; [`rpm` one of 33, 45]; [`swap` boolean]; [`invert` boolean]; [`software_pitch` boolean]; [`input` one of none, 1/2, 3/4]; [`threshold_db` number -80–-20] | changes |
+| `deck.dvs.state` | Mode, signal, speed and (absolute mode) needle position with its confidence and the detected wiring of a deck, plus the audio input's rate, latency and xruns. | `deck` deck 1–4 or A–D | query |
+| `dvs.timecode.generate` | Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo WAV file to burn to CD, play from a media player or cut to vinyl. Writing takes a few seconds per ten minutes of signal; the session waits for it. | `path` path; `minutes` number 0.01–120; [`sample_rate` integer 32000–192000] | files |
 | `deck.tempo.set` | Set the tempo slider: −1 to 1 across the tempo range (0 = original tempo). | `deck` deck 1–4 or A–D; `slider` number -1–1 | changes |
 | `deck.tempo.nudge` | Move the tempo slider by `delta` (clamped to −1..1). | `deck` deck 1–4 or A–D; `delta` number -2–2 | changes |
 | `deck.tempo.reset` | Back to the original tempo. | `deck` deck 1–4 or A–D | changes |
@@ -287,7 +292,6 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `deck.nudge` | Play at `rate` times the tempo for a moment (0.5–2), as a turn of the jog rim does; 1 releases. | `deck` deck 1–4 or A–D; `rate` number 0.5–2 | changes |
 | `deck.seek.relative` | Move the playhead by `seconds` (negative: back). | `deck` deck 1–4 or A–D; `seconds` number -3600–3600 | changes |
 | `deck.view` | Show or hide the effects row and the beat grid editor row of a deck panel, and set how many seconds of waveform it shows. | `deck` deck 1–4 or A–D; [`fx` boolean]; [`grid` boolean]; [`zoom_secs` number 1–60] | changes |
-| `deck.dvs_mode.set` | Set the deck's timecode control mode: off (internal transport), relative (the record drives speed) or through (the input replaces the track). | `deck` deck 1–4 or A–D; `mode` one of off, relative, through | changes |
 | `deck.hot_cue.style` | Name a hot cue and/or give it a colour (0xRRGGBB as a number); `default_color` goes back to the pad's own colour. | `deck` deck 1–4 or A–D; `index` integer 1–8; [`label` text]; [`color` integer 0–16777215]; [`default_color` boolean] | changes |
 | `deck.saved_loop.save` | Save the active loop into a saved loop slot (keeping the slot's label). | `deck` deck 1–4 or A–D; `index` integer 1–8 | changes |
 | `deck.saved_loop.delete` | Empty a saved loop slot. | `deck` deck 1–4 or A–D; `index` integer 1–8 | changes |
@@ -319,7 +323,7 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `dvs.input.reopen` | Close and open the timecode audio input again. | — | changes |
 | `stems.cache.clear` | Delete the separated tracks kept on disk (they are separated again when needed). | — | files |
 | `settings.get` | One setting by its dotted name in the settings file (`audio.sample_rate`), or all of them; the broadcast password is hidden. | [`key` text] | query |
-| `settings.set` | Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `dvs.decks.0.rpm45`, …). Theme, MIDI and plugin folders have their own commands. | `key` text; `value` JSON value | changes |
+| `settings.set` | Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `automix.length`, …). Theme, MIDI, plugin folders, broadcast and timecode (deck.dvs.configure) have their own commands. | `key` text; `value` JSON value | changes |
 <!-- commands:session:end -->
 
 The desktop app adds the window's own commands (dialogs, themes, MIDI devices and mapping, the

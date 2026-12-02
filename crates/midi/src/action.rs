@@ -108,8 +108,11 @@ pub enum Action {
     Automix,
     /// Start the next automix transition now.
     AutomixSkip,
-    /// Cycle the deck's DVS mode (internal → relative timecode → input through).
+    /// Cycle the deck's DVS mode (internal → absolute → relative timecode → input through).
     DvsMode { deck: usize },
+    /// Set the deck's DVS mode: 0 internal, 1 absolute, 2 relative, 3 through
+    /// (`dvs_internal`, `dvs_absolute`, `dvs_relative`, `dvs_through`).
+    DvsModeSet { deck: usize, mode: usize },
     // ---- performance pads ----
     /// Select the pad mode of a deck (0 hot cue, 1 roll, 2 slice, 3 keys, 4 saved loop).
     PadMode { deck: usize, mode: usize },
@@ -233,6 +236,11 @@ impl Action {
             "automix" => Action::Automix,
             "automix_skip" => Action::AutomixSkip,
             "dvs_mode" | "dvs" => Action::DvsMode { deck: d },
+            // Timecode control (DVS): direct mode buttons.
+            "dvs_internal" => Action::DvsModeSet { deck: d, mode: 0 },
+            "dvs_absolute" => Action::DvsModeSet { deck: d, mode: 1 },
+            "dvs_relative" => Action::DvsModeSet { deck: d, mode: 2 },
+            "dvs_through" => Action::DvsModeSet { deck: d, mode: 3 },
             "pad_mode" => Action::PadMode {
                 deck: d,
                 mode: (v as usize).saturating_sub(1).min(PAD_MODE_NAMES.len() - 1),

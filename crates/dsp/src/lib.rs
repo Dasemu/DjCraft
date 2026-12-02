@@ -17,6 +17,7 @@
 
 pub mod biquad;
 pub mod delay;
+pub mod drift;
 pub mod dynamics;
 pub mod effects;
 pub mod eq;
@@ -27,6 +28,7 @@ pub mod plugin;
 pub mod resample;
 pub mod stretch;
 pub mod timecode;
+pub mod timecode_position;
 pub mod util;
 
 pub use biquad::{Biquad, BiquadCoeffs, FilterType};

@@ -127,11 +127,13 @@ fn without_roots_the_channel_reads_and_writes_no_files() {
         ("hid.mapping.save", json!({"path": s(&r.write.join("pad.hid.toml"))})),
         ("midi.mapping.export", json!({"path": s(&r.write.join("map.toml"))})),
         ("ui.theme.export", json!({"path": s(&r.write.join("theme.toml"))})),
+        ("dvs.timecode.generate", json!({"path": s(&r.write.join("tc.wav")), "minutes": 0.01})),
     ] {
         let why = r.refused(command, params);
         assert!(why.contains("no file access") || why.contains("not available"), "{command}: {why}");
     }
     assert!(!r.write.join("rec.wav").exists());
+    assert!(!r.write.join("tc.wav").exists());
     // Controls that touch no file work as before.
     r.allowed("mixer.crossfader.set", json!({"value": 0.25}));
     assert!((r.app.mixer.crossfader - 0.25).abs() < 1e-6);
@@ -182,7 +184,12 @@ fn with_roots_the_channel_stays_inside_them() {
         assert!(why.contains("outside the write roots"), "{path}: {why}");
         let why = r.refused("hid.mapping.save", json!({"path": path}));
         assert!(why.contains("outside the write roots") || why.contains("no mapping"), "{path}: {why}");
+        let why = r.refused("dvs.timecode.generate", json!({"path": path, "minutes": 0.01}));
+        assert!(why.contains("outside the write roots"), "{path}: {why}");
     }
+    assert!(!r.outside.join("rec.wav").exists());
+    r.allowed("dvs.timecode.generate", json!({"path": s(&r.write.join("tc.wav")), "minutes": 0.01}));
+    assert!(r.write.join("tc.wav").exists(), "timecode inside the write root is written");
     assert!(!r.outside.join("rec.wav").exists() && !r.read.join("rec.wav").exists());
     r.allowed("record.toggle", json!({"path": s(&in_out)}));
     r.allowed("record.toggle", json!({}));

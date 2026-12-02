@@ -105,6 +105,7 @@ to get there: `status.bad` `#e53935` to `#f63d39`, `line.border` and `line.contr
 | `mixer.filter` | colour | `#d95fe0` |  | Mixer filter knob arc. |
 | `focus.ring` | colour | `#ffffff` |  | Outline of the hovered or selected pad and control. |
 | `dvs.relative` | colour | `#2fb7f5` |  | Timecode control in relative mode. |
+| `dvs.absolute` | colour | `#3ddc97` |  | Timecode control in absolute mode (following the needle position). |
 | `dvs.through` | colour | `#f5c12f` |  | Timecode control passing the input through. |
 | `dvs.signal` | colour | `#4cd964` |  | Timecode signal present. |
 | `dvs.lost` | colour | `#e53935` |  | Timecode signal lost. |

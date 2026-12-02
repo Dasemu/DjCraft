@@ -79,6 +79,7 @@ pub fn deck(s: &Session, d: usize) -> Value {
         "fx": deck.fx.iter().map(fx_json).collect::<Vec<_>>(),
         "stems": crate::stems::inspect(s, d),
         "grid": crate::grid::inspect(s, d),
+        "timecode": crate::dvs::inspect(s, d),
         "peak": st.peak_l.get().max(st.peak_r.get()),
     })
 }

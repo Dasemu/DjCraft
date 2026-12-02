@@ -1,5 +1,5 @@
 //! Settings as commands: `settings.get` and `settings.set` read and change the persisted
-//! configuration by dotted key (`audio.sample_rate`, `broadcast.host`, `dvs.decks.0.rpm45`), so
+//! configuration by dotted key (`audio.sample_rate`, `broadcast.host`, `automix.length`), so
 //! the settings window and an automation client use the same path.
 //!
 //! The key names are the names in the settings file ([`AppConfig`] as JSON). A value is checked
@@ -13,8 +13,9 @@ use djcraft_engine::Command;
 use serde_json::{json, Value};
 
 /// Keys (or key prefixes) that other commands own.
-const ELSEWHERE: [(&str, &str); 6] = [
+const ELSEWHERE: [(&str, &str); 7] = [
     ("broadcast", "use broadcast.configure"),
+    ("dvs", "use deck.dvs.configure and deck.dvs_mode.set"),
     ("theme", "use ui.theme.set"),
     ("midi_device", "use midi.device.set (desktop app)"),
     ("midi_output_device", "use midi.output_device.set (desktop app)"),
@@ -112,14 +113,6 @@ fn check_range(key: &str, value: &Value) -> Result<(), String> {
             Some(x) if (0.0..=600.0).contains(&x) => Ok(()),
             _ => bad("a number from 0 to 600"),
         },
-        k if k.starts_with("dvs.decks.") && k.ends_with(".threshold_db") => match num {
-            Some(x) if (-90.0..=-10.0).contains(&x) => Ok(()),
-            _ => bad("a level from -90 to -10 dBFS"),
-        },
-        k if k.starts_with("dvs.decks.") && k.ends_with(".custom_hz") => match num {
-            Some(x) if (100.0..=10_000.0).contains(&x) => Ok(()),
-            _ => bad("a frequency from 100 to 10000 Hz"),
-        },
         _ => Ok(()),
     }
 }
@@ -137,10 +130,6 @@ pub fn set(s: &mut Session, key: &str, value: &Value) -> Result<Value, String> {
         return Err(format!("`{key}` has its own command (video.*); see video.state"));
     }
     check_range(key, value)?;
-    if top == "dvs" {
-        // The settings file may list fewer decks than the engine has.
-        s.config.dvs.deck_mut(djcraft_engine::NUM_DECKS - 1);
-    }
     let mut doc = serde_json::to_value(&s.config).map_err(|e| e.to_string())?;
     let slot = doc.pointer_mut(&pointer(key)).ok_or_else(|| unknown(key))?;
     // A setting that is an object or array is changed through its parts.
@@ -152,14 +141,14 @@ pub fn set(s: &mut Session, key: &str, value: &Value) -> Result<Value, String> {
         if key == "audio.buffer_frames" && value.as_i64() == Some(0) { Value::Null } else { value.clone() };
     let new: AppConfig =
         serde_json::from_value(doc).map_err(|e| format!("`{key}` does not accept that value: {e}"))?;
-    let old = std::mem::replace(&mut s.config, new);
-    apply(s, key, &old);
+    s.config = new;
+    apply(s, key);
     s.save_config();
     get(s, Some(key))
 }
 
 /// Make a changed setting take effect.
-fn apply(s: &mut Session, key: &str, old: &AppConfig) {
+fn apply(s: &mut Session, key: &str) {
     let top = key.split('.').next().unwrap_or("");
     match top {
         "audio" if key.starts_with("audio.input_") => dvs::reopen_input(s),
@@ -176,13 +165,6 @@ fn apply(s: &mut Session, key: &str, old: &AppConfig) {
         "limiter" => s.send(Command::SetLimiter(s.config.limiter)),
         "crossfader_curve" => s.send(Command::SetCrossfaderCurve(s.config.crossfader_curve())),
         "automix" => s.queue.automix.set_config(s.config.automix),
-        "dvs" => {
-            for d in 0..djcraft_engine::NUM_DECKS {
-                if s.config.dvs.deck(d) != old.dvs.deck(d) {
-                    dvs::apply_deck_settings(s, d);
-                }
-            }
-        }
         "stems" => {
             // Apply a lower cache limit right away.
             let _ = stems::cache(s).evict(None);

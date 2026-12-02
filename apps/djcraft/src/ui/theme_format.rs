@@ -86,6 +86,7 @@ const FOLLOWS: &[(&str, &str)] = &[
     ("meter.mid", "status.warn"),
     ("meter.high", "status.bad"),
     ("dvs.relative", "accent.solid"),
+    ("dvs.absolute", "status.good"),
     ("dvs.through", "status.warn"),
     ("dvs.signal", "status.good"),
     ("dvs.lost", "status.bad"),

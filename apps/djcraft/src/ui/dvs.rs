@@ -1,11 +1,16 @@
 //! DVS UI: the per-deck mode button and the Settings → Audio "Inputs / DVS" section
-//! with an X/Y signal scope.
+//! with an X/Y signal scope, the absolute-position readout and the input's conversion state.
+//! Every change runs a registered command: `deck.dvs_mode.cycle` / `deck.dvs_mode.set` for the
+//! mode, `deck.dvs.configure` for a deck's timecode settings, `settings.set` for the input
+//! device and channels, `dvs.input.reopen` / `dvs.devices.refresh`.
 
 use super::{deck_color, theme};
 use crate::app::{deck_letter, DjCraftApp};
 use djcraft_dsp::timecode::TimecodeFormat;
-use djcraft_engine::dvs::{DvsMode, INPUT_PAIRS};
+use djcraft_dsp::timecode_position::{PositionStatus, LEAD_IN_SECS};
+use djcraft_engine::dvs::{DvsDeckShared, DvsMode, INPUT_PAIRS};
 use djcraft_engine::{EngineHandle, NUM_DECKS};
+use djcraft_session::dvs::DvsDeckSettings;
 use egui::{Color32, CornerRadius, RichText, Sense, Stroke, Vec2};
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -15,33 +20,59 @@ fn mode_color(mode: DvsMode) -> Color32 {
         DvsMode::Off => theme::tokens().dim,
         DvsMode::Relative => theme::tokens().dvs_relative,
         DvsMode::Through => theme::tokens().dvs_through,
+        DvsMode::Absolute => theme::tokens().dvs_absolute,
     }
 }
 
-/// Small DVS mode button (INT/REL/THRU) with a signal LED, for the deck header.
+/// The mode that is actually in effect: absolute mode without a confirmed position works
+/// like relative mode, and says so.
+fn effective(st: &DvsDeckShared) -> (DvsMode, &'static str) {
+    match st.mode() {
+        DvsMode::Absolute if st.following.load(Ordering::Relaxed) => (DvsMode::Absolute, "ABS"),
+        DvsMode::Absolute => (DvsMode::Relative, "ABS›REL"),
+        m => (m, m.short_label()),
+    }
+}
+
+fn mode_description(st: &DvsDeckShared) -> &'static str {
+    match st.mode() {
+        DvsMode::Off => "Timecode control: internal transport.",
+        DvsMode::Relative => "Timecode control: relative (the record sets speed and direction).",
+        DvsMode::Through => "Timecode control: input pass-through (the input audio replaces the track).",
+        DvsMode::Absolute if st.following.load(Ordering::Relaxed) => {
+            "Timecode control: absolute (the needle position sets the track position)."
+        }
+        DvsMode::Absolute => {
+            "Timecode control: absolute, but the needle position is not known yet, so the deck follows speed and direction only (relative)."
+        }
+    }
+}
+
+/// Small DVS mode button (INT/ABS/REL/THRU) with a signal LED, for the deck header.
 /// Returns true when it was clicked (the caller runs `deck.dvs_mode.cycle`).
 pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) -> bool {
     let Some(st) = engine.shared().dvs.decks.get(d) else {
         return false;
     };
     let mode = st.mode();
+    let (shown, text) = effective(st);
     let signal = st.signal.load(Ordering::Relaxed);
-    let label = RichText::new(mode.short_label()).small().strong().color(if mode == DvsMode::Off {
+    let label = RichText::new(text).small().strong().color(if mode == DvsMode::Off {
         theme::tokens().dim
     } else {
-        theme::readable_on(mode_color(mode))
+        theme::readable_on(mode_color(shown))
     });
     let mut btn = egui::Button::new(label).min_size(Vec2::new(34.0, 16.0));
     if mode != DvsMode::Off {
-        btn = btn.fill(mode_color(mode));
+        btn = btn.fill(mode_color(shown));
+    }
+    if mode == DvsMode::Absolute && shown != DvsMode::Absolute {
+        // Requested absolute, running relative: outline in the absolute colour.
+        btn = btn.stroke(Stroke::new(1.5_f32, mode_color(DvsMode::Absolute)));
     }
     let resp = ui.add(btn).on_hover_text(format!(
-        "Timecode control: {}\nClick to cycle internal → relative (timecode) → through (input audio)\n{}",
-        match mode {
-            DvsMode::Off => "internal transport",
-            DvsMode::Relative => "relative timecode",
-            DvsMode::Through => "input pass-through",
-        },
+        "{}\nClick to cycle internal → absolute (DjCraft timecode) → relative → through.\n{}",
+        mode_description(st),
         if signal {
             format!("Signal OK, speed {:+.3}×", st.speed.get())
         } else {
@@ -120,20 +151,41 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         match (&app.dvs.input, &app.dvs.error) {
             (Some(s), _) => {
                 let active = shared.dvs.input_active.load(Ordering::Relaxed);
-                ui.label(
-                    RichText::new(format!(
-                        "{} · {} Hz · {} ch · {} · xruns {xruns}",
-                        s.device_name,
-                        s.sample_rate,
-                        s.channels,
-                        if active { "receiving" } else { "waiting for samples" }
-                    ))
-                    .color(if active {
-                        theme::tokens().good
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} · {} Hz · {} ch · {} · xruns {xruns}",
+                            s.device_name,
+                            s.sample_rate,
+                            s.channels,
+                            if active { "receiving" } else { "waiting for samples" }
+                        ))
+                        .color(if active {
+                            theme::tokens().good
+                        } else {
+                            theme::tokens().warn
+                        }),
+                    );
+                    let d = &shared.dvs;
+                    let conversion = if s.sample_rate == app.sample_rate() {
+                        "same rate as the output".to_string()
                     } else {
-                        theme::tokens().warn
-                    }),
-                );
+                        format!("converted to {} Hz", app.sample_rate())
+                    };
+                    ui.label(
+                        RichText::new(format!(
+                            "Latency {:.1} ms (target {:.1} ms) · {conversion} · clock drift {:+.0} ppm · underruns {} · overruns {} · dropped blocks {}",
+                            d.input_latency_ms.get(),
+                            d.input_target_ms.get(),
+                            d.input_correction.get() as f64 * 1e6,
+                            d.input_underruns.load(Ordering::Relaxed),
+                            d.input_overruns.load(Ordering::Relaxed),
+                            d.input_overflows.load(Ordering::Relaxed),
+                        ))
+                        .small()
+                        .color(theme::tokens().dim),
+                    );
+                });
             }
             (None, Some(e)) => {
                 ui.label(RichText::new(format!("Not available: {e}")).color(theme::tokens().bad));
@@ -175,18 +227,24 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
     let mut s = app.config.dvs.deck(d);
     let before = s.clone();
+    let mut mode_request = None;
     egui::Grid::new(("dvs_deck_grid", d)).num_columns(2).spacing([10.0, 5.0]).show(ui, |ui| {
         ui.label("Mode");
         ui.horizontal(|ui| {
             let mode = app.engine.shared().dvs.decks.get(d).map(|s| s.mode()).unwrap_or_default();
-            for m in [DvsMode::Off, DvsMode::Relative, DvsMode::Through] {
-                if ui.selectable_label(mode == m, m.short_label()).clicked() {
-                    let name = match m {
-                        DvsMode::Off => "off",
-                        DvsMode::Relative => "relative",
-                        DvsMode::Through => "through",
-                    };
-                    app.run("deck.dvs_mode.set", json!({"deck": d + 1, "mode": name}));
+            let code = s.format().has_position_code();
+            for m in DvsMode::ALL {
+                let enabled = m != DvsMode::Absolute || code;
+                let resp = ui.add_enabled(enabled, egui::SelectableLabel::new(mode == m, m.short_label()));
+                let resp = if enabled {
+                    resp.on_hover_text(m.label())
+                } else {
+                    resp.on_disabled_hover_text(
+                        "Absolute mode needs the DjCraft timecode signal. Commercial timecode records work in relative mode only.",
+                    )
+                };
+                if resp.clicked() {
+                    mode_request = Some(m);
                 }
             }
         });
@@ -253,7 +311,51 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
         );
         ui.end_row();
     });
-    super::dispatch::set_changed(app, &format!("dvs.decks.{d}"), &before, &s);
+    if let Some(params) = configure_params(d, &before, &s) {
+        app.run("deck.dvs.configure", params);
+    }
+    if let Some(m) = mode_request {
+        app.run("deck.dvs_mode.set", json!({"deck": d + 1, "mode": m.id()}));
+    }
+}
+
+/// `deck.dvs.configure` parameters for the fields that changed (`None`: nothing changed).
+fn configure_params(
+    d: usize,
+    before: &DvsDeckSettings,
+    after: &DvsDeckSettings,
+) -> Option<serde_json::Value> {
+    let mut p = serde_json::Map::new();
+    if after.timecode != before.timecode {
+        p.insert("timecode".into(), json!(after.timecode));
+    }
+    if after.custom_hz != before.custom_hz {
+        p.insert("custom_hz".into(), json!(after.custom_hz));
+    }
+    if after.rpm45 != before.rpm45 {
+        p.insert("rpm".into(), json!(if after.rpm45 { "45" } else { "33" }));
+    }
+    if after.swap != before.swap {
+        p.insert("swap".into(), json!(after.swap));
+    }
+    if after.invert != before.invert {
+        p.insert("invert".into(), json!(after.invert));
+    }
+    if after.software_pitch != before.software_pitch {
+        p.insert("software_pitch".into(), json!(after.software_pitch));
+    }
+    if after.input_pair != before.input_pair {
+        let input = djcraft_session::dvs::INPUT_IDS.get(after.input_pair.map_or(0, |i| i as usize + 1));
+        p.insert("input".into(), json!(input.copied().unwrap_or("none")));
+    }
+    if after.threshold_db != before.threshold_db {
+        p.insert("threshold_db".into(), json!(after.threshold_db));
+    }
+    if p.is_empty() {
+        return None;
+    }
+    p.insert("deck".into(), json!(d + 1));
+    Some(serde_json::Value::Object(p))
 }
 
 /// X/Y Lissajous scope of the deck's input pair plus decoded speed and level.
@@ -299,5 +401,40 @@ fn scope(app: &DjCraftApp, ui: &mut egui::Ui, d: usize) {
                 .monospace()
                 .color(theme::tokens().dim),
         );
+        position_readout(ui, st);
     });
+}
+
+/// Absolute position, its confidence and the wiring the position code revealed.
+fn position_readout(ui: &mut egui::Ui, st: &DvsDeckShared) {
+    let status = st.position_status();
+    if status == PositionStatus::Unsupported {
+        return;
+    }
+    let (shown, _) = effective(st);
+    let text = match (status, st.record_position()) {
+        (PositionStatus::Locked, Some(rec)) => {
+            let t = rec - LEAD_IN_SECS;
+            if t < 0.0 {
+                format!("lead-in {:.1} s", -t)
+            } else {
+                format!("needle {}:{:06.3}", (t / 60.0).floor() as u64, t % 60.0)
+            }
+        }
+        (PositionStatus::NoSignal, _) => "needle: no signal".into(),
+        _ => "needle: reading position…".into(),
+    };
+    let color = if shown == DvsMode::Absolute { theme::tokens().dvs_absolute } else { theme::tokens().dim };
+    ui.label(RichText::new(text).small().monospace().color(color));
+    if status == PositionStatus::Locked {
+        ui.label(
+            RichText::new(format!("confidence {:3.0} %", st.confidence.get() * 100.0))
+                .small()
+                .monospace()
+                .color(theme::tokens().dim),
+        );
+    }
+    if let Some(w) = st.wiring().filter(|w| w.reversed()) {
+        ui.label(RichText::new(w.describe()).small().color(theme::tokens().warn));
+    }
 }

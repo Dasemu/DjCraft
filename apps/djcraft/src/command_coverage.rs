@@ -23,6 +23,11 @@ const AUTOMATION_ONLY: &[(&str, &str)] = &[
     ("deck.stem.state", "a query: the stem strip draws the same state"),
     ("deck.grid.get", "a query: the grid editor and the waveform draw the same grid"),
     ("hid.state", "a query: the HID tab draws the same state"),
+    ("deck.dvs.state", "a query: the DVS settings and the deck button draw the same state"),
+    (
+        "dvs.timecode.generate",
+        "writes a long audio file once; done from djcraft-cli or automation, not mid-set",
+    ),
     ("hid.mapping.list", "a query: the HID tab lists the mappings"),
     ("broadcast.status", "a query: the LIVE button and its tooltip show the same state"),
     ("broadcast.now_playing", "no panel control yet: an override of the title sent to listeners"),
