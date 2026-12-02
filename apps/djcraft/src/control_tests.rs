@@ -146,13 +146,16 @@ fn with_roots_the_channel_stays_inside_them() {
 
     // An absolute path outside, `..` out of a root, and a link inside a root to the outside.
     let dotdot = r.read.join("..").join("elsewhere").join("secret.wav");
-    let mut escapes = vec![s(&secret), s(&dotdot)];
+    // Symlinks need a privilege on Windows, so the link case runs on Unix only.
     #[cfg(unix)]
-    {
+    let link = {
         let link = r.read.join("link.wav");
         std::os::unix::fs::symlink(&secret, &link).expect("symlink");
-        escapes.push(s(&link));
-    }
+        Some(s(&link))
+    };
+    #[cfg(not(unix))]
+    let link: Option<String> = None;
+    let escapes: Vec<String> = [Some(s(&secret)), Some(s(&dotdot)), link].into_iter().flatten().collect();
     for path in &escapes {
         let why = r.refused("deck.load", json!({"deck": 2, "path": path}));
         assert!(why.contains("outside the read roots"), "{path}: {why}");
