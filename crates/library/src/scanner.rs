@@ -330,7 +330,7 @@ pub fn index(
             w.root(root, false);
             continue;
         }
-        let key = root.to_string_lossy().to_string();
+        let key = crate::folders::path_text(root);
         let mut after = String::new();
         let mut count = 0;
         loop {
@@ -381,7 +381,7 @@ pub fn index(
                 continue;
             };
             let (size, mtime) = (meta.len(), mtime_secs(&meta));
-            let path = entry.path().to_string_lossy().to_string();
+            let path = crate::folders::path_text(entry.path());
             w.progress.seen += 1;
             match known.remove(&path) {
                 Some(k) if k.size == size && k.mtime == mtime => {

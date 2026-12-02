@@ -32,6 +32,14 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
          CREATE INDEX IF NOT EXISTS idx_tracks_artist_title
              ON tracks(artist COLLATE NOCASE, title COLLATE NOCASE);",
     )?;
+    // Windows: paths written with `/` take the stored spelling (`path_text`); a path whose other
+    // spelling is already stored keeps its row as it was.
+    if cfg!(windows) {
+        conn.execute_batch(
+            "UPDATE OR IGNORE tracks SET path = replace(path, '/', '\\') WHERE instr(path, '/') > 0;
+             UPDATE OR IGNORE roots SET path = replace(path, '/', '\\') WHERE instr(path, '/') > 0;",
+        )?;
+    }
     Ok(())
 }
 
@@ -46,9 +54,21 @@ fn column_exists(conn: &Connection, table: &str, column: &str) -> rusqlite::Resu
     Ok(false)
 }
 
+/// A path as the library stores it. Windows takes both `/` and `\` as separators, so there `/` is
+/// stored as `\`: one file has one spelling, and folder ranges and lookups match whichever
+/// separator a path was written with.
+pub fn path_text(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('/', "\\")
+    } else {
+        text.into_owned()
+    }
+}
+
 /// The text range `[lo, hi)` that holds every path under `folder`.
 pub(crate) fn under(folder: &str) -> (String, String) {
-    let mut lo = folder.to_string();
+    let mut lo = path_text(Path::new(folder));
     if !lo.ends_with(is_separator) {
         lo.push(MAIN_SEPARATOR);
     }

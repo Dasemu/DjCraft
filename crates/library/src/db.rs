@@ -177,7 +177,7 @@ impl Library {
         file_size: u64,
         mtime: i64,
     ) -> Result<(i64, bool)> {
-        let path_s = path.to_string_lossy().to_string();
+        let path_s = crate::folders::path_text(path);
         let existing: Option<(i64, i64, u64, bool)> = self
             .conn
             .query_row(
@@ -362,7 +362,7 @@ impl Library {
         self.conn
             .query_row(
                 &format!("SELECT {} FROM tracks t WHERE path = ?1", TRACK_COLUMNS),
-                params![path.to_string_lossy().to_string()],
+                params![crate::folders::path_text(path)],
                 row_to_track,
             )
             .optional()
@@ -535,15 +535,14 @@ impl Library {
     pub fn add_root(&mut self, path: &Path) -> Result<()> {
         self.conn.execute(
             "INSERT OR IGNORE INTO roots (path) VALUES (?1)",
-            params![path.to_string_lossy().to_string()],
+            params![crate::folders::path_text(path)],
         )?;
         Ok(())
     }
 
     /// Remove a root folder (tracks are kept).
     pub fn remove_root(&mut self, path: &Path) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM roots WHERE path = ?1", params![path.to_string_lossy().to_string()])?;
+        self.conn.execute("DELETE FROM roots WHERE path = ?1", params![crate::folders::path_text(path)])?;
         Ok(())
     }
 
