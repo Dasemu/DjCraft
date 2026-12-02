@@ -109,7 +109,8 @@ fn window_command_ids_do_not_clash_with_session_commands() {
 #[test]
 fn the_window_command_table_in_the_docs_is_the_registry() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/automation.md");
-    let doc = std::fs::read_to_string(&path).unwrap_or_default();
+    // A Windows checkout may hold the file with CRLF line endings; the generated text has LF.
+    let doc = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
     let body = format!(
         "{} window commands (`djcraft --control` and the keyboard run them; `djcraft-cli` has no window).\nGenerated like the table above: `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft command_coverage`.\n\n{}",
         ui_commands::all().count(),

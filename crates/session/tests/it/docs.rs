@@ -16,7 +16,8 @@ fn block() -> String {
 #[test]
 fn the_command_table_in_the_docs_is_the_registry() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/automation.md");
-    let doc = std::fs::read_to_string(&path).unwrap();
+    // A Windows checkout may hold the file with CRLF line endings; the generated text has LF.
+    let doc = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
     let updated =
         registry::replace_block(&doc, "commands:session", &block()).expect("markers in automation.md");
     if std::env::var_os("DJCRAFT_UPDATE_DOCS").is_some() {
