@@ -313,7 +313,7 @@ fn toolbar_left(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     // Key-compatible filter against the focused deck.
     let active = app.browser.query.compatible_key.is_some();
     let r = ui
-        .selectable_label(active, RichText::new(tr("♯ Key match")).small())
+        .selectable_label(active, RichText::new(tr("Key match")).small())
         .on_hover_text(tr("Only show tracks harmonically compatible with the focused deck"));
     a11y::toggle(&r, tr("Key match: only tracks in a key compatible with the focused deck"), active);
     if r.clicked() {

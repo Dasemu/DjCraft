@@ -748,6 +748,7 @@
 #	Key lock	
 #	Key lock (master tempo)	
 #	Key lock on by default	
+#	Key match	
 #	Key match: only tracks in a key compatible with the focused deck	
 #	Key one picture over the other	
 #	Key shift	
@@ -2033,7 +2034,6 @@
 #	● Automix ON	
 #	● REC	
 #	● REC {time}	
-#	♯ Key match	
 #	⚙ Settings	
 #	⚠ No video: {e}	
 #@plural	⚠ {n} missing track|⚠ {n} missing tracks	
