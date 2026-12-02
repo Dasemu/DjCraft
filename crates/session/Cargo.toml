@@ -20,6 +20,7 @@ djcraft-midi.workspace = true
 djcraft-broadcast.workspace = true
 djcraft-clap-host.workspace = true
 djcraft-video.workspace = true
+djcraft-hid.workspace = true
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -34,6 +35,8 @@ craft-mcp.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# Opus encoder and Matroska muxer, to write the Opus music video the tests load.
+craft-audio = { workspace = true, features = ["opus-encode"] }
 
 [[test]]
 name = "it"

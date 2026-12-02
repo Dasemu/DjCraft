@@ -4,10 +4,9 @@ use super::{deck_color, deck_name, fmt_time, theme, waveform, widgets};
 use crate::app::{DjCraftApp, AUTO_LOOP_SIZES};
 use crate::config::TEMPO_RANGES;
 use crate::performance::CueColors;
-use djcraft_engine::Command;
 use egui::{Align, Color32, CornerRadius, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use serde_json::json;
 use std::sync::atomic::Ordering;
-use std::time::Instant;
 
 pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, height: f32) {
     let accent = deck_color(d);
@@ -31,19 +30,16 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, height: f32) {
     // Drag & drop a browser row onto the deck.
     let r = ui.interact(resp.response.rect, ui.id().with(("deckdrop", d)), Sense::hover());
     if let Some(id) = r.dnd_release_payload::<i64>() {
-        let row = app.browser.rows.iter().find(|t| t.id == *id).cloned();
-        if let Some(row) = row {
-            app.load_row_to_deck(d, &row);
-        }
+        app.run("deck.load", json!({"deck": d + 1, "track_id": *id}));
     }
     if r.hovered() && ui.input(|i| i.pointer.any_click()) && !ui.ctx().is_using_pointer() {
-        app.focused_deck = d;
+        app.run("deck.focus", json!({"deck": d + 1}));
     }
     // Drop external files.
     let dropped: Vec<_> = ui.input(|i| i.raw.dropped_files.clone());
     if !dropped.is_empty() && r.hovered() {
         if let Some(p) = dropped.first().and_then(|f| f.path.clone()) {
-            app.load_path_to_deck(d, &p);
+            app.run("deck.load", json!({"deck": d + 1, "path": super::dispatch::path_arg(&p)}));
         }
     }
 }
@@ -59,10 +55,12 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let loaded = st.loaded.load(Ordering::Relaxed);
     let deck = &app.decks[d];
     let variable_grid = loaded && deck.grid.map.as_deref().is_some_and(|g| g.is_variable());
+    let mut dvs_click = false;
+    let mut eject = false;
 
     ui.horizontal(|ui| {
         ui.label(RichText::new(deck_name(d)).strong().color(accent).size(theme::tokens().font_label));
-        super::dvs::deck_button(ui, &app.engine, d);
+        dvs_click = super::dvs::deck_button(ui, &app.engine, d);
         if st.master.load(Ordering::Relaxed) {
             ui.label(RichText::new("MASTER").small().color(theme::tokens().warn).strong());
         }
@@ -76,7 +74,18 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
         } else {
             "No track loaded — drag a track here or press Enter".to_string()
         };
-        ui.label(RichText::new(title).strong().size(theme::tokens().font_title).color(theme::tokens().text));
+        let title_label = ui.add(
+            egui::Label::new(
+                RichText::new(title).strong().size(theme::tokens().font_title).color(theme::tokens().text),
+            )
+            .sense(Sense::click()),
+        );
+        title_label.context_menu(|ui| {
+            if ui.add_enabled(loaded || deck.loading, egui::Button::new("Eject track")).clicked() {
+                eject = true;
+                ui.close_menu();
+            }
+        });
         if !deck.artist.is_empty() && loaded {
             ui.label(RichText::new(&deck.artist).color(theme::tokens().dim));
         }
@@ -118,6 +127,12 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             }
         });
     });
+    if dvs_click {
+        app.run("deck.dvs_mode.cycle", json!({"deck": d + 1}));
+    }
+    if eject {
+        app.run("deck.eject", json!({"deck": d + 1}));
+    }
 }
 
 fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, compact: bool, height: f32) {
@@ -174,26 +189,26 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     waveform::scrolling(ui, rect, wave.as_deref(), pos, dur, zoom, accent, &markers);
     // Drag on the waveform = nudge/scratch; wheel = zoom (ctrl) or nudge.
     if resp.drag_started() {
-        app.send(Command::SetScratching(d, true));
+        app.run("deck.jog.touch", json!({"deck": d + 1, "on": true}));
     }
     if resp.dragged() {
         let dx = resp.drag_delta().x as f64;
         let secs_per_px = zoom / rect.width() as f64;
         // Moving the waveform right = moving backwards in time.
         let frames_per_frame = -dx * secs_per_px * sr / (sr / 60.0);
-        app.send(Command::ScratchVelocity(d, frames_per_frame.clamp(-16.0, 16.0)));
+        app.run("deck.scratch", json!({"deck": d + 1, "velocity": frames_per_frame.clamp(-16.0, 16.0)}));
     }
     if resp.drag_stopped() {
-        app.send(Command::SetScratching(d, false));
+        app.run("deck.jog.touch", json!({"deck": d + 1, "on": false}));
     }
     if resp.hovered() {
         let scroll = ui.input(|i| i.raw_scroll_delta.y);
         if scroll != 0.0 {
             if ui.input(|i| i.modifiers.ctrl) {
                 let z = (app.decks[d].zoom_secs * if scroll > 0.0 { 0.8 } else { 1.25 }).clamp(1.0, 60.0);
-                app.decks[d].zoom_secs = z;
+                app.run("deck.view", json!({"deck": d + 1, "zoom_secs": z}));
             } else {
-                app.send(Command::SeekRelative(d, -(scroll as f64) * sr * 0.01));
+                app.run("deck.seek.relative", json!({"deck": d + 1, "seconds": -(scroll as f64) * 0.01}));
             }
         }
     }
@@ -205,7 +220,7 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     );
     let frac = if dur > 0.0 { pos / dur } else { 0.0 };
     if let Some(f) = waveform::overview(ui, d, orect, wave.as_deref(), frac, accent, &markers, dur) {
-        app.send(Command::SeekFraction(d, f));
+        app.run("deck.seek", json!({"deck": d + 1, "fraction": f.clamp(0.0, 1.0)}));
     }
 }
 
@@ -230,9 +245,12 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
             transport(app, ui, d, accent, compact);
             ui.add_space(4.0);
             super::pads::row(app, ui, d, compact, accent);
-            ui.add_space(4.0);
-            loops(app, ui, d, accent);
             let show_grid = app.decks[d].perf.show_grid;
+            // Compact (4-deck) panels: the open grid editor's two rows take the loop row's place.
+            if !(compact && show_grid) {
+                ui.add_space(4.0);
+                loops(app, ui, d, accent);
+            }
             if show_grid {
                 ui.add_space(4.0);
                 super::grid_editor::rows(app, ui, d, compact);
@@ -258,7 +276,7 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
 }
 
 fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, size: f32) {
-    let st = &app.session.engine.shared().decks[d];
+    let st = &app.engine.shared().decks[d];
     let sr = app.sample_rate() as f64;
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
     let center = rect.center();
@@ -307,20 +325,21 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     );
 
     // Interaction: inner area scratches, outer rim nudges.
-    let deck = &mut app.session.decks[d];
+    let scratching = st.scratching.load(Ordering::Relaxed);
+    let bend_held = app.decks[d].bend_dir != 0;
+    let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
     if response.drag_started() {
         if let Some(p) = response.interact_pointer_pos() {
             let v = p - center;
             let inner = v.length() < radius * 0.62;
-            deck.jog_last_angle = Some(v.y.atan2(v.x));
-            deck.jog_last_time = None;
+            app.view.jog_angle[d] = Some(v.y.atan2(v.x));
             if inner {
-                app.session.engine.send(Command::SetScratching(d, true));
+                cmds.push(("deck.jog.touch", json!({"deck": d + 1, "on": true})));
             }
         }
     }
     if response.dragged() {
-        if let (Some(p), Some(last)) = (response.interact_pointer_pos(), deck.jog_last_angle) {
+        if let (Some(p), Some(last)) = (response.interact_pointer_pos(), app.view.jog_angle[d]) {
             let v = p - center;
             let a = v.y.atan2(v.x);
             let mut delta = a - last;
@@ -329,28 +348,30 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             } else if delta < -std::f32::consts::PI {
                 delta += std::f32::consts::TAU;
             }
-            deck.jog_last_angle = Some(a);
+            app.view.jog_angle[d] = Some(a);
             let dt = ui.input(|i| i.stable_dt).max(1.0 / 240.0) as f64;
             // Fraction of a revolution → seconds of audio (1.8 s per rev).
             let secs = delta as f64 / std::f64::consts::TAU * 1.8;
-            if st.scratching.load(Ordering::Relaxed) {
+            if scratching {
                 let velocity = secs / dt; // playback rate multiplier
-                app.session.engine.send(Command::ScratchVelocity(d, velocity.clamp(-20.0, 20.0)));
+                cmds.push(("deck.scratch", json!({"deck": d + 1, "velocity": velocity.clamp(-20.0, 20.0)})));
             } else {
                 // Nudge: temporary bend proportional to the turn speed.
                 let mult = (1.0 + (secs / dt) * 0.25).clamp(0.5, 2.0);
-                app.session.engine.send(Command::SetBend(d, mult));
-                deck.jog_last_time = Some(Instant::now());
+                cmds.push(("deck.nudge", json!({"deck": d + 1, "rate": mult})));
             }
         }
     }
     if response.drag_stopped() {
-        deck.jog_last_angle = None;
-        if st.scratching.load(Ordering::Relaxed) {
-            app.session.engine.send(Command::SetScratching(d, false));
-        } else if deck.bend_dir == 0 {
-            app.session.engine.send(Command::SetBend(d, 1.0));
+        app.view.jog_angle[d] = None;
+        if scratching {
+            cmds.push(("deck.jog.touch", json!({"deck": d + 1, "on": false})));
+        } else if !bend_held {
+            cmds.push(("deck.nudge", json!({"deck": d + 1, "rate": 1.0})));
         }
+    }
+    for (id, params) in cmds {
+        app.run(id, params);
     }
 }
 
@@ -360,20 +381,21 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     let playing = st.playing.load(Ordering::Relaxed);
     // Narrower transport buttons in the 4-deck view, so the row fits beside the jog and tempo slider.
     let size = if compact { Vec2::new(50.0, 30.0) } else { Vec2::new(64.0, 34.0) };
+    // Commands run after the row is drawn, so the widgets read one consistent state.
+    let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
     ui.horizontal(|ui| {
         let cue = widgets::big_button(ui, "CUE", false, theme::tokens().warn, size);
         if cue.is_pointer_button_down_on() && cue.drag_started() || cue.clicked() && !cue.dragged() {
             // handled below
         }
         if cue.drag_started() || (cue.clicked()) {
-            app.engine.send(Command::Cue(d));
+            cmds.push(("deck.cue", json!({"deck": d + 1, "pressed": true})));
         }
         if cue.drag_stopped() {
-            app.engine.send(Command::CuePreview(d, false));
+            cmds.push(("deck.cue", json!({"deck": d + 1, "pressed": false})));
         }
         if widgets::big_button(ui, if playing { "⏸" } else { "▶" }, playing, accent, size).clicked() {
-            app.engine.send(Command::TogglePlay(d));
-            app.focused_deck = d;
+            cmds.push(("deck.play", json!({"deck": d + 1})));
         }
         let synced = st.synced.load(Ordering::Relaxed);
         let sync = widgets::big_button(
@@ -384,10 +406,10 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             Vec2::new(if compact { 50.0 } else { 56.0 }, size.y),
         );
         if sync.clicked() {
-            app.engine.send(Command::Sync(d));
+            cmds.push(("deck.sync", json!({"deck": d + 1})));
         }
         if sync.secondary_clicked() {
-            app.engine.send(Command::SetMaster(d));
+            cmds.push(("deck.master", json!({"deck": d + 1})));
         }
         sync.on_hover_text("Click: sync to master · Right-click: make master");
         let deck = &app.decks[d];
@@ -395,65 +417,65 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             .on_hover_text("Key lock (master tempo)")
             .clicked()
         {
-            app.toggle_keylock(d);
+            cmds.push(("deck.keylock", json!({"deck": d + 1})));
         }
         if widgets::toggle(ui, "SLIP", app.decks[d].slip, theme::tokens().accent)
             .on_hover_text("Slip mode")
             .clicked()
         {
-            app.toggle_slip(d);
+            cmds.push(("deck.slip", json!({"deck": d + 1})));
         }
         if widgets::toggle(ui, "Q", app.decks[d].quantize, theme::tokens().accent)
             .on_hover_text("Quantise cues & loops to the beat grid")
             .clicked()
         {
-            app.toggle_quantize(d);
+            cmds.push(("deck.quantize", json!({"deck": d + 1})));
         }
         if widgets::toggle(ui, "FX", app.decks[d].show_fx, theme::tokens().accent)
             .on_hover_text("Show effects")
             .clicked()
         {
-            app.decks[d].show_fx = !app.decks[d].show_fx;
+            cmds.push(("deck.view", json!({"deck": d + 1, "fx": !app.decks[d].show_fx})));
         }
         if widgets::toggle(ui, "GRID", app.decks[d].perf.show_grid, theme::tokens().accent)
             .on_hover_text("Beat grid editor: tempo, anchors and re-analysis")
             .clicked()
         {
-            app.run("deck.grid.editor", serde_json::json!({"deck": d + 1}));
+            cmds.push(("deck.view", json!({"deck": d + 1, "grid": !app.decks[d].perf.show_grid})));
         }
         let r = widgets::toggle(ui, "◀◀", false, theme::tokens().accent).on_hover_text("Reverse (hold)");
         if r.drag_started() || r.is_pointer_button_down_on() {
-            app.engine.send(Command::SetReverse(d, true));
+            cmds.push(("deck.reverse", json!({"deck": d + 1, "on": true})));
         } else if r.drag_stopped() || (!r.is_pointer_button_down_on() && st.reverse.load(Ordering::Relaxed)) {
-            app.engine.send(Command::SetReverse(d, false));
+            cmds.push(("deck.reverse", json!({"deck": d + 1, "on": false})));
         }
     });
+    for (id, params) in cmds {
+        app.run(id, params);
+    }
 }
 
 fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let st = &app.engine.shared().decks[d];
     let active = st.loop_active.load(Ordering::Relaxed);
+    let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
+    let deck = json!({"deck": d + 1});
     ui.horizontal(|ui| {
         if widgets::toggle(ui, "IN", false, theme::tokens().good).clicked() {
-            app.engine.send(Command::LoopIn(d));
+            cmds.push(("deck.loop.in", deck.clone()));
         }
         if widgets::toggle(ui, "OUT", false, theme::tokens().good).clicked() {
-            app.engine.send(Command::LoopOut(d));
+            cmds.push(("deck.loop.out", deck.clone()));
         }
         if widgets::toggle(ui, "RELOOP", active, theme::tokens().good)
             .on_hover_text("Exit / re-enter loop")
             .clicked()
         {
-            app.engine.send(Command::Reloop(d));
+            cmds.push(("deck.loop.reloop", deck.clone()));
         }
         ui.add_space(6.0);
         if ui.small_button("½").clicked() {
-            if app.decks[d].loop_size_idx > 0 {
-                app.decks[d].loop_size_idx -= 1;
-            }
-            if active {
-                app.engine.send(Command::LoopHalve(d));
-            }
+            cmds.push(("deck.loop.halve", deck.clone()));
         }
         let beats = AUTO_LOOP_SIZES[app.decks[d].loop_size_idx];
         let label = if beats < 1.0 { format!("1/{}", (1.0 / beats) as u32) } else { format!("{beats}") };
@@ -465,29 +487,26 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             Vec2::new(78.0, 22.0),
         );
         if r.clicked() {
-            app.auto_loop_selected(d);
+            cmds.push(("deck.loop.auto", deck.clone()));
         }
         if ui.small_button("×2").clicked() {
-            if app.decks[d].loop_size_idx + 1 < AUTO_LOOP_SIZES.len() {
-                app.decks[d].loop_size_idx += 1;
-            }
-            if active {
-                app.engine.send(Command::LoopDouble(d));
-            }
+            cmds.push(("deck.loop.double", deck.clone()));
         }
         ui.add_space(6.0);
         if ui.small_button("◀ 4").on_hover_text("Beat jump back").clicked() {
-            app.engine.send(Command::BeatJump(d, -4));
+            cmds.push(("deck.beat_jump", json!({"deck": d + 1, "beats": -4})));
         }
         if ui.small_button("4 ▶").on_hover_text("Beat jump forward").clicked() {
-            app.engine.send(Command::BeatJump(d, 4));
+            cmds.push(("deck.beat_jump", json!({"deck": d + 1, "beats": 4})));
         }
         let _ = accent;
     });
+    for (id, params) in cmds {
+        app.run(id, params);
+    }
 }
 
 fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, avail_h: f32) {
-    let st = &app.engine.shared().decks[d];
     ui.vertical(|ui| {
         ui.set_width(54.0);
         let range = app.config.tempo_range;
@@ -528,28 +547,22 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
                 if v.abs() < 0.02 {
                     v = 0.0; // centre detent
                 }
-                app.set_tempo_slider(d, v);
+                app.run("deck.tempo.set", json!({"deck": d + 1, "slider": v}));
             }
         }
         if response.double_clicked() {
-            app.set_tempo_slider(d, 0.0);
+            app.run("deck.tempo.set", json!({"deck": d + 1, "slider": 0.0}));
         }
         // Range selector.
         let idx = app.tempo_range_index();
         if ui.small_button(format!("±{}%", TEMPO_RANGES[idx])).on_hover_text("Tempo range").clicked() {
             let next = TEMPO_RANGES[(idx + 1) % TEMPO_RANGES.len()];
-            app.config.tempo_range = next;
-            app.config.save(&app.paths);
-            for i in 0..djcraft_engine::NUM_DECKS {
-                let v = app.decks[i].tempo_slider;
-                app.set_tempo_slider(i, v);
-            }
+            super::dispatch::set_setting(app, "tempo_range", next);
         }
         // Pitch (key shift) in semitones when key lock is on.
         let mut semis = app.decks[d].pitch_semis;
         if widgets::knob_colored(ui, &mut semis, -12.0, 12.0, 0.0, "Key", 26.0, accent, true).changed() {
-            app.set_pitch_semis(d, semis.round());
+            app.run("deck.pitch.set", json!({"deck": d + 1, "semitones": semis.round()}));
         }
-        let _ = st;
     });
 }

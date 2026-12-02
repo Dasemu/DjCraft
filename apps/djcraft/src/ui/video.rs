@@ -33,7 +33,7 @@ pub fn top_bar_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         )
         .on_hover_text("Video mixer and output window");
     if r.clicked() {
-        app.video.show_mixer = !app.video.show_mixer;
+        app.run("ui.video_mixer.toggle", json!({}));
     }
 }
 
@@ -154,7 +154,7 @@ fn mixer_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         ui.horizontal(|ui| {
             ui.label("Video fader");
             if cfg.link {
-                let mut pos = mix_position(&app.session);
+                let mut pos = mix_position(app);
                 ui.add_enabled(false, egui::Slider::new(&mut pos, 0.0..=1.0).show_value(false))
                     .on_disabled_hover_text("Linked to the audio crossfader");
             } else {
@@ -185,7 +185,7 @@ fn mixer_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             }
         });
         ui.separator();
-        let plan = current_plan(&app.session);
+        let plan = current_plan(app);
         let sides: Vec<String> =
             plan.layers().map(|l| format!("{} {:.0}%", deck_letter(l.deck), l.weight() * 100.0)).collect();
         ui.label(
@@ -210,7 +210,7 @@ fn mixer_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         );
     });
     if !open {
-        app.video.show_mixer = false;
+        run.push(("ui.video_mixer.toggle", json!({"show": false})));
     }
     for (id, params) in run {
         app.run(id, params);
@@ -220,7 +220,7 @@ fn mixer_window(app: &mut DjCraftApp, ctx: &egui::Context) {
 /// Draw the video mix into `rect`.
 fn draw_mix(app: &DjCraftApp, painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_filled(rect, 0.0, theme::tokens().video_bg);
-    let plan = current_plan(&app.session);
+    let plan = current_plan(app);
     for layer in plan.layers() {
         let Some(Some(tex)) = app.video.textures.get(layer.deck) else { continue };
         // Letterbox the picture inside the output.
@@ -305,7 +305,7 @@ fn output_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 let r = ui.interact(rect, ui.id().with("video-output"), egui::Sense::click());
                 draw_mix(app, ui.painter(), rect);
                 if r.double_clicked() {
-                    app.session.video.output_fullscreen = !app.session.video.output_fullscreen;
+                    app.run("video.output.fullscreen", json!({}));
                 }
             },
         );
@@ -317,25 +317,30 @@ fn output_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 i.viewport().outer_rect,
             )
         });
-        let video = &mut app.session.video;
+        let fullscreen = app.session.video.output_fullscreen;
         if f11 {
-            video.output_fullscreen = !video.output_fullscreen;
+            app.run("video.output.fullscreen", json!({"on": !fullscreen}));
         }
-        if esc {
-            video.output_fullscreen = false;
+        if esc && fullscreen {
+            app.run("video.output.fullscreen", json!({"on": false}));
         }
+        let want_fs = app.session.video.output_fullscreen;
         let is_fs = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
-        if is_fs != video.output_fullscreen {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(video.output_fullscreen));
+        if is_fs != want_fs {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(want_fs));
         }
         if let (Some(o), false) = (outer, is_fs) {
             // Remember where the window is (its monitor) for next time.
-            app.config.video.output_pos = Some([o.left(), o.top()]);
-            app.config.video.output_size = Some([o.width(), o.height()]);
+            let (pos, size) = ([o.left(), o.top()], [o.width(), o.height()]);
+            if app.config.video.output_pos != Some(pos) || app.config.video.output_size != Some(size) {
+                app.run(
+                    "ui.video_output.geometry",
+                    json!({"x": pos[0], "y": pos[1], "width": size[0], "height": size[1]}),
+                );
+            }
         }
         if close {
             app.run("video.output.show", json!({"show": false}));
-            app.save_config();
         }
         ctx.request_repaint();
     });

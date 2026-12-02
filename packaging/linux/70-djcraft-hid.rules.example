@@ -1,0 +1,11 @@
+# Template udev rule that lets the logged-in user open a HID controller from DjCraft.
+# NOT installed by the packages: HID devices are identified by USB ids, so each user adds the
+# rule for their own controller (docs/HID.md, "Linux").
+#
+# 1. Find the ids:  lsusb      (ID 1234:abcd ...)
+# 2. Copy this file to /etc/udev/rules.d/70-djcraft-hid.rules and replace the two ids below.
+# 3. Reload:        sudo udevadm control --reload && sudo udevadm trigger
+#    then unplug and plug the controller back in.
+#
+# `uaccess` gives the active local user access through a seat ACL; no group membership needed.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1234", ATTRS{idProduct}=="abcd", TAG+="uaccess", MODE="0660"

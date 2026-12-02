@@ -12,6 +12,12 @@ fn toggle(flag: &mut bool, show: Option<bool>) -> serde_json::Value {
     json!({"shown": *flag})
 }
 
+/// Every window command: these and the MIDI, theme-file and video window commands of
+/// [`crate::window_commands`].
+pub fn all() -> impl Iterator<Item = &'static CommandSpec<DjCraftApp>> {
+    COMMANDS.iter().chain(crate::window_commands::COMMANDS.iter())
+}
+
 /// The window's commands.
 pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
     CommandSpec {
@@ -93,8 +99,8 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
             if !app.themes.select(&id) {
                 return Err(format!("no theme `{id}`; see ui.theme.list"));
             }
-            app.config.theme = id.clone();
-            app.save_config();
+            app.session.config.theme = id.clone();
+            app.session.save_config();
             Ok(json!({"selected": id}))
         },
     },

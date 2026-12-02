@@ -210,7 +210,7 @@ impl craft_mcp_server::Tools for McpTools {
                 Effect::Files,
             ),
         ];
-        for c in commands::COMMANDS {
+        for c in commands::all() {
             let effect = match c.effect {
                 registry::Effect::Query => Effect::ReadOnly,
                 registry::Effect::Changes => Effect::Edits,
@@ -236,7 +236,7 @@ impl craft_mcp_server::Tools for McpTools {
                 result(self.execute(&id, &params))
             }
             "batch" => self.batch(args),
-            _ => match commands::COMMANDS.iter().find(|c| tool_name(c.id) == name) {
+            _ => match commands::all().find(|c| tool_name(c.id) == name) {
                 Some(c) => result(self.execute(c.id, args)),
                 None => craft_mcp_server::text_result(
                     format!("unknown tool `{}`", name.chars().take(64).collect::<String>()),

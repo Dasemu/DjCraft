@@ -9,7 +9,7 @@ use crate::config::Paths;
 use crossbeam_channel::{Receiver, Sender};
 use djcraft_midi::{Action, ControlEvent, Dispatcher, Mapping, MidiConnection, RawMidi};
 use djcraft_session::control::ControlServer;
-use djcraft_session::{Session, SessionOptions};
+use djcraft_session::{FileAccess, Session, SessionOptions};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -19,11 +19,29 @@ pub use djcraft_session::{deck_letter, eq_to_knob, knob_to_eq, SidebarTab, AUTO_
 // Deck accent colours and hot cue pad colours are theme tokens: `ui::theme::deck_colors()` and
 // `ui::theme::hot_cue_colors()`.
 
-/// Browser state that only the window has (smart playlist editor, import dialog).
+/// Browser state that only the window has (the smart playlist editor).
 #[derive(Default)]
 pub struct BrowserView {
     pub smart: crate::ui::smart_playlists::SmartUi,
-    pub import: crate::ui::import::ImportUi,
+}
+
+/// File access of the control channel from the command line: the `--automation-*-root` folders,
+/// or a refusal of every path when none was given.
+fn control_access(cli: &crate::CliArgs) -> FileAccess {
+    if cli.read_roots.is_empty() && cli.write_roots.is_empty() {
+        return FileAccess::Refused(
+            "the control channel has no file access: start djcraft with --automation-read-root and \
+             --automation-write-root to let it read and write files in those folders"
+                .into(),
+        );
+    }
+    match FileAccess::roots(&cli.read_roots, &cli.write_roots) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("djcraft: {e}");
+            std::process::exit(2);
+        }
+    }
 }
 
 pub struct MidiState {
@@ -47,16 +65,24 @@ pub struct DjCraftApp {
     pub session: Session,
     pub browser_ui: BrowserView,
     pub midi: MidiState,
+    // ---- HID controllers ----
+    /// Window state of the HID tab (the HID state itself is `session.hid`).
+    pub hid_ui: crate::ui::hid::HidUi,
     pub show_settings: bool,
     pub show_midi: bool,
     pub show_about: bool,
     pub show_shortcuts: bool,
     pub fullscreen: bool,
     pub frame_count: u64,
+    /// View-only state of the panels (held pads, text being typed).
+    pub view: crate::ui::view_state::ViewState,
     /// Viewport commands from registered window commands, sent on the next frame.
     pub viewport_cmds: Vec<egui::ViewportCommand>,
     /// The `--control` channel, when enabled.
     pub control: Option<ControlServer>,
+    /// What files the control channel may touch: the `--automation-*-root` folders, or nothing.
+    /// The operator's own clicks and keys are never confined; see `docs/control-protocol.md`.
+    pub control_access: FileAccess,
     // Themes.
     pub themes: crate::themes::ThemeManager,
     /// Video decks: textures and the output window (decoding and mixing live on `Session`).
@@ -70,18 +96,17 @@ impl std::ops::Deref for DjCraftApp {
     }
 }
 
-impl std::ops::DerefMut for DjCraftApp {
-    fn deref_mut(&mut self) -> &mut Session {
-        &mut self.session
-    }
-}
-
 impl DjCraftApp {
     pub fn new(cc: &eframe::CreationContext<'_>, cli: crate::CliArgs) -> Self {
-        let session = Self::open_session();
+        Self::build(&cc.egui_ctx, Self::open_session(), cli)
+    }
+
+    /// The app around an open session (tests give it a headless one).
+    pub(crate) fn build(ctx: &egui::Context, session: Session, cli: crate::CliArgs) -> Self {
+        let cli_imports = cli.imports.clone();
         // Themes: tokens, user theme files and hot reload (see themes.rs).
         let mut themes = crate::themes::ThemeManager::new(session.paths.themes_dir(), &session.config.theme);
-        themes.activate(&cc.egui_ctx, session.config.ui_scale);
+        themes.activate(ctx, session.config.ui_scale);
         let (midi_tx, midi_rx) = crossbeam_channel::bounded(4096);
         let mut app = Self {
             session,
@@ -102,31 +127,34 @@ impl DjCraftApp {
                 feedback: Default::default(),
             },
             show_settings: false,
+            hid_ui: Default::default(),
             show_midi: false,
             show_about: false,
             show_shortcuts: false,
             fullscreen: false,
             frame_count: 0,
+            view: Default::default(),
             viewport_cmds: Vec::new(),
             control: None,
+            control_access: control_access(&cli),
             themes,
             video: crate::video::VideoApp::default(),
         };
         app.load_midi_mapping();
         app.connect_midi();
         if let Some(port) = cli.control_port {
-            app.start_control(port);
+            app.start_control(port, &Paths::detect().config_dir.join("control-token"));
         }
         for folder in cli.add_folders {
-            app.add_library_folder(folder);
+            app.session.add_library_folder(folder);
         }
         // Imports run one after another on a background thread.
-        app.run_cli_imports(cli.imports);
+        app.run_cli_imports(cli_imports);
         for (i, file) in cli.files.into_iter().enumerate().take(djcraft_engine::NUM_DECKS) {
             if i >= app.visible_decks() {
-                app.config.decks = 4;
+                app.session.config.decks = 4;
             }
-            app.load_path_to_deck(i, &file);
+            app.session.load_path_to_deck(i, &file);
         }
         app
     }
@@ -152,13 +180,12 @@ impl DjCraftApp {
     }
 
     /// Open the control channel on `127.0.0.1:port` and print where clients find it.
-    fn start_control(&mut self, port: u16) {
-        let token_file = Paths::detect().config_dir.join("control-token");
-        match ControlServer::start(port, &token_file) {
+    pub(crate) fn start_control(&mut self, port: u16, token_file: &Path) {
+        match ControlServer::start(port, token_file) {
             Ok(server) => {
                 println!("DJCRAFT_CONTROL_PORT={}", server.port);
                 println!("DJCRAFT_CONTROL_TOKEN_FILE={}", server.token_file.display());
-                log::info!("control channel on 127.0.0.1:{}", server.port);
+                log::info!("control channel on {}; files: {}", server.addr, self.control_access.describe());
                 self.control = Some(server);
             }
             Err(e) => {
@@ -169,12 +196,21 @@ impl DjCraftApp {
     }
 
     /// Answer control channel requests (once per frame).
-    fn poll_control(&mut self) {
+    pub(crate) fn poll_control(&mut self) {
         let Some(server) = self.control.take() else {
             return;
         };
-        server.poll(|method, params| self.handle_control_request(method, params));
+        server.poll(|method, params| self.handle_control_confined(method, params));
         self.control = Some(server);
+    }
+
+    /// Run one control channel request with the session's file access set to what the channel
+    /// may touch, then give the operator's own (unconfined) access back.
+    fn handle_control_confined(&mut self, method: &str, params: &Value) -> Value {
+        let own = std::mem::replace(&mut self.session.access, self.control_access.clone());
+        let reply = self.handle_control_request(method, params);
+        self.session.access = own;
+        reply
     }
 
     fn handle_control_request(&mut self, method: &str, params: &Value) -> Value {
@@ -223,10 +259,15 @@ impl DjCraftApp {
 
     /// Run a registered command: a window command, otherwise a session command.
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value, djcraft_session::CommandError> {
-        if djcraft_session::registry::find(crate::ui_commands::COMMANDS, id).is_some() {
-            return djcraft_session::registry::execute(crate::ui_commands::COMMANDS, self, id, params);
+        if let Some(spec) = crate::ui_commands::all().find(|c| c.id == id) {
+            return djcraft_session::registry::execute_spec(spec, self, params);
         }
         djcraft_session::commands::execute(&mut self.session, id, params)
+    }
+
+    /// Show a message in the status line (not engine or library state, so panels may write it).
+    pub fn set_status(&mut self, msg: impl Into<String>) {
+        self.session.set_status(msg);
     }
 
     /// Run a command for a shortcut or control; failures go to the status bar.
@@ -239,7 +280,7 @@ impl DjCraftApp {
 
     /// Every command: the window's and the session's.
     pub fn list_commands(&self) -> Vec<Value> {
-        let mut out: Vec<Value> = crate::ui_commands::COMMANDS.iter().map(|c| c.describe(self)).collect();
+        let mut out: Vec<Value> = crate::ui_commands::all().map(|c| c.describe(self)).collect();
         out.extend(djcraft_session::commands::list(&self.session));
         out
     }
@@ -247,31 +288,14 @@ impl DjCraftApp {
     /// Re-read the browser and the smart playlists.
     pub fn refresh_browser(&mut self) {
         self.session.refresh_browser();
-        crate::ui::smart_playlists::refresh(self);
     }
 
-    /// Run `--import-*` command-line requests (sequentially, in the background).
+    /// Run `--import-*` command-line requests (one after another, in the background). These are
+    /// the operator's own paths, so they skip the command registry's JSON (and its UTF-8 paths).
     fn run_cli_imports(&mut self, imports: Vec<(djcraft_library::import::ImportKind, PathBuf)>) {
-        if imports.is_empty() {
-            return;
+        for (kind, path) in imports {
+            djcraft_session::import::start(&mut self.session, kind, path);
         }
-        let lib = self.library.clone();
-        let tx = self.browser_ui.import.sender();
-        self.browser_ui.import.mark_running();
-        self.set_status("Importing…");
-        let _ = std::thread::Builder::new().name("djcraft-import".into()).spawn(move || {
-            let mut total = djcraft_library::import::ImportReport::default();
-            for (kind, path) in imports {
-                match djcraft_library::import::run_import(&lib, kind, &path) {
-                    Ok(r) => total.merge(&r),
-                    Err(e) => {
-                        let _ = tx.send(Err(format!("{}: {e}", path.display())));
-                        return;
-                    }
-                }
-            }
-            let _ = tx.send(Ok(total));
-        });
     }
 
     // ------------------------------------------------------------------
@@ -305,8 +329,8 @@ impl DjCraftApp {
         match self.midi.mapping.save(&path) {
             Ok(()) => {
                 self.midi.mapping_path = Some(path.clone());
-                self.config.midi_mapping = Some(path);
-                self.config.save(&self.paths);
+                self.session.config.midi_mapping = Some(path);
+                self.session.save_config();
                 self.set_status("MIDI mapping saved");
             }
             Err(e) => self.set_status(format!("Mapping save failed: {e}")),
@@ -426,7 +450,7 @@ impl eframe::App for DjCraftApp {
     }
 }
 
-fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<f64>) {
+pub(crate) fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<f64>) {
     use Action::{
         AutoLoop, BeatJump, BendDown, BendUp, BrowseDown, BrowseScroll, BrowseUp, Crossfader, Cue, CuePlay,
         DeleteHotCue, EqHigh, EqLow, EqMid, Filter, FxEnable, FxMix, FxNext, FxParam, Gain, HeadphoneMix,

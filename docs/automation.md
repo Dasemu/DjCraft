@@ -6,9 +6,54 @@ Keyboard shortcuts, MIDI controllers, the desktop app's control channel, `djcraf
 MCP server all run the same commands, so each action has one implementation and every feature
 works without the window.
 
-The commands live in `crates/session` (`djcraft-session`): `src/commands.rs` holds the table,
-`src/registry.rs` the parameter checking, `src/midi_bridge.rs` the mapping from controller actions.
-The desktop app adds the window commands in `apps/djcraft/src/ui_commands.rs` (`ui.*`, `app.quit`).
+The commands live in `crates/session` (`djcraft-session`): `src/commands.rs` and
+`src/panel_commands.rs` hold the tables (one registry, `commands::all()`), `src/registry.rs` the
+parameter checking, `src/settings.rs` the settings commands, `src/midi_bridge.rs` the mapping from
+controller actions. The desktop app adds the window commands in `apps/djcraft/src/ui_commands.rs`
+(`ui.*`, `app.quit`) and `apps/djcraft/src/window_commands.rs` (`midi.*`, theme files, the video
+mixer window).
+
+## Panels run commands
+
+Every control in every panel does its work by running a registered command (suite rule 14), the
+same one a controller, a shortcut, `djcraft-cli` or the control channel runs: a fader drag is
+`mixer.channel.volume.set`, a click on a hot cue pad is `deck.pad`, a settings checkbox is
+`settings.set`. A panel reads state from the session and changes it only with `app.run(id, params)`,
+so nothing a panel can do is out of reach of automation, and the two cannot drift apart:
+
+- `DjCraftApp` dereferences to the session for reading but not for writing (it has no `DerefMut`),
+  so the compiler refuses a panel that calls a setter or assigns a field.
+- `ui::dispatch`'s tests fail when panel code sends an engine command, writes an engine atomic,
+  changes the library or saves settings itself (the ways around the registry that the compiler
+  cannot see).
+- `command_coverage` fails when a registered command has no panel control, shortcut or controller
+  action and is not listed there as automation-only with the reason, and when this document does
+  not list the registry.
+
+A dispatch costs about a microsecond (building the parameters, finding the command, checking them,
+running it), so continuous controls (faders, knobs, the jog wheel, a waveform drag) run a command
+per frame. View-only state (held pads, text being typed, the deck a settings page shows) lives in
+`ui::view_state::ViewState` and is changed directly.
+
+A new panel follows the pattern: draw from `&DjCraftApp`, collect what the user did, run
+`app.run("group.name", json!({...}))` (errors reach the status line), and when there is no command
+for the action, add one to `panel_commands.rs` (session state) or `window_commands.rs` (the window's
+own state) with a test and regenerate the tables below (`DJCRAFT_UPDATE_DOCS=1 cargo test`).
+A section of settings edits a copy of its struct with ordinary widgets and calls
+`ui::dispatch::set_changed(app, "prefix", &before, &after)`, which runs `settings.set` for each
+field that changed.
+
+## Settings
+
+`settings.get` reads the settings file as one JSON document (or one value by dotted key) and
+`settings.set {key, value}` changes one value, checks it, applies it (the audio device restarts, the
+tempo range reaches the decks, DVS settings reach the engine) and saves it. Keys are the names in
+the settings file: `audio.sample_rate`, `tempo_range`, `limiter`, `ui_scale`, `decks`,
+`broadcast.host`, `automix.length`, `stems.cache_limit_gib`, `dvs.decks.0.rpm45`, … A value of the
+wrong type, out of range or for an unknown key is refused and nothing changes. Settings that
+belong to another command are refused with a pointer to it (`theme` to `ui.theme.set`, the MIDI
+device and mapping to `midi.*`, plugin folders to `fx.plugin.scan`). The broadcast password can be
+set but is never returned. Broadcast settings cannot change while streaming.
 
 ## Conventions
 
@@ -78,22 +123,30 @@ through:
 
 - reads: `deck.load` (a `path`, and the file of a library `track_id`), `deck.load.selected`,
   `queue.load` and automix loads, `sampler.pad.load`, `library.scan` (the folder, and on a rescan
-  each library folder; folders outside are skipped), `library.import`;
-- writes: `render.start`, `record.toggle` (live sessions).
+  each library folder; folders outside are skipped), `library.import`, `fx.plugin.scan`
+  (plugin folders), `midi.mapping.load` (desktop app);
+- writes: `render.start`, `record.toggle` (live sessions), `library.export`,
+  `midi.mapping.export` and `ui.theme.export` (desktop app).
+
+The desktop app's control channel confines its clients the same way with `--automation-read-root`
+and `--automation-write-root`, and refuses every file command when it has no roots
+([control-protocol.md](control-protocol.md)); the operator's own clicks stay unconfined.
 
 A path is made absolute, `..` is resolved and links are followed before it is compared with the
 roots folder by folder, so traversal (`in/../elsewhere`) and symlink escapes (a link inside a
 root pointing outside) are refused, as is a path that only exists outside. A refusal is an
 ordinary error (`automation path rejected: … is outside the read roots (…)`). Not covered: the
 library database given with `--library` (the operator's choice), and broadcasting, which sends
-the master to the server in the (default) broadcast settings, not to a path. A path is checked and
+the master to the server in the broadcast settings (which `broadcast.configure` can change), not
+to a path. A path is checked and
 then opened: another program racing to swap a link in between is out of scope.
 
 ## Commands
 
-85 session commands (`djcraft-cli commands` prints the current list). The desktop app adds
-`ui.settings.toggle`, `ui.midi.toggle`, `ui.shortcuts.toggle`, `ui.about.toggle`,
-`ui.fullscreen.toggle` and `app.quit`.
+<!-- commands:session:begin -->
+
+170 session commands (`djcraft-cli commands` prints the current list). This table is
+generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
 |---|---|---|---|
@@ -128,7 +181,6 @@ then opened: another program racing to swap a link in between is out of scope.
 | `deck.grid.anchor.move` | Move an anchor to `seconds`, or by `ms` milliseconds; its beat stays, the tempo on either side follows. | `deck` deck 1–4 or A–D; [`index` integer 1–4096]; [`seconds` number 0–86400]; [`ms` number -10000–10000] | changes |
 | `deck.grid.anchor.delete` | Delete an anchor (the one nearest the playhead unless `index` says); the tempo between its neighbours follows. A grid keeps at least one anchor. | `deck` deck 1–4 or A–D; [`index` integer 1–4096] | changes |
 | `deck.grid.reanalyze` | Detect the beat grid again: `steady` gives one tempo, `variable` follows a tempo that moves (one anchor if it does not), `auto` decides. Live sessions analyse in the background. | `deck` deck 1–4 or A–D; `mode` one of auto, steady, variable | changes |
-| `deck.grid.editor` | Show or hide the deck's beat grid editor (and the grid's anchors on the waveform); toggles unless `on` is given. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.keylock` | Keep the key when the tempo changes. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.slip` | Keep a hidden playhead running under loops, scratches and reverse. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.quantize` | Snap cues, loops and jumps to the beat grid. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
@@ -161,23 +213,13 @@ then opened: another program racing to swap a link in between is out of scope.
 | `fx.slot.next` | Step a slot to the next effect. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
 | `fx.slot.param.set` | Set effect parameter 1 or 2 (0–1). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `index` integer 1–2; `value` number 0–1 | changes |
 | `fx.slot.mix.set` | Set a slot's dry/wet mix (0–1). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `value` number 0–1 | changes |
-| `fx.plugin.scan` | Find CLAP effect plugins in the standard CLAP folders, `CLAP_PATH` and the plugin folders (a confined session scans only inside its read roots). `path` adds a folder first; `force` ignores the scan cache. | [`path` path]; [`force` boolean] | files |
-| `fx.plugin.list` | The CLAP plugins found, those that could not be used (with the reason), and the plugin folders. | — | query |
-| `fx.plugin.load` | Put a CLAP effect plugin (by plugin id) in an effect slot instead of its built-in effect; a failure switches the slot off and says why. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `plugin` text | changes |
-| `fx.plugin.unload` | Remove the plugin from a slot; the slot returns to its built-in effect. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
-| `fx.plugin.param.set` | Set a plugin parameter by id, in the plugin's own range (clamped). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `param` integer 0–4294967295; `value` number | changes |
-| `fx.plugin.retry` | Clear a plugin's failure (bypassed after a processing error) and run it again. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
-| `fx.plugin.state` | The plugin in a slot: id, name, loaded, fault, latency and parameters (null without one). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | query |
-| `video.state` | The video mixer settings, what is on screen (layers per deck) and every deck's movie: codec, size, whether its pictures decode and why not ([VIDEO.md](VIDEO.md)). | — | query |
-| `video.transition.set` | How the picture changes from side A to side B. | `transition` one of cut, fade, wipe_left, wipe_right | changes |
-| `video.transition.next` | Select the next video transition. | — | changes |
-| `video.link` | Whether the video mix follows the audio crossfader (on) or the video fader (off). | [`on` boolean] | changes |
-| `video.fader.set` | The video fader, 0 (side A) to 1 (side B); used when `video.link` is off. | `value` number 0–1 | changes |
-| `video.caption` | Show the artist and title of the deck on screen on the output. | [`on` boolean] | changes |
-| `video.delay.set` | Delay the pictures against the sound (projector latency). | `ms` number -500–500 | changes |
-| `video.decode_size.set` | Decode pictures at most 720 or 1080 lines high; open movies reopen at the new size. | `height` one of 720, 1080 | changes |
-| `video.output.show` | Open or close the video output window (desktop app only; a headless session refuses it). | [`show` boolean] | changes |
-| `video.output.fullscreen` | Show the video output window full screen (desktop app only). | [`on` boolean] | changes |
+| `fx.plugin.scan` | Find CLAP effect plugins in the standard CLAP folders, CLAP_PATH and the plugin folders (a confined session only scans inside its read roots). `path` adds a folder first; `force` loads every plugin again instead of using the scan cache. | [`path` path]; [`force` boolean] | files |
+| `fx.plugin.list` | The CLAP plugins found by the last scan, the ones that could not be used (with the reason), and the plugin folders. | — | query |
+| `fx.plugin.load` | Put a CLAP effect plugin (by its plugin id, see fx.plugin.list) in an effect slot, replacing its built-in effect. If it fails to load, the slot keeps the assignment, is switched off and the error says why. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `plugin` text | changes |
+| `fx.plugin.unload` | Remove the plugin from an effect slot; the slot returns to its built-in effect. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
+| `fx.plugin.param.set` | Set a plugin parameter by its id (see fx.plugin.state), in the plugin's own range; the value is clamped to it. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3; `param` integer 0–4294967295; `value` number -1000000000000–1000000000000 | changes |
+| `fx.plugin.retry` | Clear a plugin's failure (it is bypassed after a processing error) and run it again. | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | changes |
+| `fx.plugin.state` | The plugin in an effect slot: id, name, whether it loaded, its fault, latency and parameters (null without a plugin). | `target` deck 1–4, A–D, or "master"; `slot` integer 1–3 | query |
 | `sampler.pad.trigger` | Play a sampler pad from the start. | `pad` integer 1–12 | changes |
 | `sampler.pad.stop` | Stop a sampler pad. | `pad` integer 1–12 | changes |
 | `sampler.pad.load` | Load an audio file into a sampler pad. | `pad` integer 1–12; `path` path | files |
@@ -187,7 +229,7 @@ then opened: another program racing to swap a link in between is out of scope.
 | `library.track` | One library track by id. | `track_id` integer 1–9223372036854775807 | query |
 | `library.state` | Track count, folders, scan progress, browser rows, playlists, queue and automix. | — | query |
 | `library.scan` | Add a folder to the library and scan it (all library folders when `path` is left out). Offline sessions wait for the scan unless `wait` is false. | [`path` path]; [`wait` boolean]; [`timeout_secs` number 0–3600] | files |
-| `library.import` | Import tracks, playlists and cues from a Rekordbox XML, iTunes XML, M3U playlist or Serato folder. | `kind` one of rekordbox, itunes, m3u, serato; `path` path | files |
+| `library.import` | Import tracks, playlists and cues from a Rekordbox XML, iTunes XML, M3U playlist or Serato folder (a live session imports in the background and reports in the status line). | `kind` one of rekordbox, itunes, m3u, serato; `path` path | files |
 | `queue.add` | Add a library track to the end of the queue (`next`: to the front). | `track_id` integer 1–9223372036854775807; [`next` boolean] | changes |
 | `queue.add.selected` | Add the track selected in the browser to the queue. | — | changes |
 | `queue.remove` | Remove queue entry `index` (1 = first). | `index` integer 1–1000000 | changes |
@@ -198,6 +240,19 @@ then opened: another program racing to swap a link in between is out of scope.
 | `automix.skip` | Mix into the next queued track now. | — | changes |
 | `record.toggle` | Start or stop recording the master to a WAV file (`path`, or a new file in the recordings folder). | [`path` path] | files |
 | `broadcast.toggle` | Start or stop streaming the master to the server in the broadcast settings. | [`on` boolean] | changes |
+| `broadcast.status` | Live stream state (idle, connecting, reconnecting, live, error), counters, the last error and the settings (without the password). | — | query |
+| `broadcast.configure` | Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect. | [`host` text]; [`port` integer 1–65535]; [`tls` boolean]; [`mount` text]; [`user` text]; [`password` text]; [`name` text]; [`description` text]; [`genre` text]; [`url` text]; [`format` one of vorbis, opus, mp3]; [`bitrate` integer 32–512]; [`public` boolean]; [`send_metadata` boolean] | changes |
+| `broadcast.now_playing` | Set the "now playing" title sent to listeners instead of the on-air deck's; leave `text` out or empty to follow the decks again. | [`text` text] | changes |
+| `video.state` | The video mixer settings, what is on screen (layers per deck) and every deck's movie: codec, size, whether its pictures decode and why not. | — | query |
+| `video.transition.set` | How the picture changes from side A to side B: cut, fade, wipe_left or wipe_right. | `transition` one of cut, fade, wipe_left, wipe_right | changes |
+| `video.transition.next` | Select the next video transition (cut, fade, wipe left, wipe right, then cut again). | — | changes |
+| `video.link` | Whether the video mix follows the audio crossfader (on) or the video fader (off). | [`on` boolean] | changes |
+| `video.fader.set` | The video fader, 0 (side A) to 1 (side B); it sets the mix when video.link is off. | `value` number 0–1 | changes |
+| `video.caption` | Show the artist and title of the deck on screen as a caption on the output. | [`on` boolean] | changes |
+| `video.delay.set` | Delay the pictures against the sound, in milliseconds (negative shows them earlier), to match a projector's latency. | `ms` number -500–500 | changes |
+| `video.decode_size.set` | Decode pictures at most 720 or 1080 lines high (larger videos are scaled down); open movies reopen at the new size. | `height` one of 720, 1080 | changes |
+| `video.output.show` | Open or close the video output window (desktop app only). | [`show` boolean] | changes |
+| `video.output.fullscreen` | Show the video output window full screen on the screen it is on (desktop app only; opens the window). | [`on` boolean] | changes |
 | `session.state` | Every deck, the mixer, the engine and the library at once (no screenshot). | — | query |
 | `engine.stats` | Sample rate, audio device, load, xruns, recording and streaming. | — | query |
 | `session.advance` | Render `seconds` of the mix (offline sessions), into the render file when one is open. | `seconds` number 0–3600 | changes |
@@ -211,3 +266,98 @@ then opened: another program racing to swap a link in between is out of scope.
 | `deck.stem.reset` | Clear every stem mute and solo (fader levels stay). | `deck` deck 1–4 or A–D | changes |
 | `deck.stem.state` | Separation status and the stem controls of a deck. | `deck` deck 1–4 or A–D | query |
 | `stems.enable` | Separate loaded tracks into stems (toggles unless `on` is given); applies to the next load. | [`on` boolean] | changes |
+| `hid.state` | HID controller support: whether this operating system has it, the connection, the active mapping with its bindings, and any learn or LED search in progress. | — | query |
+| `hid.devices` | List the HID interfaces that are attached (path, ids, product, usage page and usage). Fails with the reason where HID controllers are not supported (Windows and macOS: not yet) or the list cannot be read; an empty list means nothing is attached. | — | query |
+| `hid.open` | Connect to a HID device by its `path` from hid.devices: a saved mapping for it is loaded, otherwise an empty mapping is started to learn. The connection is made in the background; hid.state shows when it is up. | `device` text | changes |
+| `hid.close` | Disconnect the HID controller (its LEDs are switched off) and do not reconnect until a device or mapping is chosen again. | — | changes |
+| `hid.enable` | Switch HID controller support on or off (toggles unless `on` is given); off disconnects the controller. | [`on` boolean] | changes |
+| `hid.mapping.list` | The HID mappings (*.hid.toml) in the mappings folder. | — | query |
+| `hid.mapping.load` | Read a HID mapping file, make it the active one and connect to the device it is for. A mapping that asks for feature reports is refused. | `path` path | files |
+| `hid.mapping.save` | Write the active mapping to `path`; without it, to its own file in the mappings folder, where it is found again when its device is plugged in. | [`path` path] | files |
+| `hid.learn.start` | Learn which control of the connected device runs an action: call it, then move the control (press a button; sweep a fader; turn an encoder or jog). The result is bound in the active mapping; hid.state shows progress and the outcome in `message`. `action`, `deck`, `index` and `value` are as in mapping files. | `action` text; [`deck` deck 1–4 or A–D]; [`index` integer 1–64]; [`value` number -1000–1000]; [`numbered` boolean] | changes |
+| `hid.learn.cancel` | Stop learning a control. | — | changes |
+| `hid.led.start` | Start the LED finder: light one bit of an output report at a time (hid.led.step) until the right LED shows, then bind it with hid.led.accept. Only for devices that accept output reports. | `state` one of playing, cue, sync, master, keylock, slip, quantize, pfl, loop_active, hot_cue, fx_enabled, loaded, end_warning, beat, vu, vu_master, recording, sampler_pad, shift; [`deck` deck 1–4 or A–D]; [`index` integer 1–64]; [`report` integer 0–255]; [`length` integer 1–1024] | changes |
+| `hid.led.step` | Move the LED finder to another bit and light it (next, previous, or the first bit of the next byte). | [`move` one of next, previous, next_byte] | changes |
+| `hid.led.accept` | The LED that is lit belongs to the state: bind it in the active mapping. | — | changes |
+| `hid.led.stop` | Stop the LED search and switch its LED off. | — | changes |
+| `hid.led.test` | Light every bound output of the active mapping for one second. | — | changes |
+| `hid.binding.set` | Change a control of the active mapping by its number in hid.state: `invert` for a button that is active-low, `steps_per_turn` for the counter steps of one jog turn. | `number` integer 1–4096; [`invert` boolean]; [`steps_per_turn` integer 1–65535] | changes |
+| `hid.binding.remove` | Remove a control (`input`) or an LED (`output`) from the active mapping by its number in hid.state (counting from 1). | `list` one of input, output; `number` integer 1–4096 | changes |
+| `deck.scratch` | While the platter or waveform is held (`deck.jog.touch`), play at `velocity` times normal speed (negative: backwards). | `deck` deck 1–4 or A–D; `velocity` number -20–20 | changes |
+| `deck.nudge` | Play at `rate` times the tempo for a moment (0.5–2), as a turn of the jog rim does; 1 releases. | `deck` deck 1–4 or A–D; `rate` number 0.5–2 | changes |
+| `deck.seek.relative` | Move the playhead by `seconds` (negative: back). | `deck` deck 1–4 or A–D; `seconds` number -3600–3600 | changes |
+| `deck.view` | Show or hide the effects row and the beat grid editor row of a deck panel, and set how many seconds of waveform it shows. | `deck` deck 1–4 or A–D; [`fx` boolean]; [`grid` boolean]; [`zoom_secs` number 1–60] | changes |
+| `deck.dvs_mode.set` | Set the deck's timecode control mode: off (internal transport), relative (the record drives speed) or through (the input replaces the track). | `deck` deck 1–4 or A–D; `mode` one of off, relative, through | changes |
+| `deck.hot_cue.style` | Name a hot cue and/or give it a colour (0xRRGGBB as a number); `default_color` goes back to the pad's own colour. | `deck` deck 1–4 or A–D; `index` integer 1–8; [`label` text]; [`color` integer 0–16777215]; [`default_color` boolean] | changes |
+| `deck.saved_loop.save` | Save the active loop into a saved loop slot (keeping the slot's label). | `deck` deck 1–4 or A–D; `index` integer 1–8 | changes |
+| `deck.saved_loop.delete` | Empty a saved loop slot. | `deck` deck 1–4 or A–D; `index` integer 1–8 | changes |
+| `deck.saved_loop.label` | Name a saved loop (at most 32 characters). | `deck` deck 1–4 or A–D; `index` integer 1–8; `label` text | changes |
+| `mixer.crossfader_curve.set` | Choose how the crossfader blends: equal_power (smooth), linear or sharp (cut). | `curve` one of equal_power, linear, sharp | changes |
+| `mixer.clip.reset` | Clear the master clip indicator. | — | changes |
+| `sampler.pad.loop` | Make a sampler pad loop (toggles unless `on` is given). | `pad` integer 1–12; [`on` boolean] | changes |
+| `sampler.pad.volume` | Set one sampler pad's volume (0–1). | `pad` integer 1–12; `value` number 0–1 | changes |
+| `fx.plugin.folder.remove` | Remove a folder you added from the plugin search (1 = the first), then scan again. | `index` integer 1–1000 | files |
+| `library.sort` | Sort the track table by a column. | `by` one of title, artist, album, genre, bpm, key, duration, added, rating, play_count; [`descending` boolean] | changes |
+| `library.filter` | Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder (empty = all), and the key and tempo matches against the focused deck. | [`playlist` integer 0–9223372036854775807]; [`smart` integer 0–9223372036854775807]; [`folder` text]; [`key_match` boolean]; [`bpm_match` boolean] | changes |
+| `library.select` | Select browser row `index` (1 = the first). | `index` integer 1–1000000 | changes |
+| `library.tab` | Show a tab of the library sidebar: playlists, folders, history, sampler or queue. | `tab` one of playlists, folders, history, sampler, queue | changes |
+| `library.playlist.create` | Create a playlist and show it. | `name` text | changes |
+| `library.playlist.rename` | Give a playlist another name. | `playlist` integer 1–9223372036854775807; `name` text | changes |
+| `library.playlist.delete` | Delete a playlist (its tracks stay in the library). | `playlist` integer 1–9223372036854775807 | changes |
+| `library.playlist.add` | Add a library track to a playlist. | `playlist` integer 1–9223372036854775807; `track_id` integer 1–9223372036854775807 | changes |
+| `library.playlist.remove` | Take a track out of a playlist. | `playlist` integer 1–9223372036854775807; `track_id` integer 1–9223372036854775807 | changes |
+| `library.rating.set` | Set a track's star rating (0 clears it). | `track_id` integer 1–9223372036854775807; `rating` integer 0–5 | changes |
+| `library.root.remove` | Remove a folder from the library (its files stay on disk); `path` is the folder as library.state lists it. | `path` text | changes |
+| `library.scan.cancel` | Stop the running library scan or analysis. | — | changes |
+| `library.export` | Write a playlist (`playlist`) or smart playlist (`smart`) to an M3U8 file. | [`playlist` integer 1–9223372036854775807]; [`smart` integer 1–9223372036854775807]; `path` path | files |
+| `library.smart.save` | Create a smart playlist (leave `id` out) or change one. `definition` is {match_all, rules: [{field, op, value, value2}], sort, descending, limit}. | [`id` integer 1–9223372036854775807]; `name` text; `definition` JSON value | changes |
+| `library.smart.delete` | Delete a smart playlist. | `id` integer 1–9223372036854775807 | changes |
+| `queue.move` | Move queue entry `from` to position `to` (1 = first; a number past the end puts it last). | `from` integer 1–1000000; `to` integer 1–1000000 | changes |
+| `queue.insert` | Insert a library track at queue position `index` (1 = first; a number past the end appends). | `index` integer 1–1000000; `track_id` integer 1–9223372036854775807 | changes |
+| `audio.restart` | Open the audio device again with the current audio settings; the decks' tracks are loaded again. | — | changes |
+| `dvs.devices.refresh` | Look for audio input devices (for timecode control) again. | — | query |
+| `dvs.input.reopen` | Close and open the timecode audio input again. | — | changes |
+| `stems.cache.clear` | Delete the separated tracks kept on disk (they are separated again when needed). | — | files |
+| `settings.get` | One setting by its dotted name in the settings file (`audio.sample_rate`), or all of them; the broadcast password is hidden. | [`key` text] | query |
+| `settings.set` | Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `dvs.decks.0.rpm45`, …). Theme, MIDI and plugin folders have their own commands. | `key` text; `value` JSON value | changes |
+<!-- commands:session:end -->
+
+The desktop app adds the window's own commands (dialogs, themes, MIDI devices and mapping, the
+video mixer window); the control channel and the keyboard run them like the rest, a headless
+session has none of them:
+
+<!-- commands:window:begin -->
+
+27 window commands (`djcraft --control` and the keyboard run them; `djcraft-cli` has no window).
+Generated like the table above: `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft command_coverage`.
+
+| Id | What it does | Parameters | Effect |
+|---|---|---|---|
+| `ui.settings.toggle` | Show or hide the settings window. | [`show` boolean] | changes |
+| `ui.midi.toggle` | Show or hide the MIDI window. | [`show` boolean] | changes |
+| `ui.shortcuts.toggle` | Show or hide the shortcut list. | [`show` boolean] | changes |
+| `ui.about.toggle` | Show or hide the About window. | [`show` boolean] | changes |
+| `ui.fullscreen.toggle` | Enter or leave full screen. | [`on` boolean] | changes |
+| `ui.theme.list` | The available colour themes (built-in and user files) and the selected one. | — | query |
+| `ui.theme.set` | Select a colour theme by id (`dark`, `club`, `light`, `colour-blind`, or `user:<file name>`) and save the choice. | `id` text | changes |
+| `app.quit` | Close DjCraft (cues and settings are saved). | — | changes |
+| `midi.device.set` | Connect the MIDI input whose name contains `name` (leave out to disconnect) and remember it. | [`name` text] | changes |
+| `midi.devices.refresh` | Look for MIDI input devices again. | — | query |
+| `midi.output_device.set` | Where controller feedback (LEDs) goes: `auto` (the output matching the input), `off`, or the output whose name contains `name`. | `mode` one of auto, off, device; [`name` text] | changes |
+| `midi.output_devices.refresh` | Look for MIDI output devices again. | — | query |
+| `midi.mapping.save` | Save the controller mapping in the mappings folder and use it from now on. | — | changes |
+| `midi.mapping.load` | Use the controller mapping in a TOML file (see docs/MIDI.md) and remember it. | `path` path | files |
+| `midi.mapping.export` | Write the controller mapping in use to a TOML file. | `path` path | files |
+| `midi.mapping.reset` | Go back to the built-in controller mapping (not saved until midi.mapping.save). | — | changes |
+| `midi.binding.remove` | Remove control binding `index` (1 = the first) from the mapping. | `index` integer 1–100000 | changes |
+| `midi.learn.deck` | Choose the deck that MIDI learn and output learn bind next. | `deck` deck 1–4 or A–D | changes |
+| `midi.learn` | Wait for a control on the MIDI device and bind it to an action (`action` is an id from the MIDI window: play, cue, hot_cue, …; hot_cue and sampler_pad take `index`). | `action` text; [`deck` deck 1–4 or A–D]; [`index` integer 1–8] | changes |
+| `midi.learn.cancel` | Stop waiting for a control (input or output learn). | — | changes |
+| `midi.output.learn` | Wait for a control on the MIDI device and bind a feedback state (LED) to it. `state` is a name from the mapping file format (playing, cue, hot_cue, …). | `state` text; [`index` integer 1–8] | changes |
+| `midi.output.test` | Light every mapped controller output for one second. | — | changes |
+| `midi.outputs.clear` | Remove every feedback output from the mapping. | — | changes |
+| `ui.theme.export` | Write the selected theme, in full, as a TOML file to edit (see docs/THEMES.md). | `path` path | files |
+| `ui.theme.open_folder` | Open the folder of theme files in the system's file manager. | — | changes |
+| `ui.video_output.geometry` | Remember where the video output window is and how big (a window event, saved when the window closes or settings are next saved). | `x` number -100000–100000; `y` number -100000–100000; `width` number 1–100000; `height` number 1–100000 | changes |
+| `ui.video_mixer.toggle` | Show or hide the video mixer window. | [`show` boolean] | changes |
+<!-- commands:window:end -->

@@ -35,6 +35,8 @@ pub struct Pending {
 /// A running control channel.
 pub struct ControlServer {
     pub port: u16,
+    /// The address the channel listens on (always loopback).
+    pub addr: SocketAddr,
     pub token_file: PathBuf,
     rx: Receiver<Pending>,
 }
@@ -73,7 +75,8 @@ impl ControlServer {
         write_token(token_file, &token)?;
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
             .map_err(|e| format!("control channel on port {port}: {e}"))?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        let addr = listener.local_addr().map_err(|e| e.to_string())?;
+        let port = addr.port();
         let (tx, rx) = crossbeam_channel::unbounded::<Pending>();
         std::thread::Builder::new()
             .name("djcraft-control".into())
@@ -101,7 +104,7 @@ impl ControlServer {
                 }
             })
             .map_err(|e| format!("control channel thread: {e}"))?;
-        Ok(ControlServer { port, token_file: token_file.to_path_buf(), rx })
+        Ok(ControlServer { port, addr, token_file: token_file.to_path_buf(), rx })
     }
 
     /// Answer the waiting requests with `handle(method, params)` (a [`reply_ok`] / [`reply_err`]

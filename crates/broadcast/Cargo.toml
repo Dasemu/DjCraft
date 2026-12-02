@@ -1,6 +1,6 @@
 [package]
 name = "djcraft-broadcast"
-description = "Live streaming of the DjCraft master bus to Icecast 2 / Shoutcast v1 servers (Ogg Vorbis, pure Rust)"
+description = "Live streaming of the DjCraft master bus to Icecast servers (Ogg Vorbis, Ogg Opus, MP3; pure Rust)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,4 +17,14 @@ serde.workspace = true
 parking_lot.workspace = true
 rtrb.workspace = true
 rubato.workspace = true
-vorbis-enc.workspace = true
+craft-audio = { workspace = true, features = ["vorbis-encode", "opus-encode", "mp3-encode"] }
+rustls.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
+craft-audio = { workspace = true, features = ["vorbis-decode", "opus-decode", "mp3-decode"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

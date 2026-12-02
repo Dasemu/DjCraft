@@ -137,8 +137,6 @@ pub struct PerfUi {
     pub last_hot_cue: Option<usize>,
     /// Pads currently held (from the UI or a controller).
     pub held: [bool; NUM_PADS],
-    /// Pads held with the mouse (edge detection in the deck panel).
-    pub ui_held: [bool; NUM_PADS],
     /// Keys mode: pad whose key shift is active.
     pub key_pad: Option<usize>,
     /// Grid editor row visible.

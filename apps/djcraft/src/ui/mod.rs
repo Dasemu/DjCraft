@@ -3,9 +3,11 @@
 pub mod broadcast;
 pub mod browser;
 pub mod deck;
+pub mod dispatch;
 pub mod dvs;
 pub mod fx;
 pub mod grid_editor;
+pub mod hid;
 pub mod import;
 pub mod mixer;
 pub mod pads;
@@ -20,6 +22,7 @@ pub mod theme_contrast;
 pub mod theme_format;
 pub mod theme_picker;
 pub mod video;
+pub mod view_state;
 pub mod waveform;
 pub mod widgets;
 
@@ -28,6 +31,10 @@ use egui::{Align, Color32, Layout, RichText};
 use std::sync::atomic::Ordering;
 
 pub fn draw(app: &mut DjCraftApp, ctx: &egui::Context) {
+    // The UI scale is a setting (`settings.set ui_scale`); the zoom follows it.
+    if (ctx.zoom_factor() - app.config.ui_scale).abs() > 1e-3 {
+        ctx.set_zoom_factor(app.config.ui_scale);
+    }
     top_bar(app, ctx);
     status_bar(app, ctx);
     browser::panel(app, ctx);
@@ -61,12 +68,10 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 // Deck count toggle.
                 let two = app.visible_decks() == 2;
                 if ui.selectable_label(two, "2 decks").clicked() {
-                    app.config.decks = 2;
-                    app.config.save(&app.paths);
+                    dispatch::set_setting(app, "decks", 2);
                 }
                 if ui.selectable_label(!two, "4 decks").clicked() {
-                    app.config.decks = 4;
-                    app.config.save(&app.paths);
+                    dispatch::set_setting(app, "decks", 4);
                 }
                 ui.add_space(12.0);
 
@@ -84,7 +89,7 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                         .on_hover_text("Click to reset")
                         .clicked()
                 {
-                    st.master_clip.store(false, Ordering::Relaxed);
+                    app.run("mixer.clip.reset", serde_json::json!({}));
                 }
                 let gr = st.limiter_gr_db.get();
                 if gr > 0.1 {
@@ -93,18 +98,15 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ui.add_space(6.0);
                 let mut mv = app.mixer.master;
                 if widgets::knob(ui, &mut mv, 0.0, 1.0, 0.8, "Vol", 28.0).changed() {
-                    app.mixer.master = mv;
-                    app.send(djcraft_engine::Command::SetMasterVolume(mv));
+                    app.run("mixer.master_volume.set", serde_json::json!({"value": mv}));
                 }
                 let mut hv = app.mixer.headphone_vol;
                 if widgets::knob(ui, &mut hv, 0.0, 1.0, 0.8, "Phones", 28.0).changed() {
-                    app.mixer.headphone_vol = hv;
-                    app.send(djcraft_engine::Command::SetHeadphoneVolume(hv));
+                    app.run("mixer.headphone_volume.set", serde_json::json!({"value": hv}));
                 }
                 let mut hm = app.mixer.headphone_mix;
                 if widgets::knob(ui, &mut hm, 0.0, 1.0, 0.0, "Cue/Mix", 28.0).changed() {
-                    app.mixer.headphone_mix = hm;
-                    app.send(djcraft_engine::Command::SetHeadphoneMix(hm));
+                    app.run("mixer.headphone_mix.set", serde_json::json!({"value": hm}));
                 }
 
                 ui.add_space(10.0);
@@ -124,17 +126,18 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     .on_hover_text("Record master to WAV (F5)")
                     .clicked()
                 {
-                    app.toggle_recording();
+                    app.run("record.toggle", serde_json::json!({}));
                 }
                 broadcast::live_button(app, ui);
                 video::top_bar_button(app, ui);
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button("⚙ Settings").clicked() {
-                        app.show_settings = !app.show_settings;
+                        app.run("ui.settings.toggle", serde_json::json!({}));
                     }
-                    let midi_on = app.midi.conn.is_some();
-                    let active = app.midi.activity.elapsed().as_millis() < 150;
+                    let midi_on = app.midi.conn.is_some() || app.hid.status.connected; // MIDI or HID
+                    let active = app.midi.activity.elapsed().as_millis() < 150
+                        || app.hid.activity.elapsed().as_millis() < 150;
                     let midi_color = if active {
                         theme::tokens().good
                     } else if midi_on {
@@ -145,16 +148,16 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     if ui
                         .add(egui::Button::new(RichText::new("MIDI").color(midi_color)))
                         .on_hover_text(if midi_on {
-                            "MIDI connected (click for mapping)"
+                            "MIDI/HID controller connected (click for mapping)"
                         } else {
-                            "No MIDI device (click to set up)"
+                            "No MIDI or HID controller (click to set up)"
                         })
                         .clicked()
                     {
-                        app.show_midi = !app.show_midi;
+                        app.run("ui.midi.toggle", serde_json::json!({}));
                     }
                     if ui.button("?").on_hover_text("Keyboard shortcuts (F1)").clicked() {
-                        app.show_shortcuts = !app.show_shortcuts;
+                        app.run("ui.shortcuts.toggle", serde_json::json!({}));
                     }
                     // Engine stats.
                     let load = st.cpu_load.get();

@@ -1,5 +1,28 @@
 # Library: smart playlists and import/export
 
+## Supported audio files
+
+The scanner adds, and the decks load, files with these extensions (`djcraft_analysis::decode::
+SUPPORTED_EXTENSIONS`); a file's contents, not its extension, decide how it is decoded:
+
+| Format | Extensions | Decoded by |
+| --- | --- | --- |
+| WAV, AIFF | `.wav`, `.wave`, `.aif`, `.aiff` | Symphonia |
+| FLAC | `.flac` | Symphonia |
+| MP3 | `.mp3` | Symphonia |
+| AAC-LC, ALAC in MP4 | `.m4a`, `.mp4`, `.m4v`, `.mov`, `.aac` | Symphonia (HE-AAC plays without its high band) |
+| Ogg Vorbis | `.ogg`, `.oga` | Symphonia |
+| Ogg Opus | `.opus`, `.ogg` | craft-audio |
+| Matroska, WebM | `.mkv`, `.mka`, `.webm` | Vorbis, FLAC, AAC, MP3: Symphonia; Opus, AC-3, E-AC-3: craft-audio |
+| Opus, AC-3, E-AC-3 in MP4 | `.mp4`, `.m4a`, `.m4v`, `.mov` | craft-audio |
+| AC-3, E-AC-3 streams | `.ac3`, `.eac3` | craft-audio |
+
+Surround files are folded down to stereo. Tags (title, artist, album, genre, year, BPM, key) and
+the duration shown before analysis come from `lofty` (ID3, Vorbis comments including Ogg Opus,
+MP4, AIFF, WAV); Matroska/WebM and raw AC-3 files have no tags it reads, so they are listed under
+their file name and get their duration from the analysis. How the two decoders are chosen, and
+why: [ARCHITECTURE.md](ARCHITECTURE.md#decoding).
+
 ## Smart playlists
 
 A smart playlist is a saved rule set that is re-evaluated against the library every time it is

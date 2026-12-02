@@ -16,7 +16,7 @@ djcraft (app, egui) ──▶ djcraft-engine ──▶ djcraft-dsp
 |--------|-------|------------------|
 | UI (main) | `eframe` | Drawing at vsync, keyboard, MIDI dispatch, library queries, sending `Command`s |
 | Audio callback | `cpal` | `Engine::process`: decks → mixer → FX → limiter → device. **Never blocks or allocates.** |
-| Loader | `djcraft` | Decode + (if needed) analyse a file, resample to engine rate, build `Arc<Track>` |
+| Loader | `djcraft` | Decode ([Decoding](#decoding)) + (if needed) analyse a file, resample to engine rate, build `Arc<Track>` |
 | Scanner | `djcraft-library` | Walk folders, read tags, upsert rows, then analyse with a `rayon` pool |
 | Recorder | `djcraft-engine` | Drain the recording ring into a WAV file |
 | MIDI input | `midir` | Push raw bytes into a bounded channel |
@@ -98,6 +98,44 @@ Channel faders and the crossfader are smoothed (`Smoother`, one-pole). Crossfade
 linear, sharp cut. The cue bus receives pre-fader deck signals flagged PFL and is mixed with the master
 according to the headphone mix. Output layout: channels 0/1 master, 2/3 headphones when the device has them.
 A feed-forward limiter (instant attack, 80 ms release, −0.3 dBFS ceiling) protects the master.
+
+## Decoding
+
+`djcraft_analysis::decode::decode_file` turns a file into interleaved stereo `f32` at the file's own
+rate (mono doubled, surround folded down); the loader then resamples it to the engine rate
+(`djcraft_dsp::resample`, a windowed-sinc resampler). Two decoders are tried in order:
+
+1. **Symphonia** for what it reads: WAV, AIFF, CAF, FLAC, MP3, MP1/MP2, AAC-LC and ALAC (MP4,
+   Matroska), Vorbis (Ogg, Matroska). It streams from the file and is the faster decoder for every
+   one of these formats.
+2. **craft-audio** (storytold/craft-libs, feature `decode-native`) for the rest: Opus (Ogg `.opus`,
+   WebM/Matroska, MP4), AC-3 and E-AC-3 (raw streams, MP4, Matroska), and any file Symphonia
+   fails on that craft-audio reads. It streams packet by packet from the file and removes the
+   codec's priming (Opus pre-skip, `CodecDelay`, MP4 edit lists).
+
+HE-AAC still goes to Symphonia, which plays its AAC-LC core at half the rate, without the high
+band craft-audio would restore: telling HE-AAC apart before decoding is not done yet.
+
+Symphonia 0.5 panics on some damaged files; that panic is caught and the file goes to craft-audio.
+A truncated or corrupt file gives an error or the audio before the damage, never a panic; a file
+that decodes to more than 2³¹ samples (about six hours at 48 kHz) is refused, and no more is
+reserved up front than 16 samples per byte of the file, whatever its headers claim.
+
+Why not craft-audio for every format: on a 5-minute 44.1 kHz stereo track (seconds of audio
+decoded per second, best of 5, release build, decoding to interleaved stereo):
+
+| Format | Symphonia 0.5 | craft-audio, streaming | craft-audio vs Symphonia |
+|---|---|---|---|
+| WAV 16-bit | 3000× | 2000× | −34 % |
+| FLAC 16-bit | 1300× | 1100× | −20 %, and the whole file is held in memory (craft-audio reads FLAC through its own Symphonia 0.6 fallback) |
+| MP3 256 kbit/s | 1050× | 460× | −55 % |
+| AAC-LC in M4A 256 kbit/s | 950× | 500× | −49 % |
+| Vorbis q6 | 1150× | 890× | −21 % |
+| Opus 160 kbit/s (48 kHz) | — | 375× | only craft-audio decodes it |
+
+The rule is to keep the faster path where the shared one is more than about 15 % slower, so each
+format goes to the faster decoder that reads it. When craft-audio's decoders catch up, the order can
+be reversed and the direct Symphonia dependency dropped.
 
 ## Analysis
 

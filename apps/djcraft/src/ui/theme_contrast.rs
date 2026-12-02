@@ -170,23 +170,24 @@ mod tests {
     }
 
     #[test]
-    fn accessible_builtin_themes_meet_the_minimums() {
+    fn every_builtin_theme_meets_the_minimums() {
         for b in super::super::theme_format::builtins() {
-            if b.id == "dark" {
-                continue;
-            }
             let bad = failures(&b.tokens);
             assert!(bad.is_empty(), "{} has pairs below the minimum: {:?}", b.id, bad);
         }
     }
 
     #[test]
-    fn the_default_theme_keeps_readable_text() {
-        // The default look is fixed (it must not change); its text pairs must still read, except
-        // the known 3.99:1 of red status text on the panel (the club and colour-blind themes fix it).
-        let t = Tokens::dark();
-        let bad: Vec<_> =
-            failures(&t).into_iter().filter(|c| c.min == TEXT_MIN && c.what != "bad text on panel").collect();
-        assert!(bad.is_empty(), "default theme text below 4.5:1: {bad:?}");
+    fn the_audit_measures_the_pairs_it_claims_to() {
+        // A pair that fails is reported (so the test above can catch it), and the audit covers
+        // text, controls and graphics in every theme.
+        let mut t = Tokens::dark();
+        t.bad = t.panel;
+        let bad = failures(&t);
+        assert!(bad.iter().any(|c| c.what == "bad text on panel" && c.min == TEXT_MIN));
+        for b in super::super::theme_format::builtins() {
+            let all = audit(&b.tokens);
+            assert!(all.iter().any(|c| c.min == TEXT_MIN) && all.iter().any(|c| c.min == CONTROL_MIN));
+        }
     }
 }

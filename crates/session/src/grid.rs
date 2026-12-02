@@ -458,23 +458,6 @@ pub const GRID_ANCHOR_DELETE: CommandSpec<Session> = CommandSpec {
     },
 };
 
-/// `deck.grid.editor`.
-pub const GRID_EDITOR: CommandSpec<Session> = CommandSpec {
-    id: "deck.grid.editor",
-    label: "Grid editor",
-    help: "Show or hide the deck's beat grid editor (and the grid's anchors on the waveform); toggles unless `on` is given.",
-    params: &[DECK, opt("on", ParamType::Bool, "on or off; leave out to toggle")],
-    effect: Effect::Changes,
-    enabled: always,
-    run: |s, a| {
-        let d = a.deck("deck")?;
-        let deck = s.decks.get_mut(d).ok_or("no such deck")?;
-        let on = a.opt_bool("on").unwrap_or(!deck.perf.show_grid);
-        deck.perf.show_grid = on;
-        Ok(json!({"editor": on}))
-    },
-};
-
 /// `deck.grid.reanalyze`.
 pub const GRID_REANALYZE: CommandSpec<Session> = CommandSpec {
     id: "deck.grid.reanalyze",

@@ -31,7 +31,7 @@ anchor; the library, the browser and BPM exchange with other software use one nu
 
 ### Grid editor
 
-Press **GRID** in a deck's transport row (or run `deck.grid.editor`) to show the grid editor; the
+Press **GRID** in a deck's transport row (or run `deck.view {"deck": …, "grid": true}`) to show the grid editor; the
 grid's anchors are then marked on the scrolling waveform. Every control is a registered command
 (`deck.grid.*`, see [automation.md](automation.md)), reachable with Tab and Space/Enter.
 

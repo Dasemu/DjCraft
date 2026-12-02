@@ -178,3 +178,92 @@ pub fn handle(s: &mut Session, ev: &ControlEvent) -> Result<(), crate::CommandEr
         None => Ok(()),
     }
 }
+
+/// One of every controller action, on deck B / FX slot 2 / pad 3 where they take one. The
+/// coverage tests use it to know which commands a controller reaches.
+pub fn all_actions() -> Vec<Action> {
+    let (deck, slot, index) = (1, 1, 2);
+    vec![
+        Action::Play { deck },
+        Action::Cue { deck },
+        Action::CuePlay { deck },
+        Action::Sync { deck },
+        Action::Master { deck },
+        Action::HotCue { deck, index },
+        Action::DeleteHotCue { deck, index },
+        Action::AutoLoop { deck, beats: 4.0 },
+        Action::LoopIn { deck },
+        Action::LoopOut { deck },
+        Action::Reloop { deck },
+        Action::LoopHalve { deck },
+        Action::LoopDouble { deck },
+        Action::BeatJump { deck, beats: -4 },
+        Action::KeyLock { deck },
+        Action::Slip { deck },
+        Action::Quantize { deck },
+        Action::Reverse { deck },
+        Action::Tempo { deck },
+        Action::TempoReset { deck },
+        Action::BendUp { deck },
+        Action::BendDown { deck },
+        Action::Jog { deck },
+        Action::JogTouch { deck },
+        Action::Volume { deck },
+        Action::Gain { deck },
+        Action::EqLow { deck },
+        Action::EqMid { deck },
+        Action::EqHigh { deck },
+        Action::Filter { deck },
+        Action::Pfl { deck },
+        Action::Crossfader,
+        Action::MasterVolume,
+        Action::HeadphoneVolume,
+        Action::HeadphoneMix,
+        Action::FxEnable { deck, slot },
+        Action::FxParam { deck, slot, index: 1 },
+        Action::FxMix { deck, slot },
+        Action::FxNext { deck, slot },
+        Action::SamplerPad { index },
+        Action::SamplerStop { index },
+        Action::SamplerVolume,
+        Action::LoadTrack { deck },
+        Action::BrowseScroll,
+        Action::BrowseUp,
+        Action::BrowseDown,
+        Action::Record,
+        Action::Broadcast,
+        Action::Automix,
+        Action::AutomixSkip,
+        Action::DvsMode { deck },
+        Action::PadMode { deck, mode: 1 },
+        Action::PadModeNext { deck },
+        Action::Pad { deck, index },
+        Action::StemGain { deck, stem: 0 },
+        Action::StemMute { deck, stem: 1 },
+        Action::StemSolo { deck, stem: 3 },
+        Action::StemAcapella { deck },
+        Action::StemInstrumental { deck },
+        Action::VideoCrossfader,
+        Action::VideoTransition,
+        Action::VideoOutput,
+        Action::VideoLink,
+        Action::Shift,
+    ]
+}
+
+/// The command ids a controller can reach: what [`translate`] gives for every action, pressed
+/// and released, absolute and relative.
+pub fn reachable_command_ids() -> std::collections::BTreeSet<&'static str> {
+    let mut ids = std::collections::BTreeSet::new();
+    for action in all_actions() {
+        for (value, relative, pressed) in
+            [(0.0, false, true), (1.0, false, true), (0.5, false, false), (3.0, true, true)]
+        {
+            let ev = ControlEvent { action, value, relative, pressed, shift: false };
+            if let Some((id, _)) = translate(&ev) {
+                ids.insert(id);
+            }
+        }
+    }
+    ids
+}
