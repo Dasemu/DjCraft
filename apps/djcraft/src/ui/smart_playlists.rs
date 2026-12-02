@@ -2,16 +2,13 @@
 
 use super::{import, theme};
 use crate::app::{DjCraftApp, SidebarTab};
-use djcraft_library::{Field, Operator, Rule, SmartPlaylist, SortBy, TrackRow};
+use djcraft_library::{Field, Operator, Rule, SmartPlaylist};
 use egui::RichText;
+use serde_json::json;
 
-/// Smart playlist state held by the browser.
+/// The rule editor's state (the saved lists and the selection are the session's).
 #[derive(Default)]
 pub struct SmartUi {
-    /// Saved smart playlists.
-    pub lists: Vec<SmartPlaylist>,
-    /// Selected smart playlist (only effective while the Playlists tab shows "no playlist").
-    pub selected: Option<i64>,
     editor: Option<Editor>,
 }
 
@@ -27,41 +24,16 @@ const ICON: &str = "⚡";
 /// Is a smart playlist currently feeding the track table?
 fn active_id(app: &DjCraftApp) -> Option<i64> {
     if app.browser.tab == SidebarTab::Playlists && app.browser.query.playlist.is_none() {
-        app.browser_ui.smart.selected
+        app.browser.smart_selected
     } else {
         None
     }
 }
 
-/// Reload the list and, when one is selected, replace the browser rows with its tracks
-/// (the search box still filters them). Called from `refresh_browser`.
-pub fn refresh(app: &mut DjCraftApp) {
-    if app.browser.query.playlist.is_some() {
-        app.browser_ui.smart.selected = None;
-    }
-    let lib = app.session.library.lock();
-    app.browser_ui.smart.lists = lib.smart_playlists().unwrap_or_default();
-    let Some(id) = active_id(app) else { return };
-    let Some(sp) = app.browser_ui.smart.lists.iter().find(|s| s.id == id) else {
-        app.browser_ui.smart.selected = None;
-        return;
-    };
-    let mut rows = lib.evaluate(sp).unwrap_or_default();
-    let words: Vec<String> = app.browser.query.text.split_whitespace().map(|w| w.to_lowercase()).collect();
-    if !words.is_empty() {
-        rows.retain(|r| {
-            let hay =
-                format!("{} {} {} {} {}", r.title, r.artist, r.album, r.genre, r.comment).to_lowercase();
-            words.iter().all(|w| hay.contains(w))
-        });
-    }
-    app.session.browser.rows = rows;
-}
-
 /// Sidebar section listing the smart playlists (below the normal playlists).
 pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.separator();
-    let lists = app.browser_ui.smart.lists.clone();
+    let lists = app.browser.smart_lists.clone();
     let active = active_id(app);
     if lists.is_empty() {
         ui.label(RichText::new("No smart playlists").small().color(theme::tokens().dim));
@@ -69,9 +41,7 @@ pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     for sp in lists {
         let r = ui.selectable_label(active == Some(sp.id), format!("{ICON} {}", sp.name));
         if r.clicked() {
-            app.browser_ui.smart.selected = Some(sp.id);
-            app.browser.query.playlist = None;
-            app.browser.dirty = true;
+            app.run("library.filter", json!({"smart": sp.id}));
         }
         r.context_menu(|ui| {
             if ui.button("Edit rules…").clicked() {
@@ -79,16 +49,11 @@ pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 ui.close_menu();
             }
             if ui.button("Export to M3U8…").clicked() {
-                let rows: Vec<TrackRow> = app.library.lock().evaluate(&sp).unwrap_or_default();
-                import::export_dialog(app, &sp.name, &rows);
+                import::export_dialog(app, &sp.name, json!({"smart": sp.id}));
                 ui.close_menu();
             }
             if ui.button("Delete").clicked() {
-                let _ = app.library.lock().delete_smart_playlist(sp.id);
-                if app.browser_ui.smart.selected == Some(sp.id) {
-                    app.browser_ui.smart.selected = None;
-                }
-                app.browser.dirty = true;
+                app.run("library.smart.delete", json!({"id": sp.id}));
                 ui.close_menu();
             }
         });
@@ -143,7 +108,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 egui::ComboBox::from_id_salt("sp_sort").selected_text(ed.sp.sort.label()).width(90.0).show_ui(
                     ui,
                     |ui| {
-                        for s in SortBy::ALL {
+                        for s in djcraft_library::SortBy::ALL {
                             ui.selectable_value(&mut ed.sp.sort, s, s.label());
                         }
                     },
@@ -179,26 +144,17 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     );
     if save {
         ed.sp.name = ed.sp.name.trim().to_string();
-        let res = if ed.sp.id == 0 {
-            app.library.lock().create_smart_playlist(&ed.sp).map(Some)
-        } else {
-            app.library.lock().update_smart_playlist(&ed.sp).map(|_| None)
-        };
-        match res {
-            Ok(new_id) => {
-                app.browser_ui.smart.selected = new_id.or(Some(ed.sp.id));
-                app.browser.query.playlist = None;
-                app.browser.tab = SidebarTab::Playlists;
-                app.browser.dirty = true;
-                return;
-            }
+        let mut params = json!({"name": ed.sp.name, "definition": ed.sp});
+        if ed.sp.id != 0 {
+            params["id"] = json!(ed.sp.id);
+        }
+        // A failure keeps the editor open, with the reason in the status line.
+        match app.execute("library.smart.save", &params) {
+            Ok(_) => return,
             Err(e) => app.set_status(format!("Could not save smart playlist: {e}")),
         }
     }
-    if open && !cancel && !save {
-        app.browser_ui.smart.editor = Some(ed);
-    } else if save {
-        // Save failed: keep the editor open.
+    if open && !cancel {
         app.browser_ui.smart.editor = Some(ed);
     }
 }

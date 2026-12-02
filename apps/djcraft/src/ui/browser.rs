@@ -4,11 +4,12 @@ use super::theme::deck_colors;
 use super::{fmt_time_short, theme, widgets};
 use crate::app::{DjCraftApp, SidebarTab};
 use djcraft_library::{SortBy, TrackRow};
+use djcraft_session::panel_commands::sort_id;
 use egui::{Align, Color32, Layout, RichText, Sense};
+use serde_json::json;
 use std::path::PathBuf;
 
 pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
-    super::import::poll(app);
     super::smart_playlists::editor_window(app, ctx);
     egui::TopBottomPanel::bottom("browser")
         .resizable(true)
@@ -56,10 +57,14 @@ fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 super::queue::tab_drop(app, &r);
             }
             if r.clicked() {
-                app.browser.tab = tab;
-                if tab == SidebarTab::History {
-                    app.browser.dirty = true;
-                }
+                let id = match tab {
+                    SidebarTab::Playlists => "playlists",
+                    SidebarTab::Folders => "folders",
+                    SidebarTab::History => "history",
+                    SidebarTab::Sampler => "sampler",
+                    SidebarTab::Queue => "queue",
+                };
+                app.run("library.tab", json!({"tab": id}));
             }
         }
     });
@@ -78,53 +83,43 @@ fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let all = app.browser.query.playlist.is_none();
     if ui.selectable_label(all, format!("All tracks ({})", app.browser.track_count)).clicked() {
-        app.browser.query.playlist = None;
-        app.browser_ui.smart.selected = None;
-        app.browser.dirty = true;
+        app.run("library.filter", json!({"playlist": 0, "smart": 0}));
     }
     let playlists = app.browser.playlists.clone();
     for pl in playlists {
         let selected = app.browser.query.playlist == Some(pl.id);
-        if app.browser.editing_playlist == Some(pl.id) {
-            let r = ui.text_edit_singleline(&mut app.browser.rename_buf);
+        if app.view.renaming == Some(pl.id) {
+            let r = ui.text_edit_singleline(&mut app.view.rename_text);
             if r.lost_focus() {
-                if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !app.browser.rename_buf.trim().is_empty()
-                {
-                    let _ = app.library.lock().rename_playlist(pl.id, app.browser.rename_buf.trim());
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !app.view.rename_text.trim().is_empty() {
+                    let name = app.view.rename_text.trim().to_string();
+                    app.run("library.playlist.rename", json!({"playlist": pl.id, "name": name}));
                 }
-                app.browser.editing_playlist = None;
-                app.browser.dirty = true;
+                app.view.renaming = None;
             }
             r.request_focus();
             continue;
         }
         let r = ui.selectable_label(selected, format!("♪ {} ({})", pl.name, pl.track_count));
         if r.clicked() {
-            app.browser.query.playlist = Some(pl.id);
-            app.browser.dirty = true;
+            app.run("library.filter", json!({"playlist": pl.id}));
         }
         // Drop a track onto the playlist.
         if let Some(id) = r.dnd_release_payload::<i64>() {
-            let _ = app.library.lock().add_to_playlist(pl.id, *id);
-            app.browser.dirty = true;
-            app.set_status(format!("Added to {}", pl.name));
+            app.run("library.playlist.add", json!({"playlist": pl.id, "track_id": *id}));
         }
         r.context_menu(|ui| {
             if ui.button("Rename").clicked() {
-                app.browser.editing_playlist = Some(pl.id);
-                app.browser.rename_buf = pl.name.clone();
+                app.view.renaming = Some(pl.id);
+                app.view.rename_text = pl.name.clone();
                 ui.close_menu();
             }
             if ui.button("Export to M3U8…").clicked() {
-                super::import::export_playlist(app, pl.id, &pl.name);
+                super::import::export_dialog(app, &pl.name, json!({"playlist": pl.id}));
                 ui.close_menu();
             }
             if ui.button("Delete").clicked() {
-                let _ = app.library.lock().delete_playlist(pl.id);
-                if app.browser.query.playlist == Some(pl.id) {
-                    app.browser.query.playlist = None;
-                }
-                app.browser.dirty = true;
+                app.run("library.playlist.delete", json!({"playlist": pl.id}));
                 ui.close_menu();
             }
         });
@@ -133,27 +128,22 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.horizontal(|ui| {
         let r = ui.add(
-            egui::TextEdit::singleline(&mut app.browser.new_playlist_name)
+            egui::TextEdit::singleline(&mut app.view.new_playlist)
                 .hint_text("New playlist")
                 .desired_width(140.0),
         );
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (ui.button("+").clicked() || enter) && !app.browser.new_playlist_name.trim().is_empty() {
-            let name = app.browser.new_playlist_name.trim().to_string();
-            let created = app.library.lock().create_playlist(&name);
-            if let Ok(id) = created {
-                app.browser.query.playlist = Some(id);
-            }
-            app.browser.new_playlist_name.clear();
-            app.browser.dirty = true;
+        if (ui.button("+").clicked() || enter) && !app.view.new_playlist.trim().is_empty() {
+            let name = app.view.new_playlist.trim().to_string();
+            app.run("library.playlist.create", json!({"name": name}));
+            app.view.new_playlist.clear();
         }
     });
 }
 
 fn folders(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     if ui.selectable_label(app.browser.query.folder.is_none(), "All folders").clicked() {
-        app.browser.query.folder = None;
-        app.browser.dirty = true;
+        app.run("library.filter", json!({"folder": ""}));
     }
     let roots = app.browser.roots.clone();
     for root in roots {
@@ -164,17 +154,15 @@ fn folders(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             .unwrap_or_else(|| root.clone());
         let r = ui.selectable_label(selected, format!("📁 {name}")).on_hover_text(&root);
         if r.clicked() {
-            app.browser.query.folder = Some(root.clone());
-            app.browser.dirty = true;
+            app.run("library.filter", json!({"folder": root}));
         }
         r.context_menu(|ui| {
             if ui.button("Rescan").clicked() {
-                app.rescan_all();
+                app.run("library.scan", json!({}));
                 ui.close_menu();
             }
             if ui.button("Remove from library").clicked() {
-                let _ = app.library.lock().remove_root(&PathBuf::from(&root));
-                app.browser.dirty = true;
+                app.run("library.root.remove", json!({"path": root}));
                 ui.close_menu();
             }
         });
@@ -182,17 +170,15 @@ fn folders(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.separator();
     if ui.button("➕ Add music folder…").clicked() {
         if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-            app.add_library_folder(dir);
+            app.run("library.scan", json!({"path": super::dispatch::path_arg(&dir)}));
         }
     }
     if ui.button("⟳ Rescan all").clicked() {
-        app.rescan_all();
+        app.run("library.scan", json!({}));
     }
     super::import::menu(app, ui);
     if app.browser.scanner.is_some() && ui.button("Cancel scan").clicked() {
-        if let Some(s) = &app.browser.scanner {
-            s.cancel();
-        }
+        app.run("library.scan.cancel", json!({}));
     }
 }
 
@@ -205,8 +191,7 @@ fn history(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         let r =
             ui.add(egui::Label::new(RichText::new(row.display()).small()).sense(Sense::click()).truncate());
         if r.double_clicked() {
-            let d = app.focused_deck;
-            app.load_row_to_deck(d, row);
+            app.run("deck.load", json!({"deck": app.focused_deck + 1, "track_id": row.id}));
         }
         r.dnd_set_drag_payload(row.id);
     }
@@ -214,17 +199,17 @@ fn history(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 
 fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
+        let mut text = app.browser.query.text.clone();
         let r = ui.add(
-            egui::TextEdit::singleline(&mut app.browser.query.text)
+            egui::TextEdit::singleline(&mut text)
                 .hint_text("🔍 Search title, artist, album, genre…")
                 .desired_width(260.0),
         );
         if r.changed() {
-            app.browser.dirty = true;
+            app.run("library.search", json!({"text": text, "limit": 1}));
         }
         if !app.browser.query.text.is_empty() && ui.small_button("✕").clicked() {
-            app.browser.query.text.clear();
-            app.browser.dirty = true;
+            app.run("library.search", json!({"text": "", "limit": 1}));
         }
         ui.label(RichText::new("Sort").small().color(theme::tokens().dim));
         let mut sort = app.browser.query.sort;
@@ -234,34 +219,29 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             }
         });
         if sort != app.browser.query.sort {
-            app.browser.query.sort = sort;
-            app.browser.dirty = true;
+            let desc = app.browser.query.descending;
+            app.run("library.sort", json!({"by": sort_id(sort), "descending": desc}));
         }
         if ui.selectable_label(app.browser.query.descending, "⇅").on_hover_text("Reverse order").clicked() {
-            app.browser.query.descending = !app.browser.query.descending;
-            app.browser.dirty = true;
+            let (by, desc) = (sort_id(app.browser.query.sort), !app.browser.query.descending);
+            app.run("library.sort", json!({"by": by, "descending": desc}));
         }
         // Key-compatible filter against the focused deck.
-        let focused_key = app.decks[app.focused_deck].key;
         let active = app.browser.query.compatible_key.is_some();
         if ui
             .selectable_label(active, RichText::new("♯ Key match").small())
             .on_hover_text("Only show tracks harmonically compatible with the focused deck")
             .clicked()
         {
-            app.browser.query.compatible_key = if active { None } else { focused_key };
-            app.browser.dirty = true;
+            app.run("library.filter", json!({"key_match": !active}));
         }
         let bpm_active = app.browser.query.bpm_range.is_some();
-        let deck_bpm = app.engine.shared().decks[app.focused_deck].bpm.get();
         if ui
             .selectable_label(bpm_active, RichText::new("± BPM").small())
             .on_hover_text("Only show tracks within ±8% of the focused deck's BPM")
             .clicked()
         {
-            app.browser.query.bpm_range =
-                if bpm_active || deck_bpm <= 0.0 { None } else { Some((deck_bpm * 0.92, deck_bpm * 1.08)) };
-            app.browser.dirty = true;
+            app.run("library.filter", json!({"bpm_match": !bpm_active}));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if app.browser.roots.is_empty()
@@ -269,7 +249,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 && ui.button("➕ Add music folder…").clicked()
             {
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                    app.add_library_folder(dir);
+                    app.run("library.scan", json!({"path": super::dispatch::path_arg(&dir)}));
                 }
             }
             if ui.button("Open file…").on_hover_text("Load a file directly to the focused deck").clicked() {
@@ -279,7 +259,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     .pick_file()
                 {
                     let d = app.focused_deck;
-                    app.load_path_to_deck(d, &p);
+                    app.run("deck.load", json!({"deck": d + 1, "path": super::dispatch::path_arg(&p)}));
                 }
             }
             ui.label(
@@ -321,13 +301,8 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 _ => None,
             };
             if let (true, Some(s)) = (resp.clicked(), sort) {
-                if app.browser.query.sort == s {
-                    app.browser.query.descending = !app.browser.query.descending;
-                } else {
-                    app.browser.query.sort = s;
-                    app.browser.query.descending = false;
-                }
-                app.browser.dirty = true;
+                let desc = app.browser.query.sort == s && !app.browser.query.descending;
+                app.run("library.sort", json!({"by": sort_id(s), "descending": desc}));
             }
         }
     });
@@ -481,25 +456,24 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     });
 
     if new_selected != selected {
-        app.browser.selected = new_selected;
+        if let Some(i) = new_selected {
+            app.run("library.select", json!({"index": i + 1}));
+        }
     }
     if let Some((d, row)) = load_to {
-        app.load_row_to_deck(d, &row);
+        app.run("deck.load", json!({"deck": d + 1, "track_id": row.id}));
     }
     if let Some((id, next)) = queue_add {
-        app.queue_add(id, next);
+        app.run("queue.add", json!({"track_id": id, "next": next}));
     }
     if let Some((pl, id)) = add_to_playlist {
-        let _ = app.library.lock().add_to_playlist(pl, id);
-        app.browser.dirty = true;
+        app.run("library.playlist.add", json!({"playlist": pl, "track_id": id}));
     }
     if let Some((pl, id)) = remove_from_playlist {
-        let _ = app.library.lock().remove_from_playlist(pl, id);
-        app.browser.dirty = true;
+        app.run("library.playlist.remove", json!({"playlist": pl, "track_id": id}));
     }
     if let Some((id, r)) = rating {
-        let _ = app.library.lock().set_rating(id, r);
-        app.browser.dirty = true;
+        app.run("library.rating.set", json!({"track_id": id, "rating": r}));
     }
     let _ = widgets::toggle; // keep module import used in all builds
 }

@@ -5,8 +5,10 @@ use crate::app::DjCraftApp;
 use djcraft_dsp::effects::FxKind;
 use djcraft_engine::{FxTarget, NUM_FX_SLOTS};
 use egui::{Color32, RichText};
+use serde_json::json;
 
 pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: Color32) {
+    let tgt = super::dispatch::fx_target(target);
     ui.horizontal(|ui| {
         for slot in 0..NUM_FX_SLOTS {
             let fx = match target {
@@ -46,20 +48,24 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                     );
                                 });
                             if builtin_clicked && plugin.is_some() {
-                                let _ = crate::plugins::unassign(app, target, slot);
+                                app.run("fx.plugin.unload", json!({"target": tgt, "slot": slot + 1}));
                             }
                             if kind != fx.kind {
-                                app.set_fx(target, slot, |f| f.kind = kind);
+                                app.run(
+                                    "fx.slot.select",
+                                    json!({"target": tgt, "slot": slot + 1, "effect": kind.name()}),
+                                );
                             }
                             if widgets::toggle(ui, "ON", fx.enabled, accent).clicked() {
-                                app.set_fx(target, slot, |f| f.enabled = !f.enabled);
+                                app.run(
+                                    "fx.slot.enable",
+                                    json!({"target": tgt, "slot": slot + 1, "on": !fx.enabled}),
+                                );
                             }
                         });
                         if let Some(id) = chosen_plugin {
                             // A failure stays visible in the slot panel ("Plugin failed").
-                            if let Err(e) = crate::plugins::assign(app, target, slot, &id) {
-                                app.set_status(e);
-                            }
+                            app.run("fx.plugin.load", json!({"target": tgt, "slot": slot + 1, "plugin": id}));
                         }
                         if plugin.is_some() {
                             super::plugins::slot_panel(app, ui, target, slot, fx.mix, accent);
@@ -73,7 +79,10 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                             )
                             .changed()
                             {
-                                app.set_fx(target, slot, |f| f.params[0] = p0);
+                                app.run(
+                                    "fx.slot.param.set",
+                                    json!({"target": tgt, "slot": slot + 1, "index": 1, "value": p0}),
+                                );
                             }
                             let mut p1 = fx.params[1];
                             if widgets::knob_colored(
@@ -81,13 +90,19 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                             )
                             .changed()
                             {
-                                app.set_fx(target, slot, |f| f.params[1] = p1);
+                                app.run(
+                                    "fx.slot.param.set",
+                                    json!({"target": tgt, "slot": slot + 1, "index": 2, "value": p1}),
+                                );
                             }
                             let mut mix = fx.mix;
                             if widgets::knob_colored(ui, &mut mix, 0.0, 1.0, 0.5, "Mix", 24.0, accent, false)
                                 .changed()
                             {
-                                app.set_fx(target, slot, |f| f.mix = mix);
+                                app.run(
+                                    "fx.slot.mix.set",
+                                    json!({"target": tgt, "slot": slot + 1, "value": mix}),
+                                );
                             }
                         });
                     });

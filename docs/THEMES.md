@@ -45,6 +45,10 @@ Colours are opaque `"#rrggbb"` (or `"#rgb"`). Integers are 0-64. Lengths are num
 Unknown token names are ignored with a warning. Token names follow the suite's theme groups (`surface.*`,
 `text.*`, `line.*`, `state.*`, `accent.*`, `status.*`), so a later move onto the shared theme crate is a rename.
 Settings shows how many colour pairs of the selected theme fall below 4.5:1 (text) or 3:1 (controls, graphics).
+Every built-in theme, the default included, meets both minimums; a test fails when a built-in token change
+breaks one. (The default theme's red status text, panel and control borders and pad 7 were lightened
+to get there: `status.bad` `#e53935` to `#f63d39`, `line.border` and `line.control_edge` `#333742` to
+`#60687c`, `pad.7` `#8e24aa` to `#a62ac6`.)
 
 ## Token reference
 
@@ -55,8 +59,8 @@ Settings shows how many colour pairs of the selected theme fall below 4.5:1 (tex
 | `surface.raised` | colour | `#262931` |  | Raised controls: buttons, knob faces, fader handles. |
 | `surface.sunken` | colour | `#0c0d10` |  | Recessed tracks: meters, faders, text inputs. |
 | `surface.striped` | colour | `#1f2128` |  | Alternate list rows. |
-| `line.border` | colour | `#333742` |  | Panel and handle borders. |
-| `line.control_edge` | colour | `#333742` |  | Edge of buttons and other controls (drawn when `stroke.control` is above 0). |
+| `line.border` | colour | `#60687c` |  | Panel and handle borders. |
+| `line.control_edge` | colour | `#60687c` |  | Edge of buttons and other controls (drawn when `stroke.control` is above 0). |
 | `text.normal` | colour | `#e6e8ee` |  | Body text. |
 | `text.muted` | colour | `#8a909e` |  | Secondary text and labels. |
 | `text.strong` | colour | `#ffffff` |  | Text on neutral raised fills that must stand out. |
@@ -67,7 +71,7 @@ Settings shows how many colour pairs of the selected theme fall below 4.5:1 (tex
 | `state.selected` | colour | `#1f4e6b` |  | Selected text and row fill. |
 | `status.good` | colour | `#4cd964` |  | Good or active: loop, live, signal present. |
 | `status.warn` | colour | `#f5c12f` |  | Warning, cue, hint. |
-| `status.bad` | colour | `#e53935` |  | Error, recording, signal lost. |
+| `status.bad` | colour | `#f63d39` |  | Error, recording, signal lost. |
 | `deck.a` | colour | `#2fb7f5` |  | Deck A accent. |
 | `deck.b` | colour | `#ff7a2f` |  | Deck B accent. |
 | `deck.c` | colour | `#5fd97a` |  | Deck C accent. |
@@ -78,7 +82,7 @@ Settings shows how many colour pairs of the selected theme fall below 4.5:1 (tex
 | `pad.4` | colour | `#43a047` |  | Hot cue pad 4. |
 | `pad.5` | colour | `#00acc1` |  | Hot cue pad 5. |
 | `pad.6` | colour | `#1e88e5` |  | Hot cue pad 6. |
-| `pad.7` | colour | `#8e24aa` |  | Hot cue pad 7. |
+| `pad.7` | colour | `#a62ac6` |  | Hot cue pad 7. |
 | `pad.8` | colour | `#ec407a` |  | Hot cue pad 8. |
 | `wave.background` | colour | `#0b0c10` |  | Waveform background. |
 | `wave.low` | colour | `#2a5cd6` |  | Waveform low band. |

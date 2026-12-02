@@ -3,10 +3,11 @@
 use super::theme;
 use crate::app::DjCraftApp;
 use egui::RichText;
+use serde_json::json;
 
-/// Grid rows for the theme controls. Returns true when the configuration changed.
-pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
-    let mut save = false;
+/// Grid rows for the theme controls.
+pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
+    let mut run: Vec<(&'static str, serde_json::Value)> = Vec::new();
     ui.label("Theme");
     ui.horizontal_wrapped(|ui| {
         let current = app.themes.current();
@@ -18,11 +19,8 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
             .collect();
         egui::ComboBox::from_id_salt("theme_picker").selected_text(current.name.as_str()).show_ui(ui, |ui| {
             for (id, label) in choices {
-                if ui.selectable_label(id == app.themes.selected_id(), label).clicked()
-                    && app.themes.select(&id)
-                {
-                    app.config.theme = id;
-                    save = true;
+                if ui.selectable_label(id == app.themes.selected_id(), label).clicked() {
+                    run.push(("ui.theme.set", json!({"id": id})));
                 }
             }
         });
@@ -31,13 +29,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
             .on_hover_text("Theme files (*.toml) in this folder appear in the list and reload when saved")
             .clicked()
         {
-            match app.themes.open_folder() {
-                Ok(()) => {
-                    let dir = app.themes.dir().display().to_string();
-                    app.set_status(format!("Themes folder: {dir}"));
-                }
-                Err(e) => app.set_status(format!("Cannot open the themes folder: {e}")),
-            }
+            run.push(("ui.theme.open_folder", json!({})));
         }
         if ui
             .button("Export current theme…")
@@ -50,10 +42,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
                 dialog = dialog.set_directory(app.themes.dir());
             }
             if let Some(path) = dialog.save_file() {
-                match app.themes.export_current(&path) {
-                    Ok(()) => app.set_status(format!("Theme exported to {}", path.display())),
-                    Err(e) => app.set_status(format!("Theme export failed: {e}")),
-                }
+                run.push(("ui.theme.export", json!({"path": super::dispatch::path_arg(&path)})));
             }
         }
     });
@@ -76,5 +65,7 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut egui::Ui) -> bool {
         ui.label(RichText::new(format!("{file}: {reason}")).small().color(theme::tokens().bad));
         ui.end_row();
     }
-    save
+    for (id, params) in run {
+        app.run(id, params);
+    }
 }

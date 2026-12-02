@@ -104,7 +104,7 @@ djcraft-cli timecode generate --minutes 20 --rate 44100 djcraft-timecode.wav
 ```
 
 (or the automation command `dvs.timecode.generate {"path": …, "minutes": 20, "sample_rate": 44100}`
-in `djcraft-cli run` / `mcp`). The file is 16-bit stereo, peaks at −6 dBFS, and starts with the
+in `djcraft-cli run` / `mcp` or the app's control channel). The file is 16-bit stereo, peaks at −6 dBFS, and starts with the
 2-second lead-in. Up to 120 minutes.
 
 * **CD**: burn it as an audio CD (44.1 kHz). Turn off normalisation, crossfades, "sound check" and any
@@ -291,7 +291,8 @@ Synthetic signals in the unit tests (no turntable, CD player or pressed record w
   for ≈ 10–25 ms after each turn.
 * One input device at a time; with 4 inputs, decks A and B can be controlled. Decks C and D can be
   routed to either pair, but there is no second device.
-* The timecode generator runs in headless sessions (`djcraft-cli`), not from the desktop app.
+* The timecode generator has no button in the desktop app; it runs from `djcraft-cli` and from
+  automation (also the app's control channel, where the window waits while the file is written).
 
 ## Sources
 

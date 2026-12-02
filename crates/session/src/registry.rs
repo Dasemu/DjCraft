@@ -15,6 +15,8 @@ use std::path::PathBuf;
 
 /// Longest string parameter accepted (bytes).
 pub const MAX_STRING: usize = 4096;
+/// Longest JSON parameter accepted (bytes of its text form).
+pub const MAX_JSON: usize = 65_536;
 
 /// What a command does, for clients that decide what to approve.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +63,9 @@ pub enum ParamType {
     Choice(&'static [&'static str]),
     /// A file or folder path (checked against the session's file access when used).
     Path,
+    /// Any JSON value of at most [`MAX_JSON`] bytes, which the command checks itself (settings
+    /// values, a smart playlist definition).
+    Json,
 }
 
 impl ParamType {
@@ -77,6 +82,7 @@ impl ParamType {
             ParamType::Text => "text".into(),
             ParamType::Choice(c) => format!("one of {}", c.join(", ")),
             ParamType::Path => "path".into(),
+            ParamType::Json => "JSON value".into(),
         }
     }
 
@@ -97,6 +103,7 @@ impl ParamType {
             ParamType::Bool => json!({"type": "boolean", "description": desc}),
             ParamType::Text | ParamType::Path => json!({"type": "string", "description": desc}),
             ParamType::Choice(c) => json!({"type": "string", "enum": c, "description": desc}),
+            ParamType::Json => json!({"description": desc}),
         }
     }
 }
@@ -267,6 +274,42 @@ fn check_value(p: &ParamSpec, v: &Value) -> Result<(), String> {
             Some(s) if c.contains(&s) => Ok(()),
             _ => Err(bad()),
         },
+        ParamType::Json => {
+            if json_size(v) <= MAX_JSON {
+                Ok(())
+            } else {
+                Err(format!("`{name}` must be at most {MAX_JSON} bytes of JSON"))
+            }
+        }
+    }
+}
+
+/// Rough size of a JSON value's text form, without allocating it (stops counting early).
+fn json_size(v: &Value) -> usize {
+    match v {
+        Value::Null | Value::Bool(_) => 5,
+        Value::Number(_) => 24,
+        Value::String(s) => s.len() + 2,
+        Value::Array(a) => {
+            let mut n = 2;
+            for x in a {
+                n += json_size(x) + 1;
+                if n > MAX_JSON {
+                    break;
+                }
+            }
+            n
+        }
+        Value::Object(o) => {
+            let mut n = 2;
+            for (k, x) in o {
+                n += k.len() + 3 + json_size(x);
+                if n > MAX_JSON {
+                    break;
+                }
+            }
+            n
+        }
     }
 }
 
@@ -372,6 +415,15 @@ impl Args {
     pub fn opt_path(&self, name: &str) -> Option<PathBuf> {
         self.opt_text(name).map(PathBuf::from)
     }
+
+    /// A parameter of any JSON type ([`ParamType::Json`]).
+    pub fn json(&self, name: &str) -> Result<&Value, String> {
+        self.get(name).ok_or_else(|| Self::missing(name))
+    }
+
+    pub fn opt_json(&self, name: &str) -> Option<&Value> {
+        self.get(name)
+    }
 }
 
 /// Find a command by id.
@@ -387,10 +439,54 @@ pub fn execute<C>(
     params: &Value,
 ) -> Result<Value, CommandError> {
     let spec = find(specs, id).ok_or_else(|| CommandError::Unknown(id.chars().take(128).collect()))?;
+    execute_spec(spec, ctx, params)
+}
+
+/// Check the parameters, check `enabled`, then run one command.
+pub fn execute_spec<C>(spec: &CommandSpec<C>, ctx: &mut C, params: &Value) -> Result<Value, CommandError> {
     let args = Args::check(spec.params, params)
         .map_err(|message| CommandError::BadParams { id: spec.id.into(), message })?;
     (spec.enabled)(ctx).map_err(|reason| CommandError::Disabled { id: spec.id.into(), reason })?;
     (spec.run)(ctx, &args).map_err(|message| CommandError::Failed { id: spec.id.into(), message })
+}
+
+/// The commands as a Markdown table (id, what it does, parameters, effect), for
+/// `docs/automation.md`; a test keeps the document equal to the registry.
+pub fn markdown_table<'a, C: 'static>(specs: impl Iterator<Item = &'a CommandSpec<C>>) -> String {
+    let mut out = String::from("| Id | What it does | Parameters | Effect |\n|---|---|---|---|\n");
+    for c in specs {
+        let params: Vec<String> = c
+            .params
+            .iter()
+            .map(|p| {
+                let one = format!("`{}` {}", p.name, p.ty.describe());
+                if p.required {
+                    one
+                } else {
+                    format!("[{one}]")
+                }
+            })
+            .collect();
+        let params = if params.is_empty() { "—".to_string() } else { params.join("; ") };
+        out.push_str(&format!(
+            "| `{}` | {} | {} | {} |\n",
+            c.id,
+            c.help.replace('|', "\\|"),
+            params.replace('|', "\\|"),
+            c.effect.name()
+        ));
+    }
+    out
+}
+
+/// `doc` with the text between `<!-- {name}:begin -->` and `<!-- {name}:end -->` replaced by
+/// `body`; `None` when the document has no such pair of markers.
+pub fn replace_block(doc: &str, name: &str, body: &str) -> Option<String> {
+    let begin = format!("<!-- {name}:begin -->");
+    let end = format!("<!-- {name}:end -->");
+    let from = doc.find(&begin)? + begin.len();
+    let to = from + doc.get(from..)?.find(&end)?;
+    Some(format!("{}\n\n{}\n{}", &doc[..from], body.trim_end(), &doc[to..]))
 }
 
 /// Parse a command line `id {json}` (or `id` alone, or `id={json}`) into the id and params.

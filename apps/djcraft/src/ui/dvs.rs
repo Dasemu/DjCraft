@@ -1,15 +1,18 @@
 //! DVS UI: the per-deck mode button and the Settings → Audio "Inputs / DVS" section
 //! with an X/Y signal scope, the absolute-position readout and the input's conversion state.
-//! Mode changes run the registered commands (`deck.dvs_mode.cycle`, `deck.dvs_mode.set`).
+//! Every change runs a registered command: `deck.dvs_mode.cycle` / `deck.dvs_mode.set` for the
+//! mode, `deck.dvs.configure` for a deck's timecode settings, `settings.set` for the input
+//! device and channels, `dvs.input.reopen` / `dvs.devices.refresh`.
 
 use super::{deck_color, theme};
 use crate::app::{deck_letter, DjCraftApp};
-use crate::dvs;
 use djcraft_dsp::timecode::TimecodeFormat;
 use djcraft_dsp::timecode_position::{PositionStatus, LEAD_IN_SECS};
 use djcraft_engine::dvs::{DvsDeckShared, DvsMode, INPUT_PAIRS};
 use djcraft_engine::{EngineHandle, NUM_DECKS};
+use djcraft_session::dvs::DvsDeckSettings;
 use egui::{Color32, CornerRadius, RichText, Sense, Stroke, Vec2};
+use serde_json::json;
 use std::sync::atomic::Ordering;
 
 fn mode_color(mode: DvsMode) -> Color32 {
@@ -46,7 +49,7 @@ fn mode_description(st: &DvsDeckShared) -> &'static str {
 }
 
 /// Small DVS mode button (INT/ABS/REL/THRU) with a signal LED, for the deck header.
-/// Returns whether it was clicked (the caller runs `deck.dvs_mode.cycle`).
+/// Returns true when it was clicked (the caller runs `deck.dvs_mode.cycle`).
 pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) -> bool {
     let Some(st) = engine.shared().dvs.decks.get(d) else {
         return false;
@@ -109,16 +112,14 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         .color(theme::tokens().dim),
     );
     if !app.dvs.devices_scanned {
-        dvs::refresh_devices(app);
+        app.run("dvs.devices.refresh", json!({}));
     }
-    let mut reopen = false;
     egui::Grid::new("dvs_input_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         ui.label("Input device");
         let current = app.config.audio.input_device.clone().unwrap_or_else(|| "None (no input)".into());
         egui::ComboBox::from_id_salt("dvs_in_dev").selected_text(&current).width(300.0).show_ui(ui, |ui| {
             if ui.selectable_label(app.config.audio.input_device.is_none(), "None (no input)").clicked() {
-                app.config.audio.input_device = None;
-                reopen = true;
+                super::dispatch::set_setting(app, "audio.input_device", serde_json::Value::Null);
             }
             for d in app.dvs.devices.clone() {
                 let label = format!("{} ({} ch)", d.name, d.max_channels);
@@ -126,8 +127,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     .selectable_label(app.config.audio.input_device.as_deref() == Some(&d.name), label)
                     .clicked()
                 {
-                    app.config.audio.input_device = Some(d.name.clone());
-                    reopen = true;
+                    super::dispatch::set_setting(app, "audio.input_device", d.name.clone());
                 }
             }
         });
@@ -139,8 +139,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 if ui.selectable_label(app.config.audio.input_channels == ch, label).clicked()
                     && app.config.audio.input_channels != ch
                 {
-                    app.config.audio.input_channels = ch;
-                    reopen = true;
+                    super::dispatch::set_setting(app, "audio.input_channels", ch);
                 }
             }
         });
@@ -199,25 +198,21 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     });
     ui.horizontal(|ui| {
         if ui.button("Reconnect input").clicked() {
-            reopen = true;
+            app.run("dvs.input.reopen", json!({}));
         }
         if ui.button("Rescan devices").clicked() {
-            dvs::refresh_devices(app);
+            app.run("dvs.devices.refresh", json!({}));
         }
     });
-    if reopen {
-        app.config.save(&app.paths);
-        dvs::reopen_input(app);
-    }
 
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.label("Deck");
         for d in 0..app.visible_decks().min(NUM_DECKS) {
-            ui.selectable_value(&mut app.dvs.selected_deck, d, deck_letter(d).to_string());
+            ui.selectable_value(&mut app.view.dvs_deck, d, deck_letter(d).to_string());
         }
     });
-    let d = app.dvs.selected_deck.min(NUM_DECKS - 1);
+    let d = app.view.dvs_deck.min(NUM_DECKS - 1);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_max_width(330.0);
@@ -316,18 +311,51 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
         );
         ui.end_row();
     });
-    if s != before {
-        let format_changed = s.timecode != before.timecode;
-        *app.config.dvs.deck_mut(d) = s;
-        dvs::apply_deck_settings(app, d);
-        if format_changed {
-            // Leaves absolute mode when the new timecode has no position code.
-            dvs::configure(app, d, dvs::DeckChanges::default());
-        }
+    if let Some(params) = configure_params(d, &before, &s) {
+        app.run("deck.dvs.configure", params);
     }
     if let Some(m) = mode_request {
-        app.run("deck.dvs_mode.set", serde_json::json!({"deck": d + 1, "mode": m.id()}));
+        app.run("deck.dvs_mode.set", json!({"deck": d + 1, "mode": m.id()}));
     }
+}
+
+/// `deck.dvs.configure` parameters for the fields that changed (`None`: nothing changed).
+fn configure_params(
+    d: usize,
+    before: &DvsDeckSettings,
+    after: &DvsDeckSettings,
+) -> Option<serde_json::Value> {
+    let mut p = serde_json::Map::new();
+    if after.timecode != before.timecode {
+        p.insert("timecode".into(), json!(after.timecode));
+    }
+    if after.custom_hz != before.custom_hz {
+        p.insert("custom_hz".into(), json!(after.custom_hz));
+    }
+    if after.rpm45 != before.rpm45 {
+        p.insert("rpm".into(), json!(if after.rpm45 { "45" } else { "33" }));
+    }
+    if after.swap != before.swap {
+        p.insert("swap".into(), json!(after.swap));
+    }
+    if after.invert != before.invert {
+        p.insert("invert".into(), json!(after.invert));
+    }
+    if after.software_pitch != before.software_pitch {
+        p.insert("software_pitch".into(), json!(after.software_pitch));
+    }
+    if after.input_pair != before.input_pair {
+        let input = djcraft_session::dvs::INPUT_IDS.get(after.input_pair.map_or(0, |i| i as usize + 1));
+        p.insert("input".into(), json!(input.copied().unwrap_or("none")));
+    }
+    if after.threshold_db != before.threshold_db {
+        p.insert("threshold_db".into(), json!(after.threshold_db));
+    }
+    if p.is_empty() {
+        return None;
+    }
+    p.insert("deck".into(), json!(d + 1));
+    Some(serde_json::Value::Object(p))
 }
 
 /// X/Y Lissajous scope of the deck's input pair plus decoded speed and level.

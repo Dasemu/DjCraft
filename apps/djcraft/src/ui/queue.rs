@@ -4,6 +4,7 @@ use super::{fmt_time_short, theme};
 use crate::app::{deck_letter, DjCraftApp};
 use crate::automix::{LengthUnit, Refill, StartMode, TransitionStyle};
 use egui::{RichText, Sense};
+use serde_json::json;
 
 /// Drag payload for reordering queue rows (index in the queue).
 #[derive(Clone, Copy)]
@@ -29,7 +30,7 @@ fn length_label(unit: LengthUnit, v: f64) -> String {
 /// Dropping a library track on the Queue tab appends it.
 pub fn tab_drop(app: &mut DjCraftApp, r: &egui::Response) {
     if let Some(id) = r.dnd_release_payload::<i64>() {
-        app.queue_add(*id, false);
+        app.run("queue.add", json!({"track_id": *id}));
     }
 }
 
@@ -112,13 +113,14 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             .on_hover_text("Start the transition to the next track right away")
             .clicked()
         {
-            app.automix_skip();
+            app.run("automix.skip", json!({}));
         }
     });
-    if cfg != before {
-        app.config.automix = cfg;
-        app.config.save(&app.paths);
+    if cfg.enabled != before.enabled {
+        app.run("automix.toggle", json!({"on": cfg.enabled}));
+        cfg.enabled = before.enabled;
     }
+    super::dispatch::set_changed(app, "automix", &before, &cfg);
     let status = app.automix_status();
     ui.label(RichText::new(status).small().color(if app.config.automix.enabled {
         theme::tokens().automix_active
@@ -147,11 +149,11 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 .add_enabled(has, egui::Button::new(format!("Load next to deck {}", deck_letter(d))).small())
                 .clicked()
             {
-                app.queue_load_to_deck(0, d);
+                app.run("queue.load", json!({"index": 1, "deck": d + 1}));
             }
         }
         if ui.add_enabled(has, egui::Button::new("Clear").small()).clicked() {
-            app.queue_clear();
+            app.run("queue.clear", json!({}));
         }
     });
 
@@ -291,14 +293,15 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     });
 
     if let Some((i, d)) = load {
-        app.queue_load_to_deck(i, d);
+        app.run("queue.load", json!({"index": i + 1, "deck": d + 1}));
     } else if let Some(i) = remove {
-        app.queue_remove(i);
+        app.run("queue.remove", json!({"index": i + 1}));
     } else if let Some((from, to)) = mv {
-        app.queue_move(from, to);
+        // `usize::MAX` means "to the end".
+        app.run("queue.move", json!({"from": from + 1, "to": to.saturating_add(1).min(1_000_000)}));
     } else if let Some((i, id)) = insert {
-        app.queue_insert(i, id);
+        app.run("queue.insert", json!({"index": i + 1, "track_id": id}));
     } else if let Some(id) = append {
-        app.queue_add(id, false);
+        app.run("queue.add", json!({"track_id": id}));
     }
 }
