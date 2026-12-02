@@ -13,6 +13,7 @@ pub mod queue;
 pub mod scanner;
 pub mod smart;
 pub mod tags;
+pub mod tempo_maps;
 pub mod video;
 
 pub use db::Library;

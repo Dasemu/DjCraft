@@ -1,0 +1,169 @@
+//! The beat grid editor rows under a deck's pads (shown with the GRID button).
+//!
+//! Every control runs a registered `deck.grid.*` command (`djcraft_session::grid`), so each edit
+//! also works from the keyboard layer, a controller mapping and automation. Buttons are plain
+//! egui buttons: Tab reaches them and Space/Enter presses them.
+
+use super::{theme, widgets};
+use crate::app::DjCraftApp;
+use egui::{RichText, Ui};
+use serde_json::json;
+use std::sync::atomic::Ordering;
+
+/// Grid editor: the tempo row (tap, ×2/÷2, beat at playhead, move, fine tempo) and the anchor
+/// row (add/move/delete anchors, segment tempo, re-analysis).
+pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
+    let deck_no = d + 1;
+    let loaded = app.engine.shared().decks.get(d).is_some_and(|st| st.loaded.load(Ordering::Relaxed));
+    let map = app.deck_grid(d).cloned();
+    let pos = app.playhead_secs(d);
+    let has_grid = loaded && map.is_some();
+    let local_bpm = map.as_deref().map(|m| m.bpm_at(pos)).unwrap_or(0.0);
+    let variable = map.as_deref().is_some_and(|m| m.is_variable());
+    let fine = |ui: &Ui| ui.input(|i| i.modifiers.shift);
+
+    ui.horizontal(|ui| {
+        if compact {
+            ui.spacing_mut().item_spacing.x = 3.0;
+        } else {
+            ui.label(RichText::new("GRID").small().strong().color(theme::tokens().dim));
+        }
+        let taps = app.decks[d].perf.tap.count();
+        if widgets::toggle(ui, "TAP", false, theme::tokens().accent)
+            .on_hover_text(format!(
+                "Tap tempo for the grid segment at the playhead (average of up to 8 intervals) · taps: {taps}"
+            ))
+            .clicked()
+        {
+            app.run("deck.grid.tap", json!({"deck": deck_no}));
+        }
+        ui.add_enabled_ui(has_grid, |ui| {
+            if ui.small_button("×2").on_hover_text("Double every tempo of the grid").clicked() {
+                app.run("deck.grid.scale", json!({"deck": deck_no, "factor": "double"}));
+            }
+            if ui.small_button("÷2").on_hover_text("Halve every tempo of the grid").clicked() {
+                app.run("deck.grid.scale", json!({"deck": deck_no, "factor": "halve"}));
+            }
+            if ui
+                .small_button("1ST")
+                .on_hover_text("Put a beat at the playhead (a steady grid moves its first beat here)")
+                .clicked()
+            {
+                app.run("deck.grid.first_beat_here", json!({"deck": deck_no}));
+            }
+            if ui.small_button("◀").on_hover_text("Move the whole grid earlier (5 ms, shift: 1 ms)").clicked()
+            {
+                let ms = if fine(ui) { -1.0 } else { -5.0 };
+                app.run("deck.grid.shift", json!({"deck": deck_no, "ms": ms}));
+            }
+            if ui.small_button("▶").on_hover_text("Move the whole grid later (5 ms, shift: 1 ms)").clicked()
+            {
+                let ms = if fine(ui) { 1.0 } else { 5.0 };
+                app.run("deck.grid.shift", json!({"deck": deck_no, "ms": ms}));
+            }
+            for (label, delta) in [("−.1", -0.1), ("−.01", -0.01)] {
+                if ui
+                    .small_button(label)
+                    .on_hover_text("Lower the tempo of the segment at the playhead")
+                    .clicked()
+                {
+                    app.run("deck.grid.bpm.adjust", json!({"deck": deck_no, "delta": delta}));
+                }
+            }
+            ui.label(RichText::new(format!("{local_bpm:.2}")).monospace().color(theme::tokens().text))
+                .on_hover_text("Grid tempo at the playhead");
+            for (label, delta) in [("+.01", 0.01), ("+.1", 0.1)] {
+                if ui
+                    .small_button(label)
+                    .on_hover_text("Raise the tempo of the segment at the playhead")
+                    .clicked()
+                {
+                    app.run("deck.grid.bpm.adjust", json!({"deck": deck_no, "delta": delta}));
+                }
+            }
+        });
+    });
+
+    ui.horizontal(|ui| {
+        if compact {
+            ui.spacing_mut().item_spacing.x = 3.0;
+        } else {
+            ui.label(RichText::new("ANCHORS").small().strong().color(theme::tokens().dim));
+        }
+        let count = map.as_deref().map(|m| m.len()).unwrap_or(0);
+        ui.label(RichText::new(count.to_string()).monospace().color(theme::tokens().text)).on_hover_text(
+            if variable {
+                "Anchors in the grid: the tempo changes at each one"
+            } else {
+                "One anchor: the tempo is steady"
+            },
+        );
+        ui.add_enabled_ui(has_grid, |ui| {
+            if ui
+                .small_button("ADD")
+                .on_hover_text(
+                    "Add an anchor: pin the nearest beat to the playhead (put the playhead on a beat first)",
+                )
+                .clicked()
+            {
+                app.run("deck.grid.anchor.add", json!({"deck": deck_no}));
+            }
+            if ui
+                .small_button("A◀")
+                .on_hover_text("Move the anchor nearest the playhead earlier (5 ms, shift: 1 ms)")
+                .clicked()
+            {
+                let ms = if fine(ui) { -1.0 } else { -5.0 };
+                app.run("deck.grid.anchor.move", json!({"deck": deck_no, "ms": ms}));
+            }
+            if ui
+                .small_button("A▶")
+                .on_hover_text("Move the anchor nearest the playhead later (5 ms, shift: 1 ms)")
+                .clicked()
+            {
+                let ms = if fine(ui) { 1.0 } else { 5.0 };
+                app.run("deck.grid.anchor.move", json!({"deck": deck_no, "ms": ms}));
+            }
+            ui.add_enabled_ui(variable, |ui| {
+                if ui.small_button("DEL").on_hover_text("Delete the anchor nearest the playhead").clicked() {
+                    app.run("deck.grid.anchor.delete", json!({"deck": deck_no}));
+                }
+            });
+            // Segment tempo: follows the playhead until edited, then SET (or Enter) applies it.
+            let id = egui::Id::new(("grid_segment_bpm", d));
+            let (mut bpm, edited) =
+                ui.data_mut(|m| m.get_temp::<(f64, bool)>(id)).unwrap_or((local_bpm, false));
+            if !edited {
+                bpm = local_bpm.clamp(20.0, 400.0);
+            }
+            let resp = ui
+                .add(egui::DragValue::new(&mut bpm).range(20.0..=400.0).speed(0.05).max_decimals(2))
+                .on_hover_text("Segment tempo: the BPM SET gives the grid segment at the playhead");
+            let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let set =
+                ui.small_button("SET").on_hover_text("Give the segment at the playhead this tempo").clicked();
+            let edited = (edited || resp.changed()) && !(set || enter);
+            ui.data_mut(|m| m.insert_temp(id, (bpm, edited)));
+            if set || enter {
+                app.run("deck.grid.bpm.set", json!({"deck": deck_no, "bpm": bpm}));
+            }
+        });
+        ui.add_enabled_ui(loaded && !app.decks[d].grid.analysing(), |ui| {
+            if ui.small_button("STEADY").on_hover_text("Re-analyse the grid as one steady tempo").clicked() {
+                app.run("deck.grid.reanalyze", json!({"deck": deck_no, "mode": "steady"}));
+            }
+            if ui
+                .small_button("VARIABLE")
+                .on_hover_text(
+                    "Re-analyse the grid following a tempo that moves (live recordings, tempo changes)",
+                )
+                .clicked()
+            {
+                app.run("deck.grid.reanalyze", json!({"deck": deck_no, "mode": "variable"}));
+            }
+        });
+        if app.decks[d].grid.analysing() {
+            ui.label(RichText::new("Analysing…").small().color(theme::tokens().dim));
+        }
+    });
+}

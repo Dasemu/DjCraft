@@ -14,6 +14,7 @@ pub mod commands;
 pub mod config;
 pub mod control;
 pub mod dvs;
+pub mod grid;
 pub mod inspect;
 pub mod loader;
 pub mod midi_bridge;
@@ -613,6 +614,7 @@ impl Session {
         }
         self.save_deck_cues(d);
         self.send(Command::Eject(d));
+        grid::on_eject(self, d);
         let ui = &mut self.decks[d];
         ui.title.clear();
         ui.artist.clear();
@@ -643,7 +645,10 @@ impl Session {
                         deck.library_id = track.library_id;
                         let lib_id = track.library_id;
                         stems::on_track_loaded(self, d, &track);
+                        // Variable-tempo beat grids: the session's copy of the grid, after the load.
+                        let loaded = track.clone();
                         self.send(Command::LoadTrack(d, track));
+                        grid::on_track_loaded(self, d, &loaded);
                         // Store fresh analysis and restore saved cues.
                         if let Some(id) = lib_id {
                             let mut lib = self.library.lock();

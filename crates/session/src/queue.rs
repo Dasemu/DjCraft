@@ -209,6 +209,7 @@ impl Session {
                 volume: ui.volume,
                 eq_low_db: ui.eq[0],
                 xfader_assign: ui.xfader_assign,
+                grid: ui.grid.map.clone(),
             };
         }
         Input {

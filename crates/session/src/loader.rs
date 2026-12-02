@@ -2,7 +2,7 @@
 
 use crossbeam_channel::{Receiver, Sender};
 use djcraft_analysis::{decode, TrackAnalysis, WaveformSummary};
-use djcraft_engine::track::{BeatGrid, Track};
+use djcraft_engine::track::Track;
 use djcraft_library::TrackRow;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -114,6 +114,8 @@ fn load_inner(req: LoadRequest) -> LoadResult {
                 loudness_range_lu: None,
                 true_peak_dbtp: None,
                 waveform: wave.clone(),
+                // A stored variable grid is applied by the session after the load.
+                tempo_map: None,
             },
             false,
         ),
@@ -159,11 +161,6 @@ fn load_inner(req: LoadRequest) -> LoadResult {
     );
     if !req.auto_gain {
         track.gain_db = 0.0;
-    }
-    if track.beatgrid.is_none() {
-        if let Some(bpm) = analysis.bpm {
-            track.beatgrid = Some(BeatGrid { bpm: bpm as f64, first_beat_frame: 0.0 });
-        }
     }
     LoadResult {
         target: req.target,

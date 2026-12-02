@@ -58,6 +58,7 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let bpm = st.bpm.get();
     let loaded = st.loaded.load(Ordering::Relaxed);
     let deck = &app.decks[d];
+    let variable_grid = loaded && deck.grid.map.as_deref().is_some_and(|g| g.is_variable());
 
     ui.horizontal(|ui| {
         ui.label(RichText::new(deck_name(d)).strong().color(accent).size(theme::tokens().font_label));
@@ -103,6 +104,11 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
                         .strong()
                         .size(theme::tokens().font_readout),
                 );
+                // Variable-tempo beat grids: the BPM is the tempo at the playhead.
+                if variable_grid {
+                    ui.label(RichText::new("VAR").small().strong().color(theme::tokens().warn))
+                        .on_hover_text("Variable tempo: the BPM shown is the tempo at the playhead");
+                }
                 ui.label(
                     RichText::new(format!("-{}", fmt_time(remaining))).monospace().color(theme::tokens().dim),
                 );
@@ -121,8 +127,6 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     let frames = st.frames.get();
     let dur = frames / sr;
     let loaded = st.loaded.load(Ordering::Relaxed);
-    let bpm = st.bpm.get() as f64;
-    let track_bpm = st.track_bpm.get() as f64;
     let markers = waveform::WaveMarkers {
         cue: loaded.then(|| st.cue.get() / sr),
         hot_cues: st
@@ -142,15 +146,8 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
         } else {
             None
         },
-        grid_anchor: {
-            let a = st.grid_anchor.get();
-            if a.is_nan() {
-                None
-            } else {
-                Some(a / sr)
-            }
-        },
-        bpm: track_bpm,
+        grid: if loaded { app.deck_grid(d).cloned() } else { None },
+        show_anchors: app.decks[d].perf.show_grid,
         slip_position: if (st.slip.load(Ordering::Relaxed) || st.loop_roll.load(Ordering::Relaxed))
             && st.playing.load(Ordering::Relaxed)
         {
@@ -168,7 +165,6 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             .map(|l| (l.start_secs, l.end_secs, l.label.clone()))
             .collect(),
     };
-    let _ = bpm;
     let wave = app.decks[d].waveform.clone();
     let zoom = app.decks[d].zoom_secs as f64;
 
@@ -239,7 +235,7 @@ fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, 
             let show_grid = app.decks[d].perf.show_grid;
             if show_grid {
                 ui.add_space(4.0);
-                super::pads::grid_row(app, ui, d, compact);
+                super::grid_editor::rows(app, ui, d, compact);
             }
             // Compact (4-deck) panels have no room for both secondary rows, and none for the
             // FX row when the panel is short: the FX toggle then only takes effect in 2-deck view.
@@ -420,10 +416,10 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             app.decks[d].show_fx = !app.decks[d].show_fx;
         }
         if widgets::toggle(ui, "GRID", app.decks[d].perf.show_grid, theme::tokens().accent)
-            .on_hover_text("Beat grid editor: tap tempo, ×2 / ÷2, anchor, nudge, fine BPM")
+            .on_hover_text("Beat grid editor: tempo, anchors and re-analysis")
             .clicked()
         {
-            app.decks[d].perf.show_grid = !app.decks[d].perf.show_grid;
+            app.run("deck.grid.editor", serde_json::json!({"deck": d + 1}));
         }
         let r = widgets::toggle(ui, "◀◀", false, theme::tokens().accent).on_hover_text("Reverse (hold)");
         if r.drag_started() || r.is_pointer_button_down_on() {

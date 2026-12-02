@@ -575,7 +575,8 @@ mod tests {
     use super::*;
     use crate::commands::Command;
     use crate::engine::{Engine, EngineHandle};
-    use crate::track::{BeatGrid, Track};
+    use crate::track::Track;
+    use djcraft_analysis::TempoMap;
     use djcraft_dsp::timecode::TimecodeGenerator;
 
     const SR: u32 = 48_000;
@@ -589,7 +590,7 @@ mod tests {
             t.samples[i * 2] = s;
             t.samples[i * 2 + 1] = s;
         }
-        t.beatgrid = Some(BeatGrid { bpm: 120.0, first_beat_frame: 0.0 });
+        t.beatgrid = TempoMap::constant(120.0, 0.0).map(Arc::new);
         Arc::new(t)
     }
 

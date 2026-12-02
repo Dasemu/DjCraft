@@ -117,6 +117,18 @@ then opened: another program racing to swap a link in between is out of scope.
 | `deck.loop.halve` | Halve the loop (and the selected loop size). | `deck` deck 1–4 or A–D | changes |
 | `deck.loop.double` | Double the loop (and the selected loop size). | `deck` deck 1–4 or A–D | changes |
 | `deck.beat_jump` | Jump `beats` beats forward (negative: back). | `deck` deck 1–4 or A–D; `beats` integer -256–256 | changes |
+| `deck.grid.get` | The deck's beat grid: its anchors (time, beat, tempo), the tempo at the playhead and the dominant tempo. | `deck` deck 1–4 or A–D | query |
+| `deck.grid.bpm.set` | Set the tempo of the grid segment at the playhead (the whole grid when it has one anchor). A segment between two anchors keeps a whole number of beats, so it gets the nearest possible tempo. | `deck` deck 1–4 or A–D; `bpm` number 20–400 | changes |
+| `deck.grid.bpm.adjust` | Raise or lower the tempo of the grid segment at the playhead by `delta` BPM (fine adjust). | `deck` deck 1–4 or A–D; `delta` number -50–50 | changes |
+| `deck.grid.scale` | Double or halve every tempo of the grid (fixes a grid at half or double speed). | `deck` deck 1–4 or A–D; `factor` one of double, halve | changes |
+| `deck.grid.shift` | Move the whole grid earlier (negative) or later by `ms` milliseconds. | `deck` deck 1–4 or A–D; `ms` number -2000–2000 | changes |
+| `deck.grid.first_beat_here` | Put a beat at the playhead: a steady grid moves its anchor (first beat) here; a variable grid moves as a whole. | `deck` deck 1–4 or A–D | changes |
+| `deck.grid.tap` | Tap along with the beat: from the second tap the tempo of the grid segment at the playhead follows the taps (average of up to 8 intervals; 2 s without a tap starts over). | `deck` deck 1–4 or A–D | changes |
+| `deck.grid.anchor.add` | Pin the grid's nearest beat to the playhead (or `seconds`): the tempo on either side follows, so the grid bends to where the music really is. | `deck` deck 1–4 or A–D; [`seconds` number 0–86400] | changes |
+| `deck.grid.anchor.move` | Move an anchor to `seconds`, or by `ms` milliseconds; its beat stays, the tempo on either side follows. | `deck` deck 1–4 or A–D; [`index` integer 1–4096]; [`seconds` number 0–86400]; [`ms` number -10000–10000] | changes |
+| `deck.grid.anchor.delete` | Delete an anchor (the one nearest the playhead unless `index` says); the tempo between its neighbours follows. A grid keeps at least one anchor. | `deck` deck 1–4 or A–D; [`index` integer 1–4096] | changes |
+| `deck.grid.reanalyze` | Detect the beat grid again: `steady` gives one tempo, `variable` follows a tempo that moves (one anchor if it does not), `auto` decides. Live sessions analyse in the background. | `deck` deck 1–4 or A–D; `mode` one of auto, steady, variable | changes |
+| `deck.grid.editor` | Show or hide the deck's beat grid editor (and the grid's anchors on the waveform); toggles unless `on` is given. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.keylock` | Keep the key when the tempo changes. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.slip` | Keep a hidden playhead running under loops, scratches and reverse. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.quantize` | Snap cues, loops and jumps to the beat grid. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |

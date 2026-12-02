@@ -101,6 +101,11 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+-- Variable-tempo beat grids: the whole tempo map of tracks whose tempo moves (crate::tempo_maps).
+CREATE TABLE IF NOT EXISTS track_tempo_maps (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    data TEXT NOT NULL
+);
 -- Video decks: what the scanner found about a file's picture track (crate::video).
 CREATE TABLE IF NOT EXISTS track_video (
     track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
@@ -265,6 +270,10 @@ impl Library {
                 a.waveform.to_bytes()
             ],
         )?;
+        // Variable-tempo beat grids: the full map, unless an imported grid is protected.
+        if !self.grid_import_locked(id)? {
+            self.store_tempo_map(id, a.tempo_map.as_ref())?;
+        }
         Ok(())
     }
 

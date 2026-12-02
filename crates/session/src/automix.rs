@@ -179,6 +179,8 @@ pub struct DeckSnap {
     pub eq_low_db: f32,
     /// Crossfader side: -1 left, 0 thru, 1 right.
     pub xfader_assign: i8,
+    /// Beat grid of the loaded track (beat-length transitions follow a variable tempo).
+    pub grid: Option<std::sync::Arc<djcraft_analysis::TempoMap>>,
 }
 
 impl Default for DeckSnap {
@@ -202,6 +204,7 @@ impl Default for DeckSnap {
             volume: 1.0,
             eq_low_db: 0.0,
             xfader_assign: 0,
+            grid: None,
         }
     }
 }
@@ -471,7 +474,14 @@ impl Automix {
             LengthUnit::Seconds => self.cfg.length.max(0.0),
             LengthUnit::Beats => {
                 if out.bpm > 0.0 && out.track_bpm > 0.0 && inn.track_bpm > 0.0 {
-                    self.cfg.length * 60.0 / out.bpm
+                    match &out.grid {
+                        // The outgoing track's next `length` beats, however its tempo moves.
+                        Some(g) => {
+                            let end = g.secs_of_beat(g.beat_at(out.pos_secs) + self.cfg.length);
+                            ((end - out.pos_secs) / out.rate()).max(0.0)
+                        }
+                        None => self.cfg.length * 60.0 / out.bpm,
+                    }
                 } else {
                     // No tempo information: assume 120 BPM.
                     self.cfg.length * 0.5

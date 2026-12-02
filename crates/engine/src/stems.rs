@@ -299,8 +299,8 @@ mod tests {
     // ---- deck integration ----
 
     use crate::deck::Deck;
-    use crate::track::BeatGrid;
     use djcraft_analysis::stems::{StemSink, StemsBuilder};
+    use djcraft_analysis::TempoMap;
     use std::sync::Arc;
 
     const SR: u32 = 48_000;
@@ -325,7 +325,7 @@ mod tests {
         let frames = samples.len() / 2;
         let mut t = Track::silent(frames, SR);
         t.samples = samples;
-        t.beatgrid = Some(BeatGrid { bpm: 120.0, first_beat_frame: 0.0 });
+        t.beatgrid = TempoMap::constant(120.0, 0.0).map(Arc::new);
         t
     }
 
