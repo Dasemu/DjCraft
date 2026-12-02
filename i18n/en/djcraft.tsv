@@ -68,6 +68,7 @@
 #@msg	`{key}` must be 2 or 4	
 #@msg	`{key}` must be a number above 0 up to 600	
 #@msg	`{key}` must be a number from 0 to 1024	
+#@msg	`{key}` must be a number from 0 to 50	
 #@msg	`{key}` must be a number from 0 to 600	
 #@msg	`{key}` must be a number from {min} to {max}	
 #@msg	`{key}` must be one of {values}	
@@ -115,6 +116,7 @@
 #	Add a folder to the library and scan it (all library folders when `path` is left out). Offline sessions wait for the scan unless `wait` is false.	
 #	Add a library track to a playlist.	
 #	Add a library track to the end of the queue (`next`: to the front).	
+#	add after the queued tracks (default false: replace the queue)	
 #	Add an anchor: pin the nearest beat to the playhead (put the playhead on a beat first)	
 #	Add folder…	
 #	Add grid anchor	
@@ -183,9 +185,15 @@
 #@msg	automix is off	
 #@msg	Automix off	
 #@msg	Automix on	
+#	Automix state	
+#	Automix this list	
+#	Automix this playlist	
+#	Automix this smart playlist	
+#@msg	Automix: mixing into {title} on deck {deck}	
 #	Automix: next track	
 #@msg	Automix: skipping to the next track	
 #@msg	Automix: track not found in the library, skipped	
+#@msg	Automix: {count} tracks queued	
 #	B: crossfader side B, deck {deck}	
 #	back to 100 %	
 #	Back to the original tempo.	
@@ -543,6 +551,7 @@
 #	File size	
 #	file to write	
 #	file to write (an export when outside the mappings folder)	
+#	Fill the queue with a list and switch automix on: the playlist `playlist`, the smart playlist `smart`, or (neither) the tracks the browser shows. `shuffle` shuffles them; `append` adds them after what is queued instead of replacing it.	
 #	Filter	
 #	Filter knob on one stem of a deck (`value` -1 low-pass … 0 off … 1 high-pass, or move it by `delta`). It acts on that stem only and fades in and out without clicks. Needs the stems; resets when a track loads.	
 #	Filter on this stem only: left of the centre is a low-pass, right of it a high-pass.	
@@ -566,6 +575,8 @@
 #	Forget a deck's lyrics (they are looked for again beside the next track that loads).	
 #	Forget a remembered placement	
 #	Format	
+#	From the list in view	
+#	From the whole library	
 #	Full screen	
 #	full screen on or off; leave out to toggle	
 #	Full screen output	
@@ -584,6 +595,7 @@
 #	Generate timecode	
 #	Genre	
 #	genre	
+#@msg	give `playlist` or `smart`, not both	
 #@msg	give `stems` or `stem`	
 #@msg	give `steps` or `reset`	
 #@msg	give `value` or `delta`	
@@ -665,6 +677,7 @@
 #	Import {source}	
 #@msg	Importing {label}…	
 #	IN	
+#	IN cue (hot cue 7)	
 #	IN: loop in, deck {deck}	
 #	Incomplete rules are ignored. Days: Added/Last played use days ago; "never" works for Last played.	
 #	Index	
@@ -917,6 +930,7 @@
 #	Mixer	
 #	Mixer state	
 #	Mixing	
+#@msg	Mixing out at the OUT cue (hot cue 8)	
 #@msg	Mixing {out} → {incoming} ({percent}%)	
 #	Mode	
 #@msg	mode device needs a `name`	
@@ -988,6 +1002,9 @@
 #	Next video transition	
 #	Next ▶	
 #@msg	Next: {title} in {time}	
+#@msg	Next: {title} in {time}, {before} before the end, not synced	
+#@msg	Next: {title} in {time}, {before} before the end, synced at double or half tempo	
+#@msg	Next: {title} in {time}, {before} before the end, tempo synced	
 #@msg	no accessibility tree was produced	
 #@msg	No active loop to save: start a loop first	
 #@msg	no anchor added: too close to another anchor, on a beat another anchor holds, or the tempo would leave 20–400 BPM	
@@ -1009,13 +1026,17 @@
 #@msg	no LED search is running (hid.led.start)	
 #	No MIDI or HID controller (click to set up)	
 #@msg	no MIDI output is connected	
+#@msg	No mix points for the next track, it starts at the beginning	
+#@msg	No mix points for the playing track, using the end of the file	
 #@msg	no permission to write {path}: choose a folder you can write to	
+#@msg	no playlist with id {id}	
 #	No playlists yet	
 #@msg	no render is running	
 #	No reports yet: move a control on the device.	
 #@msg	no scan is running	
 #@msg	no setting `{key}`; settings.get without a key lists them	
 #	no signal	
+#@msg	no smart playlist with id {id}	
 #	No smart playlists	
 #@msg	no such anchor	
 #@msg	no such deck	
@@ -1044,6 +1065,10 @@
 #	Not connected	
 #	Not every row fits this deck: choose the one to show	
 #	Not ready: {e}	
+#@msg	Not syncing: a track has no BPM	
+#@msg	Not syncing: {from} BPM to {to} BPM is outside ±{range} %; a short crossfade is used instead	
+#@msg	Nothing left to pick from the library	
+#@msg	Nothing left to pick from the list in view	
 #	Nothing played yet	
 #	Now playing: {track}\n	
 #	Now: {line}	
@@ -1129,6 +1154,7 @@
 #	Pick a device	
 #	Pick an action, then move the control. Wiggle the other controls once first so the idle state is known.	
 #	Pick an action, then move/press the control on your device.	
+#	Pick matching tracks (key, tempo, energy, not played lately)	
 #	Picture delay	
 #	Pin the grid's nearest beat to the playhead (or `seconds`): the tempo on either side follows, so the grid bends to where the music really is.	
 #	Pitch	
@@ -1191,6 +1217,8 @@
 #	Quantise on by default	
 #	Quantize	
 #	Queue	
+#@msg	Queue empty, picking from the list in view	
+#@msg	Queue empty, picking from the whole library	
 #@msg	Queue error: {e}	
 #	queue position	
 #	Queue selected track	
@@ -1221,6 +1249,7 @@
 #	Recording stopped	
 #@msg	Recording to {path}	
 #	Recordings folder	
+#	Refill source	
 #	Refresh device list	
 #	Refresh MIDI inputs	
 #	Refresh MIDI outputs	
@@ -1266,7 +1295,9 @@
 #	Render to file	
 #@msg	render: {e}	
 #@msg	rendering to a file needs an offline session; record the master instead	
-#	Repeat the track list in view	
+#	Repeat the track list	
+#	Replace the queue with the tracks the library shows and start automix	
+#	Replace the queue with the tracks the library shows, shuffled, and start automix	
 #	Report id	
 #	report length in bytes, id included (default 8)	
 #	Reports start with a report id	
@@ -1436,7 +1467,8 @@
 #	Show the lyrics line of the playing track	
 #	Show the text	
 #	Show the video output window full screen on the screen it is on (desktop app only; opens the window).	
-#	Shuffle the track list in view	
+#	shuffle the list (default false)	
+#	Shuffle the track list	
 #	Side A	
 #	side a (left of the crossfader) or b	
 #	Side B	
@@ -1481,6 +1513,7 @@
 #	Start or stop recording the master to a WAV file (`path`, or a new file in the recordings folder).	
 #	Start or stop streaming the master to the server in the broadcast settings.	
 #	Start the LED finder: light one bit of an output report at a time (hid.led.step) until the right LED shows, then bind it with hid.led.accept. Only for devices that accept output reports.	
+#	Start the next track at its hot cue 7 instead of its mix-in point	
 #	Start the transition to the next track right away	
 #	Start: at end − length	
 #	Start: at OUT cue (pad 8)	
@@ -1539,6 +1572,8 @@
 #	Switches on the next beat of the deck that comes in; at once if it is not playing or has no beat grid.	
 #	SYNC	
 #	Sync	
+#	Sync range	
+#	Sync within ±{percent} %	
 #	SYNC, deck {deck}	
 #	System default	
 #	System scale {system} %, shown at {total} % · Ctrl+plus / Ctrl+minus / Ctrl+0	
@@ -1599,9 +1634,13 @@
 #@msg	The host name cannot contain spaces.	
 #	The languages the interface can be shown in, the setting and the language in use.	
 #	The LED that is lit belongs to the state: bind it in the active mapping.	
+#@msg	the list is empty	
 #@msg	the mapping has {n} bindings	
 #	The mapping is for another device; its controls are not active.	
 #@msg	The mount point may only contain letters, digits and - . _ ~ / (no spaces).	
+#@msg	The next track is matched at double or half its tempo	
+#@msg	The next track starts at its IN cue (hot cue 7)	
+#@msg	The next track starts where its playhead is	
 #@msg	the output window has not reported its screen yet; open it first	
 #@msg	the output window has not reported where it is yet; open it first	
 #@msg	The overlay text is empty, so nothing shows yet	
@@ -1703,7 +1742,11 @@
 #	Track loaded	
 #	track time; default: the playhead	
 #	Tracks	
+#	Tracks further apart in tempo are not synced: they are joined by a short crossfade	
 #	Transition	
+#	Transition length	
+#	Transition start	
+#	Transition style	
 #	Trigger sample	
 #	Trim	
 #	trim	
@@ -1800,11 +1843,14 @@
 #	WAV file to write	
 #	Waveform: drag = scratch, wheel = nudge, Ctrl+wheel = zoom	
 #	Web site	
+#	What automix is doing and why: the status line, its reasons (sync decision, mix points, refill), the planned transition and the mix points of the tracks on decks A and B.	
 #	what to import	
 #	wheel ticks	
+#	When empty: pick matching tracks	
 #	When empty: repeat list	
 #	When empty: shuffle list	
 #	When empty: stop	
+#	When the queue is empty	
 #	Where controller feedback (LEDs) goes: `auto` (the output matching the input), `off`, or the output whose name contains `name`.	
 #	Where the overlay text sits (top, middle, bottom), how large (small, medium, large), its colour (caption, accent, good, warn: theme colours) and whether it scrolls like a ticker. Leave out what should stay as it is.	
 #	Whether the video mix follows the audio crossfader (on) or the video fader (off).	
@@ -1923,6 +1969,7 @@
 #	{value} dB	
 #	± BPM	
 #	⏭ Skip now	
+#	▶ Automix the list in view	
 #	◀ Previous	
 #	○ Automix off	
 #	● Automix ON	
@@ -1936,6 +1983,7 @@
 #	⬇ Import…	
 #	🎬 Video	
 #	🎬 Video: output on	
+#	🔀 Shuffle and automix	
 #	🔍 Search title, artist, album, genre…	
 # ---- end djcraft ----
 # ---- begin djcraft-cli ----

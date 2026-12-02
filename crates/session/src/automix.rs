@@ -9,9 +9,20 @@
 //! The machine is deliberately conservative about the user: if the crossfader or a
 //! channel fader is moved, a deck is stopped or a track is reloaded while a
 //! transition runs, the transition is cancelled and not retried for that track.
+//!
+//! Mix points (`docs/AUTOMIX.md`): when a deck's snapshot carries the track's [`MixPoints`]
+//! (measured by the analysis, aligned to the deck's grid by the session), a transition is
+//! planned to be over by the outgoing track's mix-out point (never later than its audible end),
+//! and the incoming track starts at its mix-in point, beat-aligned with the outgoing bar. Without
+//! them the ends of the file are used, as before. Tempo sync happens only when the incoming
+//! track can be matched within [`AutomixConfig::sync_range`] percent, at its own, double or half
+//! tempo; otherwise the tracks are joined by a short unsynced crossfade.
 
+use djcraft_analysis::MixPoints;
 use djcraft_i18n::later;
 use serde::{Deserialize, Serialize};
+
+pub mod smart;
 
 /// Number of decks automix drives (A and B).
 pub const DECKS: usize = 2;
@@ -22,12 +33,22 @@ const READY_DELAY: f64 = 0.5;
 const LOAD_TIMEOUT: f64 = 30.0;
 /// How long a "skip now" request stays valid while waiting for the next track (s).
 const SKIP_TIMEOUT: f64 = 15.0;
+/// How long switching automix on may start what is on the decks (s): only right then, so a track
+/// loaded later is never started behind the DJ's back.
+const KICK_TIMEOUT: f64 = 1.0;
 /// Tolerance when comparing a fader with the value automix last wrote.
 const USER_MOVE_EPS: f32 = 0.02;
 /// Time (s) the engine gets to report that a started deck is playing.
 const IN_START_GRACE: f64 = 0.5;
 /// Shortest overlap (s) for transitions that are not cuts.
 const MIN_LEN: f64 = 0.25;
+/// Beats of the outgoing track an unsynced crossfade lasts at most (tempos too far apart).
+const UNSYNCED_BEATS: f64 = 4.0;
+/// The incoming deck's playhead counts as "at the start" (and is moved to the mix-in point) when
+/// it is no further in than this (s); further in, the DJ placed it and it stays.
+const IN_SEEK_MAX: f64 = 0.25;
+/// Default largest tempo change for a synced transition (percent).
+pub const DEFAULT_SYNC_RANGE: f64 = 8.0;
 
 /// How the two tracks are blended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -99,6 +120,19 @@ pub enum Refill {
     Repeat,
     /// Re-queue the current track list in random order.
     Shuffle,
+    /// Pick one matching track at a time (key, tempo, energy, not played lately): [`smart`].
+    Smart,
+}
+
+/// Where an empty queue is refilled from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RefillSource {
+    /// The track list the browser shows (a playlist, smart playlist, folder or search).
+    #[default]
+    View,
+    /// Every track in the library.
+    Library,
 }
 
 /// Persistent automix settings.
@@ -123,6 +157,12 @@ pub struct AutomixConfig {
     pub start_secs: f64,
     /// Queue refill policy.
     pub refill: Refill,
+    /// Where the queue is refilled from.
+    pub source: RefillSource,
+    /// Largest tempo change, in percent, for a synced transition (double and half tempo count).
+    pub sync_range: f64,
+    /// Start the incoming track at its IN marker (hot cue 7) when it has one.
+    pub in_cue: bool,
 }
 
 impl Default for AutomixConfig {
@@ -137,6 +177,9 @@ impl Default for AutomixConfig {
             start: StartMode::Auto,
             start_secs: 20.0,
             refill: Refill::Off,
+            source: RefillSource::View,
+            sync_range: DEFAULT_SYNC_RANGE,
+            in_cue: false,
         }
     }
 }
@@ -182,6 +225,10 @@ pub struct DeckSnap {
     pub xfader_assign: i8,
     /// Beat grid of the loaded track (beat-length transitions follow a variable tempo).
     pub grid: Option<std::sync::Arc<djcraft_analysis::TempoMap>>,
+    /// The track's mix points, aligned to `grid` (none: the ends of the file are used).
+    pub mix: Option<MixPoints>,
+    /// Position of the IN marker (hot cue 7) in seconds, if set.
+    pub in_cue_secs: Option<f64>,
 }
 
 impl Default for DeckSnap {
@@ -206,6 +253,8 @@ impl Default for DeckSnap {
             eq_low_db: 0.0,
             xfader_assign: 0,
             grid: None,
+            mix: None,
+            in_cue_secs: None,
         }
     }
 }
@@ -257,6 +306,26 @@ impl DeckSnap {
     /// Real seconds left before the end of the track.
     fn real_remaining(&self) -> f64 {
         ((self.dur_secs - self.pos_secs) / self.rate()).max(0.0)
+    }
+
+    /// Where a transition out of this track should be over (track seconds): the mix-out point,
+    /// or once past it the audible end, or without mix points the end of the file.
+    fn end_target(&self) -> f64 {
+        match self.mix {
+            Some(m) if self.pos_secs < m.mix_out && m.mix_out <= self.dur_secs => m.mix_out,
+            Some(m) if self.pos_secs < m.audible_end && m.audible_end <= self.dur_secs => m.audible_end,
+            _ => self.dur_secs,
+        }
+    }
+
+    /// The last audible moment (track seconds): the audible end, or the end of the file.
+    fn audible_end(&self) -> f64 {
+        self.mix.map(|m| m.audible_end.min(self.dur_secs)).unwrap_or(self.dur_secs)
+    }
+
+    /// Real seconds from now to `track_secs`.
+    fn real_until(&self, track_secs: f64) -> f64 {
+        ((track_secs - self.pos_secs) / self.rate()).max(0.0)
     }
 
     /// Whether this deck holds a fresh track that can be mixed in next.
@@ -317,6 +386,83 @@ pub enum Action {
     SetEqLow(usize, f32),
     /// Unload the deck.
     Eject(usize),
+    /// Move the playhead to this position (track seconds).
+    Seek(usize, f64),
+}
+
+/// Whether a transition is tempo-synced, and why not.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SyncPlan {
+    /// The incoming track follows the outgoing tempo (a change within the sync range).
+    Synced,
+    /// The incoming track is matched at double or half its tempo (70 against 140 BPM).
+    HalfDouble,
+    /// The tempos are too far apart: a short unsynced crossfade.
+    OutOfRange {
+        /// Outgoing tempo (BPM).
+        out_bpm: f32,
+        /// Incoming track's own tempo (BPM).
+        in_bpm: f32,
+    },
+    /// One of the tracks has no tempo.
+    NoTempo,
+    /// Sync is switched off.
+    Off,
+    /// The style does not overlap the tracks (fade out / fade in).
+    NotNeeded,
+}
+
+/// Where the outgoing track is mixed out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutPoint {
+    /// Its measured mix-out point (or audible end).
+    MixPoints,
+    /// Its OUT marker (hot cue 8).
+    OutCue,
+    /// The end of the file (no mix points).
+    FileEnd,
+}
+
+/// Where the incoming track starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InPoint {
+    /// Its measured mix-in point.
+    MixIn,
+    /// Its IN marker (hot cue 7).
+    InCue,
+    /// Where the DJ left its playhead.
+    Playhead,
+    /// The start of the file (no mix points).
+    FileStart,
+}
+
+/// What the next (or running) transition does, for the status line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Plan {
+    /// Tempo sync decision.
+    pub sync: SyncPlan,
+    /// Where the outgoing track is mixed out.
+    pub out_point: OutPoint,
+    /// Where the incoming track starts.
+    pub in_point: InPoint,
+    /// Real seconds between the start of the transition and the end of the outgoing file.
+    pub before_end_secs: f64,
+    /// Planned length of the transition (s).
+    pub len_secs: f64,
+}
+
+/// The tempo multiplier (1, 2 or ½) and tempo ratio that match a track of `in_bpm` to `out_bpm`
+/// with the smallest change, if that change is within `range_pct` percent.
+pub fn tempo_match(out_bpm: f64, in_bpm: f64, range_pct: f64) -> Option<(f64, f64)> {
+    if !(out_bpm > 0.0 && in_bpm > 0.0 && out_bpm.is_finite() && in_bpm.is_finite()) {
+        return None;
+    }
+    let range = if range_pct.is_nan() { DEFAULT_SYNC_RANGE } else { range_pct.max(0.0) };
+    [1.0, 2.0, 0.5]
+        .into_iter()
+        .map(|m| (m, out_bpm / (in_bpm * m)))
+        .min_by(|a, b| (a.1 - 1.0).abs().total_cmp(&(b.1 - 1.0).abs()))
+        .filter(|(_, r)| (r - 1.0).abs() * 100.0 <= range + 1e-9)
 }
 
 /// What the UI should say.
@@ -350,6 +496,8 @@ pub struct Info {
     pub in_deck: Option<usize>,
     /// A next track is ready on the other deck.
     pub next_ready: bool,
+    /// What the next (while `Playing` with a track ready) or running transition does.
+    pub plan: Option<Plan>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -392,6 +540,20 @@ struct Transition {
     swapped: bool,
     exp_xf: Option<f32>,
     exp_vol: [Option<f32>; DECKS],
+    /// What the transition does (for the status line), and how the tempo is matched.
+    plan: Plan,
+    tempo: TempoChoice,
+}
+
+/// How the incoming tempo is matched when a transition starts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum TempoChoice {
+    /// Leave it alone.
+    Free,
+    /// The engine's sync (same tempo, phase-locked, follows the master).
+    Sync,
+    /// A fixed tempo ratio for a double / half tempo match (`mult` incoming beats per outgoing).
+    Ratio { ratio: f64, mult: f64 },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -463,6 +625,10 @@ pub struct Automix {
     prev_phase: [f64; DECKS],
     info: Info,
     now: f64,
+    /// Automix was on in the last tick (switching it on starts the music with one press).
+    was_enabled: bool,
+    /// Switched on with nothing playing: start a prepared deck or the queue.
+    kick_since: Option<f64>,
 }
 
 impl Automix {
@@ -539,13 +705,22 @@ impl Automix {
             self.auto_play = None;
             self.restore = None;
             self.skip_since = None;
+            self.kick_since = None;
+            self.was_enabled = false;
             self.remember(input);
             return acts;
+        }
+        if !self.was_enabled {
+            self.was_enabled = true;
+            self.kick_since = Some(input.now);
         }
         if let Some(t) = self.skip_since {
             if input.now - t > SKIP_TIMEOUT {
                 self.skip_since = None;
             }
+        }
+        if self.kick_since.is_some_and(|t| input.now - t > KICK_TIMEOUT) {
+            self.kick_since = None;
         }
         self.resolve_pending(input, &mut acts);
         match self.transition.take() {
@@ -610,8 +785,14 @@ impl Automix {
             // Both on one side: put the crossfader on that side.
             acts.push(Action::SetCrossfader(side_pos(a[deck])));
         }
+        // Leading silence is skipped: start at the first audible moment.
+        let s = &input.decks[deck];
+        if let Some(m) = s.mix.filter(|m| s.pos_secs <= IN_SEEK_MAX && m.audible_start > s.pos_secs) {
+            acts.push(Action::Seek(deck, m.audible_start));
+        }
         acts.push(Action::Play(deck));
         self.ours[deck] = None;
+        self.kick_since = None;
     }
 
     fn load_front(&mut self, deck: usize, input: &Input, acts: &mut Vec<Action>) -> bool {
@@ -655,19 +836,25 @@ impl Automix {
                     return;
                 }
                 let any_loaded = d.iter().any(|s| s.loaded);
-                if self.skip_since.is_some() && any_loaded {
-                    // "Skip" with a prepared deck sitting there: just play it.
+                let kicked = self.skip_since.is_some() || self.kick_since.is_some();
+                if kicked && any_loaded {
+                    // "Skip", or automix just switched on, with a prepared deck sitting there:
+                    // just play it.
                     if let Some(i) = (0..DECKS).find(|&i| d[i].ready_next()) {
                         self.skip_since = None;
                         self.start_alone(i, input, acts);
                         return;
                     }
                 }
-                if !any_loaded && input.queue_front.is_some() {
-                    let target = (0..DECKS).find(|&i| !d[i].loading).unwrap_or(0);
+                // Nothing loaded, or (just switched on) a free deck: start the queue there.
+                let free = (0..DECKS).find(|&i| !d[i].loaded && !d[i].loading);
+                let target =
+                    if !any_loaded { (0..DECKS).find(|&i| !d[i].loading) } else { free.filter(|_| kicked) };
+                if let (Some(target), Some(_)) = (target, input.queue_front) {
                     if self.load_front(target, input, acts) {
                         self.auto_play = Some(target);
                         self.skip_since = None;
+                        self.kick_since = None;
                         self.info.state = InfoState::Loading;
                         return;
                     }
@@ -675,6 +862,7 @@ impl Automix {
                 self.info.state = InfoState::Idle;
             }
             1 => {
+                self.kick_since = None;
                 let out = playing[0];
                 let inn = 1 - out;
                 self.playing_one(out, inn, input, acts);
@@ -708,12 +896,16 @@ impl Automix {
         }
         let candidate = n.ready_next() && self.pending[inn].is_none();
         self.info.next_ready = candidate;
-        let rem = o.real_remaining();
-        let len = if candidate { self.length_secs(o, n) } else { self.length_secs(o, o) };
+        // Plan against the next track when one is ready, else against the playing track alone.
+        let (mut plan, _) = self.plan(o, if candidate { n } else { o }, candidate);
+        let len = plan.len_secs;
+        let target = o.end_target();
+        let rem = o.real_until(target);
+        let out_cue = self.cfg.start == StartMode::OutCue && o.out_cue_secs.is_some();
         let until = match self.cfg.start {
             StartMode::OutCue => match o.out_cue_secs {
                 Some(c) => {
-                    let latest = (o.dur_secs - len * o.rate()).max(0.0);
+                    let latest = (target - len * o.rate()).max(0.0);
                     Some(((c.min(latest) - o.pos_secs) / o.rate()).max(0.0))
                 }
                 None => Some((rem - len).max(0.0)),
@@ -723,11 +915,15 @@ impl Automix {
         };
         // Auto and "seconds before the end" start on a bar line (a phrase boundary when the
         // analysis is confident about phrases); an OUT marker is where the DJ put it.
-        let until = match self.cfg.start {
-            StartMode::OutCue if o.out_cue_secs.is_some() => until,
-            _ => until.map(|u| o.bar_aligned_until(u)),
-        };
+        let until = if out_cue { until } else { until.map(|u| o.bar_aligned_until(u)) };
         self.info.next_in_secs = until;
+        if out_cue {
+            plan.out_point = OutPoint::OutCue;
+        }
+        plan.before_end_secs = (o.real_remaining() - until.unwrap_or(0.0)).max(0.0);
+        if candidate {
+            self.info.plan = Some(plan);
+        }
         let skipping = self.skip_since.is_some();
         let blocked = self.suppressed == Some(o.generation) && !skipping;
         if !candidate || blocked {
@@ -739,6 +935,53 @@ impl Automix {
         }
     }
 
+    /// Sync decision, tempo choice, start points and length of a transition from `o` into `n`.
+    fn plan(&self, o: &DeckSnap, n: &DeckSnap, candidate: bool) -> (Plan, TempoChoice) {
+        let style = self.cfg.style;
+        let matched = tempo_match(o.bpm, n.track_bpm, self.cfg.sync_range);
+        let (sync, tempo) = if style == TransitionStyle::FadeOutIn {
+            (SyncPlan::NotNeeded, TempoChoice::Free)
+        } else if !self.cfg.sync {
+            (SyncPlan::Off, TempoChoice::Free)
+        } else if o.bpm <= 0.0 || n.track_bpm <= 0.0 {
+            (SyncPlan::NoTempo, TempoChoice::Free)
+        } else {
+            match matched {
+                Some((m, _)) if (m - 1.0).abs() < 1e-9 => (SyncPlan::Synced, TempoChoice::Sync),
+                Some((mult, ratio)) => (SyncPlan::HalfDouble, TempoChoice::Ratio { ratio, mult }),
+                None => (
+                    SyncPlan::OutOfRange { out_bpm: o.bpm as f32, in_bpm: n.track_bpm as f32 },
+                    TempoChoice::Free,
+                ),
+            }
+        };
+        let mut len = self.length_secs(o, n);
+        if matches!(sync, SyncPlan::OutOfRange { .. }) && style != TransitionStyle::Cut {
+            // Tempos too far apart: a short crossfade instead of a long beat-clash.
+            let beat = if o.bpm > 0.0 { 60.0 / o.bpm } else { 0.5 };
+            len = len.min(UNSYNCED_BEATS * beat);
+        }
+        let out_point = if o.mix.is_some() { OutPoint::MixPoints } else { OutPoint::FileEnd };
+        let in_point = if candidate { self.in_start(n).1 } else { InPoint::FileStart };
+        (Plan { sync, out_point, in_point, before_end_secs: 0.0, len_secs: len }, tempo)
+    }
+
+    /// Where the incoming track starts (track seconds; `None`: where its playhead is).
+    fn in_start(&self, n: &DeckSnap) -> (Option<f64>, InPoint) {
+        if n.pos_secs > IN_SEEK_MAX {
+            return (None, InPoint::Playhead);
+        }
+        if self.cfg.in_cue {
+            if let Some(c) = n.in_cue_secs.filter(|c| c.is_finite() && *c >= 0.0 && *c < n.dur_secs) {
+                return (Some(c), InPoint::InCue);
+            }
+        }
+        match n.mix {
+            Some(m) if m.mix_in < n.dur_secs => (Some(m.mix_in), InPoint::MixIn),
+            _ => (None, InPoint::FileStart),
+        }
+    }
+
     // ------------------------------------------------------------------
     // Transitions
     // ------------------------------------------------------------------
@@ -746,10 +989,27 @@ impl Automix {
     fn begin(&mut self, out: usize, inn: usize, input: &Input, acts: &mut Vec<Action>) {
         let o = &input.decks[out];
         let n = &input.decks[inn];
-        let style = self.cfg.style;
-        let mut len = self.length_secs(o, n);
-        // Never longer than what is left, or than half the incoming track.
-        len = len.min(o.real_remaining()).min(0.5 * n.dur_secs / n.rate());
+        let (plan, tempo) = self.plan(o, n, true);
+        let mut style = self.cfg.style;
+        if matches!(plan.sync, SyncPlan::OutOfRange { .. }) && style == TransitionStyle::BassSwap {
+            // An EQ swap needs beat-matched tracks; unsynced it is a plain short crossfade.
+            style = TransitionStyle::Smooth;
+        }
+        let mut len = plan.len_secs;
+        // Over by the audible end of the outgoing track (no dead air) and, when there is time, by
+        // its mix-out point; never longer than half of what the incoming track has to play.
+        len = len.min(o.real_until(o.audible_end()));
+        let to_target = o.real_until(o.end_target());
+        if to_target >= MIN_LEN {
+            len = len.min(to_target);
+        }
+        let in_from = self.in_start(n).0.unwrap_or(n.pos_secs);
+        let in_rate = match tempo {
+            TempoChoice::Sync if n.track_bpm > 0.0 => (o.bpm / n.track_bpm).clamp(0.25, 4.0),
+            TempoChoice::Ratio { ratio, .. } => ratio.clamp(0.25, 4.0),
+            _ => n.rate(),
+        };
+        len = len.min(0.5 * (n.audible_end() - in_from).max(0.0) / in_rate);
         if style == TransitionStyle::Cut {
             len = 0.0;
         } else {
@@ -781,6 +1041,8 @@ impl Automix {
             swapped: false,
             exp_xf: None,
             exp_vol: [None; DECKS],
+            plan: Plan { len_secs: len, before_end_secs: o.real_remaining(), ..plan },
+            tempo,
         };
         if style == TransitionStyle::Cut && o.bpm > 0.0 {
             // Wait for the next beat of the outgoing deck.
@@ -793,16 +1055,25 @@ impl Automix {
 
     /// Emit the actions of the first running tick and continue the transition.
     fn start_running(&mut self, mut tr: Transition, input: &Input, acts: &mut Vec<Action>) {
-        let o = &input.decks[tr.out];
-        let n = &input.decks[tr.inn];
         tr.stage = Stage::Running;
         tr.started = input.now;
         self.ours[tr.inn] = None;
         self.restore = self.restore.filter(|r| r.deck != tr.out);
-        if self.cfg.sync && tr.style != TransitionStyle::FadeOutIn && o.bpm > 0.0 && n.track_bpm > 0.0 {
-            acts.push(Action::Sync { deck: tr.inn, master: tr.out });
-            acts.push(Action::SetKeyLock(tr.inn, true));
-            tr.synced = true;
+        if tr.style != TransitionStyle::FadeOutIn {
+            self.seek_incoming(&tr, input, acts);
+        }
+        match tr.tempo {
+            TempoChoice::Sync => {
+                acts.push(Action::Sync { deck: tr.inn, master: tr.out });
+                acts.push(Action::SetKeyLock(tr.inn, true));
+                tr.synced = true;
+            }
+            TempoChoice::Ratio { ratio, .. } => {
+                acts.push(Action::SetTempo(tr.inn, ratio));
+                acts.push(Action::SetKeyLock(tr.inn, true));
+                tr.synced = true;
+            }
+            TempoChoice::Free => {}
         }
         if tr.style == TransitionStyle::BassSwap {
             acts.push(Action::SetEqLow(tr.inn, djcraft_dsp::eq::KILL_DB));
@@ -817,6 +1088,37 @@ impl Automix {
             tr.in_started_at = input.now;
         }
         self.run_transition(tr, input, acts);
+    }
+
+    /// Move the incoming playhead to its start point. With a tempo match and both grids, the
+    /// start keeps the outgoing track's place in its bar: when the outgoing deck is a beat and a
+    /// half past its bar line, the incoming one starts a beat and a half past its mix-in bar line,
+    /// so the downbeats fall together.
+    fn seek_incoming(&self, tr: &Transition, input: &Input, acts: &mut Vec<Action>) {
+        let o = &input.decks[tr.out];
+        let n = &input.decks[tr.inn];
+        let Some(start) = self.in_start(n).0 else { return };
+        let mult = match tr.tempo {
+            TempoChoice::Sync => Some(1.0),
+            TempoChoice::Ratio { mult, .. } => Some(mult),
+            TempoChoice::Free => None,
+        };
+        let pos = match (mult, o.grid.as_deref(), n.grid.as_deref()) {
+            (Some(mult), Some(og), Some(ng)) if mult > 0.0 => {
+                let beat = og.beat_at(o.pos_secs);
+                let into_bar = (beat - og.bar_start_at_or_before(beat)).max(0.0) / mult;
+                let p = ng.secs_of_beat(ng.beat_at(start) + into_bar);
+                if p.is_finite() {
+                    p
+                } else {
+                    start
+                }
+            }
+            _ => start,
+        };
+        if pos > n.pos_secs + 1e-6 || pos < n.pos_secs - 1e-6 {
+            acts.push(Action::Seek(tr.inn, pos.clamp(0.0, n.dur_secs.max(0.0))));
+        }
     }
 
     fn cancel(tr: &Transition, reason: CancelReason, acts: &mut Vec<Action>) {
@@ -837,6 +1139,7 @@ impl Automix {
         self.info.state = InfoState::Transitioning;
         self.info.out_deck = Some(tr.out);
         self.info.in_deck = Some(tr.inn);
+        self.info.plan = Some(tr.plan);
 
         // --- cancellation checks -------------------------------------------------
         let gone = !o.loaded || o.generation != tr.out_gen || !n.loaded || n.generation != tr.in_gen;
@@ -917,6 +1220,7 @@ impl Automix {
                         if a[tr.out] * a[tr.inn] == -1 {
                             tr.set_xf(tr.to_xf, acts);
                         }
+                        self.seek_incoming(&tr, input, acts);
                         acts.push(Action::Play(tr.inn));
                         self.ours[tr.inn] = None;
                     }
@@ -988,13 +1292,14 @@ impl Automix {
 /// Order in which to refill an empty queue from the current track list.
 ///
 /// `Repeat` continues after `current` (wrapping); `Shuffle` shuffles all other tracks
-/// with a small deterministic generator seeded by `seed`.
+/// with a small deterministic generator seeded by `seed`. `Smart` picks one track at a time
+/// ([`smart`]), not an order: empty here.
 pub fn refill_order(ids: &[i64], current: Option<i64>, mode: Refill, seed: u64) -> Vec<i64> {
     if ids.is_empty() || mode == Refill::Off {
         return Vec::new();
     }
     match mode {
-        Refill::Off => Vec::new(),
+        Refill::Off | Refill::Smart => Vec::new(),
         Refill::Repeat => {
             let start = current.and_then(|c| ids.iter().position(|&i| i == c)).map(|p| p + 1).unwrap_or(0);
             (0..ids.len()).map(|k| ids[(start + k) % ids.len()]).collect()

@@ -60,6 +60,11 @@ pub fn section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 import::export_dialog(app, &sp.name, json!({"smart": sp.id}));
                 ui.close_menu();
             }
+            // Automix this list
+            if ui.button(tr("Automix this smart playlist")).clicked() {
+                app.run("automix.start_list", json!({"smart": sp.id}));
+                ui.close_menu();
+            }
             if ui.button(tr("Delete")).clicked() {
                 app.run("library.smart.delete", json!({"id": sp.id}));
                 ui.close_menu();

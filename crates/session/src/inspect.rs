@@ -167,7 +167,7 @@ pub fn library(s: &Session) -> Value {
         "row_count": s.browser.rows.len(),
         "playlists": s.browser.playlists.iter().map(|p| json!({"id": p.id, "name": p.name})).collect::<Vec<_>>(),
         "queue": s.queue.rows.iter().map(track).collect::<Vec<_>>(),
-        "automix": {"enabled": s.config.automix.enabled, "status": s.automix_status()},
+        "automix": {"enabled": s.config.automix.enabled, "status": s.automix_status(), "details": s.automix_details()},
     })
 }
 

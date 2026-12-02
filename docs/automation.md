@@ -81,6 +81,20 @@ renders to a 32-bit float WAV. Recording (`record.toggle`) is for live sessions;
 session refuses it and points to `render.start`. Headless sessions start from default settings,
 use a fresh in-memory library unless `--library FILE` is given, and never write the settings file.
 
+## Automix
+
+`automix.toggle` switches automix on; with nothing playing it starts at once (a track loaded on a
+deck, or the front of the queue). `automix.start_list` fills the queue from a playlist
+(`playlist`), a smart playlist (`smart`) or the tracks the browser shows, optionally shuffled, and
+switches automix on; `automix.skip` mixes into the next track now. `automix.state` says what
+automix is doing and why: the status line, the reasons (tempo sync or not and why, whether mix
+points were found, where the queue is refilled from), the planned transition and the mix points of
+the tracks on decks A and B; `library.state` carries the status line and reasons too. Its settings
+are `automix.*` keys of `settings.set` (`automix.sync_range`, `automix.refill` = `smart`,
+`automix.source` = `view` or `library`, `automix.in_cue`, …). In an offline session automix runs on
+the rendered time, so `session.advance` drives an unattended mix from start to end. How it chooses
+mix points, sync and the next track: [AUTOMIX.md](AUTOMIX.md).
+
 ## Command line
 
 ```sh
@@ -146,7 +160,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 <!-- commands:session:begin -->
 
-195 session commands (`djcraft-cli commands` prints the current list). This table is
+197 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -346,6 +360,8 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `deck.stem.fx.route` | Choose which stems an FX slot of a deck processes: `stems` is `all` or a list such as `vocals,drums`; or give one `stem` to add it to (`on` true) or take it out of (`on` false) the slot's stems; without `on` it toggles, and from `all` it selects just that stem. The other stems pass the slot dry and tails ring out. Without stems (separation off, not ready or failed) the slot processes the whole deck signal. Routing resets when a track loads. | `deck` deck 1–4 or A–D; `slot` integer 1–3; [`stems` text]; [`stem` one of vocals, drums, bass, other]; [`on` boolean] | changes |
 | `deck.stem.filter` | Filter knob on one stem of a deck (`value` -1 low-pass … 0 off … 1 high-pass, or move it by `delta`). It acts on that stem only and fades in and out without clicks. Needs the stems; resets when a track loads. | `deck` deck 1–4 or A–D; `stem` one of vocals, drums, bass, other; [`value` number -1–1]; [`delta` number -2–2] | changes |
 | `deck.stem.fx.reset` | Send every FX slot of a deck back to the whole signal and switch the stem filters off (mutes, solos and levels stay). | `deck` deck 1–4 or A–D | changes |
+| `automix.state` | What automix is doing and why: the status line, its reasons (sync decision, mix points, refill), the planned transition and the mix points of the tracks on decks A and B. | — | query |
+| `automix.start_list` | Fill the queue with a list and switch automix on: the playlist `playlist`, the smart playlist `smart`, or (neither) the tracks the browser shows. `shuffle` shuffles them; `append` adds them after what is queued instead of replacing it. | [`playlist` integer 1–9223372036854775807]; [`smart` integer 1–9223372036854775807]; [`shuffle` boolean]; [`append` boolean] | changes |
 <!-- commands:session:end -->
 
 The desktop app adds the window's own commands (dialogs, themes, MIDI devices and mapping, the

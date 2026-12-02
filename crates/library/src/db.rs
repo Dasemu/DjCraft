@@ -148,6 +148,7 @@ impl Library {
         }
         let conn = Connection::open(path)?;
         conn.execute_batch(SCHEMA)?;
+        crate::mix_points::init(&conn)?; // Automix mix points
         Ok(Self { conn })
     }
 
@@ -155,6 +156,7 @@ impl Library {
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
+        crate::mix_points::init(&conn)?; // Automix mix points
         Ok(Self { conn })
     }
 
@@ -285,6 +287,10 @@ impl Library {
         if !self.grid_import_locked(id)? {
             self.store_tempo_map(id, a.tempo_map.as_ref())?;
             self.store_bars(id, a.bars.as_ref())?;
+        }
+        // Automix mix points (crate::mix_points): kept when the analysis has none.
+        if a.mix_points.is_some() {
+            self.set_mix_points(id, a.mix_points.as_ref())?;
         }
         Ok(())
     }

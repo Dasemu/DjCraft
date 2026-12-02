@@ -550,6 +550,7 @@ mod tests {
         let analysis = djcraft_analysis::TrackAnalysis {
             tempo_map: None,
             bars: None,
+            mix_points: None,
             duration_secs: 1.0,
             bpm: Some(99.0),
             key: Some(djcraft_analysis::Key::new(0, false)),

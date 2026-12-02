@@ -17,6 +17,7 @@
 
 pub mod access;
 pub mod automix;
+pub mod automix_commands; // Automix: state and "automix this list"
 pub mod broadcast;
 pub mod commands;
 pub mod config;
@@ -481,6 +482,8 @@ impl Session {
             }
             self.render.write(out)?;
             done += n as u64;
+            // Automix: the offline session's clock.
+            self.queue.offline_secs += n as f64 / sr;
             // Background work at roughly UI frame rate in audio time.
             if (done / block as u64).is_multiple_of(16) {
                 self.tick();
@@ -553,6 +556,7 @@ impl Session {
                 track: None,
                 analysis: None,
                 error: Some(e),
+                mix_points: None,
             });
             return;
         }
@@ -687,6 +691,8 @@ impl Session {
                         deck.library_id = track.library_id;
                         let lib_id = track.library_id;
                         stems::on_track_loaded(self, d, &track);
+                        // Automix: the track's mix points.
+                        queue::on_deck_loaded(self, d, lib_id, res.mix_points);
                         // Variable-tempo beat grids: the session's copy of the grid, after the load.
                         let loaded = track.clone();
                         self.send(Command::LoadTrack(d, track));

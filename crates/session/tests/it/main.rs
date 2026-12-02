@@ -1,6 +1,7 @@
 //! Integration tests of the headless session and its command registry.
 
 mod access;
+mod automix;
 mod broadcast;
 mod commands;
 mod control;

@@ -15,6 +15,7 @@
 pub mod build_info;
 pub mod db;
 pub mod import;
+pub mod mix_points;
 pub mod model;
 pub mod paths;
 pub mod queue;

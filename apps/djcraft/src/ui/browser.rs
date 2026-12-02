@@ -196,6 +196,11 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 super::import::export_dialog(app, &pl.name, json!({"playlist": pl.id}));
                 ui.close_menu();
             }
+            // Automix this list
+            if ui.button(tr("Automix this playlist")).clicked() {
+                app.run("automix.start_list", json!({"playlist": pl.id}));
+                ui.close_menu();
+            }
             if ui.button(tr("Delete")).clicked() {
                 app.run("library.playlist.delete", json!({"playlist": pl.id}));
                 ui.close_menu();

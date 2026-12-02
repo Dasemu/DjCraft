@@ -130,6 +130,10 @@ fn check_range(key: &str, value: &Value) -> Result<(), String> {
             Some(x) if x > 0.0 && x <= 600.0 => Ok(()),
             _ => Err(en!("`{key}` must be a number above 0 up to 600", key = key)),
         },
+        "automix.sync_range" => match num {
+            Some(x) if (0.0..=50.0).contains(&x) => Ok(()),
+            _ => Err(en!("`{key}` must be a number from 0 to 50", key = key)),
+        },
         "automix.start_secs" => match num {
             Some(x) if (0.0..=600.0).contains(&x) => Ok(()),
             _ => Err(en!("`{key}` must be a number from 0 to 600", key = key)),

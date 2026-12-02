@@ -15,6 +15,7 @@ const AUTOMATION_ONLY: &[(&str, &str)] = &[
     ("library.track", "a query: the browser draws the rows"),
     ("library.state", "a query: the browser draws the same state"),
     ("queue.list", "a query: the Queue tab draws the list"),
+    ("automix.state", "a query: the Queue tab shows the same status and reasons"),
     ("session.state", "a query for the whole session"),
     ("engine.stats", "a query: the top bar shows the load"),
     ("fx.plugin.list", "a query: Settings lists the plugins"),
