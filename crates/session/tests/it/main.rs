@@ -1,11 +1,20 @@
 //! Integration tests of the headless session and its command registry.
 
 mod access;
+mod broadcast;
 mod commands;
 mod control;
+mod docs;
+mod dvs;
+mod grid;
+mod hid;
 mod hostile;
+mod language; // Translations
 mod midi;
+mod opus;
+mod panels;
 mod plugins;
+mod stem_fx;
 mod video;
 
 use djcraft_session::{commands as cmds, FileAccess, LibraryLocation, Session, SessionOptions};

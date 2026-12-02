@@ -78,6 +78,7 @@ pub fn audit(t: &Tokens) -> Vec<Check> {
         ("broadcast live", t.broadcast_live),
         ("broadcast error", t.broadcast_error),
         ("timecode relative", t.dvs_relative),
+        ("timecode absolute", t.dvs_absolute),
         ("timecode through", t.dvs_through),
     ] {
         add(&format!("label on {n} fill"), label(t, c), c, TEXT_MIN);
@@ -94,6 +95,13 @@ pub fn audit(t: &Tokens) -> Vec<Check> {
     add("border on panel", t.border, t.panel, CONTROL_MIN);
     add("accent on panel", t.accent, t.panel, CONTROL_MIN);
     add("focus ring on panel", t.focus_ring, t.panel, CONTROL_MIN);
+    // Accessibility: the keyboard focus ring is drawn just outside the focused control, on
+    // whatever surface surrounds it.
+    for (n, bg) in
+        [("background", t.bg), ("raised", t.panel_light), ("sunken", t.well), ("striped", t.striped)]
+    {
+        add(&format!("focus ring on {n}"), t.focus_ring, bg, CONTROL_MIN);
+    }
     add("knob pointer on knob", t.knob_pointer, t.knob_body, CONTROL_MIN);
     for (n, c) in [("A", t.deck_a), ("B", t.deck_b), ("C", t.deck_c), ("D", t.deck_d)] {
         add(&format!("deck {n} accent on panel"), c, t.panel, CONTROL_MIN);
@@ -111,6 +119,7 @@ pub fn audit(t: &Tokens) -> Vec<Check> {
     }
     for (n, c) in [
         ("relative", t.dvs_relative),
+        ("absolute", t.dvs_absolute),
         ("through", t.dvs_through),
         ("signal", t.dvs_signal),
         ("lost", t.dvs_lost),
@@ -170,23 +179,24 @@ mod tests {
     }
 
     #[test]
-    fn accessible_builtin_themes_meet_the_minimums() {
+    fn every_builtin_theme_meets_the_minimums() {
         for b in super::super::theme_format::builtins() {
-            if b.id == "dark" {
-                continue;
-            }
             let bad = failures(&b.tokens);
             assert!(bad.is_empty(), "{} has pairs below the minimum: {:?}", b.id, bad);
         }
     }
 
     #[test]
-    fn the_default_theme_keeps_readable_text() {
-        // The default look is fixed (it must not change); its text pairs must still read, except
-        // the known 3.99:1 of red status text on the panel (the club and colour-blind themes fix it).
-        let t = Tokens::dark();
-        let bad: Vec<_> =
-            failures(&t).into_iter().filter(|c| c.min == TEXT_MIN && c.what != "bad text on panel").collect();
-        assert!(bad.is_empty(), "default theme text below 4.5:1: {bad:?}");
+    fn the_audit_measures_the_pairs_it_claims_to() {
+        // A pair that fails is reported (so the test above can catch it), and the audit covers
+        // text, controls and graphics in every theme.
+        let mut t = Tokens::dark();
+        t.bad = t.panel;
+        let bad = failures(&t);
+        assert!(bad.iter().any(|c| c.what == "bad text on panel" && c.min == TEXT_MIN));
+        for b in super::super::theme_format::builtins() {
+            let all = audit(&b.tokens);
+            assert!(all.iter().any(|c| c.min == TEXT_MIN) && all.iter().any(|c| c.min == CONTROL_MIN));
+        }
     }
 }

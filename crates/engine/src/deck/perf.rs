@@ -1,12 +1,12 @@
-//! Deck performance features: beat grid editing, saved loop recall, loop roll,
-//! slicer and key cue.
+//! Deck performance features: saved loop recall, loop roll, slicer and key cue. (Beat grid
+//! edits build a new tempo map off the audio thread; see `grid.rs`.)
 //!
 //! Everything here is plain arithmetic on deck fields, so it is safe to call from
 //! the audio thread.
 
 use super::{Deck, LoopState, MIN_LOOP_FRAMES};
 use crate::state::{DeckState, NO_SLICE};
-use crate::track::{BeatGrid, NUM_HOT_CUES};
+use crate::track::NUM_HOT_CUES;
 use std::sync::atomic::Ordering;
 
 /// Loop roll length in beats for each of the 8 pads.
@@ -17,9 +17,6 @@ pub const KEY_CUE_SEMITONES: [f32; 8] = [-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 
 
 /// Number of slices in the slicer window (one beat each).
 pub const SLICER_SLICES: usize = 8;
-
-/// Lowest/highest BPM the grid editor accepts.
-const BPM_RANGE: (f64, f64) = (20.0, 400.0);
 
 /// Per-deck state of the performance pads.
 #[derive(Debug, Clone, Copy, Default)]
@@ -80,40 +77,6 @@ impl Deck {
     }
 
     // ------------------------------------------------------------------
-    // Beat grid editing
-    // ------------------------------------------------------------------
-
-    /// Move the grid anchor by `frames` (negative = earlier).
-    pub fn shift_grid(&mut self, frames: f64) {
-        if let Some(g) = self.grid.as_mut() {
-            g.first_beat_frame += frames;
-        }
-        self.update_slicer();
-    }
-
-    /// Multiply the grid BPM by `factor` (2 = double, 0.5 = halve).
-    pub fn scale_bpm(&mut self, factor: f64) {
-        if let Some(g) = self.grid {
-            self.set_grid_bpm_checked(g, g.bpm * factor);
-        }
-    }
-
-    /// Add `delta` to the grid BPM.
-    pub fn adjust_bpm(&mut self, delta: f64) {
-        if let Some(g) = self.grid {
-            // Round to 1/1000 BPM so repeated ±0.01 steps don't accumulate float noise.
-            self.set_grid_bpm_checked(g, ((g.bpm + delta) * 1000.0).round() / 1000.0);
-        }
-    }
-
-    fn set_grid_bpm_checked(&mut self, g: BeatGrid, bpm: f64) {
-        if bpm.is_finite() && (BPM_RANGE.0..=BPM_RANGE.1).contains(&bpm) {
-            self.grid = Some(BeatGrid { bpm, first_beat_frame: g.first_beat_frame });
-            self.update_slicer();
-        }
-    }
-
-    // ------------------------------------------------------------------
     // Saved loops
     // ------------------------------------------------------------------
 
@@ -148,10 +111,7 @@ impl Deck {
     /// Start (or resize) a loop roll of `beats` beats. The hidden playhead keeps
     /// running regardless of the slip toggle; [`Deck::loop_roll_release`] returns to it.
     pub fn loop_roll(&mut self, beats: f64) {
-        let Some(g) = self.grid else {
-            return;
-        };
-        if self.track.is_none() || !self.playing || beats <= 0.0 {
+        if self.grid.is_none() || self.track.is_none() || !self.playing || beats <= 0.0 {
             return;
         }
         let reference = if self.perf.roll_active {
@@ -165,14 +125,18 @@ impl Deck {
             }
             self.position
         };
-        let len = (beats * g.beat_frames(self.sample_rate)).max(MIN_LOOP_FRAMES);
-        let start = if self.quantize {
-            let b = g.beat_at(reference, self.sample_rate);
-            g.frame_of_beat((b / beats).floor() * beats, self.sample_rate).max(0.0)
-        } else {
-            reference
+        // `beats` real beats of the grid from the (quantised) start.
+        let Some(b) = self.beat_at_frame(reference) else {
+            return;
         };
-        let end = (start + len).min(self.frames());
+        let start_beat = if self.quantize { (b / beats).floor() * beats } else { b };
+        let (Some(start), Some(end)) =
+            (self.frame_of_beat(start_beat), self.frame_of_beat(start_beat + beats))
+        else {
+            return;
+        };
+        let start = if self.quantize { start.max(0.0) } else { reference };
+        let end = (start + (end - start).max(MIN_LOOP_FRAMES)).min(self.frames());
         if end - start < MIN_LOOP_FRAMES {
             return;
         }
@@ -212,32 +176,43 @@ impl Deck {
     /// grid-aligned 8-beat block that contains the playhead; it only moves when the
     /// playhead leaves it.
     pub(super) fn update_slicer(&mut self) {
-        let Some(g) = self.grid else {
+        let Some(b) = self.beat_at_frame(self.position) else {
             self.perf.slice = None;
             return;
         };
-        let b = g.beat_at(self.position, self.sample_rate);
         let n = SLICER_SLICES as f64;
         let w = self.perf.slicer_window;
         if self.perf.slice.is_none() || b < w || b >= w + n {
-            self.perf.slicer_window = (b / n).floor() * n;
+            self.perf.slicer_window = self.slicer_window_start(b, n);
         }
         let idx = (b - self.perf.slicer_window).floor().clamp(0.0, n - 1.0);
         self.perf.slice = Some(idx as usize);
     }
 
+    /// First beat of the slicer window that holds beat position `b`: the window is a whole number
+    /// of bars (two in 4/4), counted from the grid's bar lines, so slice 1 is always beat 1 of a
+    /// bar.
+    fn slicer_window_start(&self, b: f64, slices: f64) -> f64 {
+        let per = f64::from(self.beats_per_bar());
+        let bars = (slices / per).ceil().max(1.0);
+        let off = self.bar_origin();
+        let bar = ((b - off) / per).floor();
+        off + per * bars * (bar / bars).floor()
+    }
+
     /// Jump to slice `n` of the current window, keeping the phase within the slice.
     pub fn slice_jump(&mut self, n: usize) {
-        let Some(g) = self.grid else {
-            return;
-        };
         if self.track.is_none() || n >= SLICER_SLICES {
             return;
         }
         self.update_slicer();
-        let b = g.beat_at(self.position, self.sample_rate);
+        let Some(b) = self.beat_at_frame(self.position) else {
+            return;
+        };
         let phase = b - b.floor();
-        let target = g.frame_of_beat(self.perf.slicer_window + n as f64 + phase, self.sample_rate);
+        let Some(target) = self.frame_of_beat(self.perf.slicer_window + n as f64 + phase) else {
+            return;
+        };
         // Keep the playhead inside an active (normal) loop.
         let ls = self.loop_state;
         if ls.active && (target < ls.start || target >= ls.end) {
@@ -301,7 +276,7 @@ mod tests {
             t.samples[i * 2] = s;
             t.samples[i * 2 + 1] = s;
         }
-        t.beatgrid = Some(BeatGrid { bpm: 120.0, first_beat_frame: 0.0 });
+        t.beatgrid = djcraft_analysis::TempoMap::constant(120.0, 0.0).map(Arc::new);
         Arc::new(t)
     }
 
@@ -328,51 +303,6 @@ mod tests {
             .windows(2)
             .filter(|w| (w[0] >= 0.0) != (w[1] >= 0.0))
             .count()
-    }
-
-    #[test]
-    fn grid_shift_scale_and_adjust() {
-        let mut d = deck(10.0);
-        d.shift_grid(120.0);
-        d.shift_grid(-20.0);
-        assert_eq!(d.grid().unwrap().first_beat_frame, 100.0);
-        d.scale_bpm(2.0);
-        assert_eq!(d.grid().unwrap().bpm, 240.0);
-        d.scale_bpm(0.5);
-        d.scale_bpm(0.5);
-        assert_eq!(d.grid().unwrap().bpm, 60.0);
-        d.scale_bpm(0.25); // 15 BPM is out of range: ignored
-        assert_eq!(d.grid().unwrap().bpm, 60.0);
-        d.scale_bpm(2.0);
-        for _ in 0..10 {
-            d.adjust_bpm(0.01);
-        }
-        assert_eq!(d.grid().unwrap().bpm, 120.1);
-        d.adjust_bpm(-0.1);
-        assert_eq!(d.grid().unwrap().bpm, 120.0);
-        // Anchor untouched by tempo edits.
-        assert_eq!(d.grid().unwrap().first_beat_frame, 100.0);
-        // Editing a grid-less deck is a no-op.
-        let mut e = Deck::new(SR, 480);
-        e.shift_grid(10.0);
-        e.adjust_bpm(1.0);
-        assert!(e.grid().is_none());
-    }
-
-    #[test]
-    fn grid_commands_through_engine() {
-        use crate::{Command, Engine};
-        let (mut engine, handle) = Engine::new(SR);
-        handle.send(Command::LoadTrack(0, tone_track(4.0)));
-        handle.send(Command::ShiftGrid(0, -50.0));
-        handle.send(Command::ScaleBpm(0, 0.5));
-        handle.send(Command::AdjustBpm(0, 0.1));
-        let mut out = vec![0.0f32; 256 * 2];
-        engine.process(&mut out, 2);
-        let st = &handle.shared().decks[0];
-        assert!((st.track_bpm.get() - 60.1).abs() < 1e-3, "{}", st.track_bpm.get());
-        assert_eq!(st.grid_anchor.get(), -50.0);
-        assert_eq!(st.slice.load(Ordering::Relaxed), 0);
     }
 
     #[test]

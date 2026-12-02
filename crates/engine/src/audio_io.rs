@@ -250,8 +250,9 @@ impl AudioStream {
 
     /// Start a silent driver that clocks the engine in real time without any audio
     /// device. Decks, analysis, MIDI and the UI all keep working; nothing is heard.
-    /// Used when no output device can be opened (servers, CI, containers).
-    pub fn open_null(sample_rate: u32, mut engine: Engine) -> AudioStream {
+    /// Used when no output device can be opened (servers, CI, containers). Fails only when the
+    /// operating system cannot start the driver thread.
+    pub fn open_null(sample_rate: u32, mut engine: Engine) -> Result<AudioStream, AudioError> {
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop2 = stop.clone();
         let block = 512usize;
@@ -272,15 +273,15 @@ impl AudioStream {
                     }
                 }
             })
-            .expect("spawn null audio thread");
-        AudioStream {
+            .map_err(|e| AudioError::Stream(format!("could not start the silent audio driver: {e}")))?;
+        Ok(AudioStream {
             _stream: Backend::Null { stop, thread: Some(thread) },
             is_null: true,
             sample_rate,
             channels: 2,
             device_name: "No audio device (silent)".into(),
             errors: Arc::new(AtomicU64::new(0)),
-        }
+        })
     }
 
     fn build(neg: &Negotiated, engine: Engine, errors: Arc<AtomicU64>) -> Result<cpal::Stream, AudioError> {
@@ -386,23 +387,25 @@ pub struct InputStream {
     pub device_name: String,
     /// Channels opened on the device.
     pub channels: u16,
-    /// Sample rate (always the output stream's rate).
+    /// Device sample rate (the output stream's rate when the device supports it; otherwise
+    /// the engine converts, see `crate::dvs`).
     pub sample_rate: u32,
     /// Count of stream errors reported by the host.
     pub errors: Arc<AtomicU64>,
 }
 
 impl InputStream {
-    /// Open `device` (`None` = system default input) at exactly `sample_rate`
-    /// (the output stream's rate, so no resampling is needed) with at least
-    /// `want_channels` channels if possible (2 or 4), and push its samples
-    /// through `feeder`. Failure leaves everything else untouched.
+    /// Open `device` (`None` = system default input), preferably at `sample_rate` (the
+    /// output stream's rate), otherwise at the nearest common rate the device supports (the
+    /// engine resamples and compensates clock drift), with at least `want_channels` channels
+    /// if possible (2 or 4), and push its samples through `feeder`. Failure leaves everything
+    /// else untouched.
     pub fn open(
         device: Option<&str>,
         sample_rate: u32,
         want_channels: u16,
         buffer_frames: Option<u32>,
-        feeder: crate::dvs::InputFeeder,
+        mut feeder: crate::dvs::InputFeeder,
     ) -> Result<InputStream, AudioError> {
         let host = cpal::default_host();
         let dev = match device {
@@ -422,6 +425,13 @@ impl InputStream {
             SampleFormat::I32 => 2,
             _ => 3,
         };
+        // Rate: the output's if possible, else the first common rate the device offers.
+        let supports =
+            |rate: u32| ranges.iter().any(|r| r.min_sample_rate().0 <= rate && rate <= r.max_sample_rate().0);
+        let sample_rate = [sample_rate, 48_000, 44_100, 96_000, 88_200, 192_000, 32_000]
+            .into_iter()
+            .find(|r| supports(*r))
+            .ok_or_else(|| AudioError::Stream("input device supports no common sample rate".into()))?;
         // Prefer: rate supported, then exactly the wanted channels, then more, then fewer; then format.
         let best = ranges
             .into_iter()
@@ -446,6 +456,7 @@ impl InputStream {
         let device_name = dev.name().unwrap_or_else(|_| "unknown".into());
         let channels = config.channels;
         let errors = Arc::new(AtomicU64::new(0));
+        feeder.set_sample_rate(sample_rate);
         // The callback claims the feeder on its first run. Until then it stays in
         // this slot, so a failed build can be retried; when the stream (and with it
         // the callback and the slot) is dropped, the feeder returns the ring to the

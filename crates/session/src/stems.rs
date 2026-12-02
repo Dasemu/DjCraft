@@ -12,6 +12,7 @@ use djcraft_analysis::stems::cache::{content_hash, CacheKey, StemCache};
 use djcraft_analysis::stems::dsp::DspSeparator;
 use djcraft_analysis::stems::{separate_compact, SeparationControl, StemSeparator, Stems};
 use djcraft_engine::{Command, Stem, StemShortcut, Track, NUM_DECKS};
+use djcraft_i18n::en;
 use djcraft_midi::Action;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -54,11 +55,22 @@ pub struct StemControls {
     pub gain: [f32; 4],
     pub mute: [bool; 4],
     pub solo: [bool; 4],
+    // ---- per-stem effects (see `stem_fx.rs`) ----
+    /// Stems each FX slot processes, as bits by [`Stem::index`] (all four = the whole signal).
+    pub fx_routing: [u8; djcraft_engine::NUM_FX_SLOTS],
+    /// Filter knob per stem (−1..1, 0 = off).
+    pub filter: [f32; 4],
 }
 
 impl Default for StemControls {
     fn default() -> Self {
-        Self { gain: [1.0; 4], mute: [false; 4], solo: [false; 4] }
+        Self {
+            gain: [1.0; 4],
+            mute: [false; 4],
+            solo: [false; 4],
+            fx_routing: [crate::stem_fx::ALL; djcraft_engine::NUM_FX_SLOTS],
+            filter: [0.0; 4],
+        }
     }
 }
 
@@ -66,6 +78,12 @@ const ACAPELLA: [bool; 4] = [false, true, true, true];
 const INSTRUMENTAL: [bool; 4] = [true, false, false, false];
 
 impl StemControls {
+    /// Routing back to "all" and the stem filters off (a new track does this with mutes and solos).
+    pub fn reset_fx(&mut self) {
+        self.fx_routing = [crate::stem_fx::ALL; djcraft_engine::NUM_FX_SLOTS];
+        self.filter = [0.0; 4];
+    }
+
     /// Whether `stem` is heard (mute and solo applied; the fader level aside).
     pub fn audible(&self, stem: Stem) -> bool {
         let i = stem.index();
@@ -200,6 +218,7 @@ pub fn on_track_loaded(s: &mut Session, deck: usize, track: &Arc<Track>) {
     let c = &mut s.decks[deck].stems;
     c.mute = [false; 4];
     c.solo = [false; 4];
+    c.reset_fx(); // the engine resets its copy on load as well
     if !s.config.stems.enabled {
         return;
     }
@@ -238,7 +257,7 @@ pub fn on_track_loaded(s: &mut Session, deck: usize, track: &Arc<Track>) {
     });
     if let Err(e) = spawned {
         s.stems.jobs[deck] = None;
-        s.stems.status[deck] = DeckStems::Failed(format!("could not start: {e}"));
+        s.stems.status[deck] = DeckStems::Failed(en!("could not start: {e}", e = e));
     }
 }
 
@@ -262,7 +281,7 @@ fn separate_track(
         }
     }
     if control.is_cancelled() {
-        return Err("cancelled".into());
+        return Err(en!("cancelled"));
     }
     let stems =
         separate_compact(&sep, &track.samples, track.sample_rate, control).map_err(|e| e.to_string())?;
@@ -295,12 +314,23 @@ pub fn poll(s: &mut Session) {
         match msg {
             JobDone::Ok { cached, secs, .. } => {
                 s.stems.status[deck] = DeckStems::Ready;
-                let how = if cached { "from cache".to_string() } else { format!("in {secs:.0} s") };
-                s.set_status(format!("Stems ready on deck {} ({how})", crate::deck_letter(deck)));
+                s.set_status(if cached {
+                    en!("Stems ready on deck {deck} (from cache)", deck = crate::deck_letter(deck))
+                } else {
+                    en!(
+                        "Stems ready on deck {deck} (in {seconds} s)",
+                        deck = crate::deck_letter(deck),
+                        seconds = format!("{secs:.0}")
+                    )
+                });
             }
             JobDone::Err { error, .. } => {
                 if !StemJobs::is_cancellation(&error) {
-                    s.set_status(format!("Stems failed on deck {}: {error}", crate::deck_letter(deck)));
+                    s.set_status(en!(
+                        "Stems failed on deck {deck}: {error}",
+                        deck = crate::deck_letter(deck),
+                        error = error
+                    ));
                 }
                 s.stems.status[deck] = DeckStems::Failed(error);
             }
@@ -326,6 +356,7 @@ pub fn push_state(s: &Session, deck: usize) {
         s.send(Command::SetStemMute(deck, stem, c.mute[i]));
         s.send(Command::SetStemSolo(deck, stem, c.solo[i]));
     }
+    crate::stem_fx::push_state(s, deck);
 }
 
 impl Session {
@@ -404,6 +435,7 @@ pub fn inspect(s: &Session, deck: usize) -> Value {
         "acapella": d.stems.preset_active(StemShortcut::Acapella),
         "instrumental": d.stems.preset_active(StemShortcut::Instrumental),
         "stems": per_stem,
+        "fx": crate::stem_fx::inspect(s, deck),
         "method": separator().description(),
     })
 }

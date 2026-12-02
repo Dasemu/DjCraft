@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! DjCraft video decks: open music videos, decode their pictures in pure Rust, and keep each
 //! deck's picture locked to its audio playhead; plus the video mixer's routing and transitions.
 //!
@@ -8,6 +16,8 @@
 //! - [`VideoPlayer`]: a decoder thread per deck that follows the requested media time without
 //!   ever blocking the caller.
 //! - [`mix`]: which deck feeds each side of the video crossfader and how the pictures combine.
+//! - [`composite`]: the CPU compositor for pattern and additive transitions and keyed pictures.
+//! - [`lyrics`]: timed lyrics (LRC) for the karaoke line.
 //! - [`synth`]: synthetic movies with frame numbers drawn into the pictures, for tests and demos.
 //!
 //! Decoded codecs: H.264 (8-bit 4:2:0, Baseline/Main/High), VP8, VP9, AV1 and Motion JPEG. A
@@ -16,8 +26,10 @@
 //! here panics, picture sizes are capped at [`media::MAX_PIXELS`] and coded samples at
 //! [`media::MAX_SAMPLE_BYTES`].
 
+pub mod composite;
 mod convert;
 mod decoder;
+pub mod lyrics;
 pub mod media;
 pub mod mix;
 mod player;

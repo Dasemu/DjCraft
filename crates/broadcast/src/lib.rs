@@ -1,38 +1,50 @@
-//! Live streaming ("broadcasting") of the DjCraft master bus to Icecast 2 and
-//! Shoutcast v1 servers.
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
+//! Live streaming of the master bus to an Icecast server (`docs/BROADCAST.md`).
 //!
-//! # Pipeline
+//! * [`Broadcaster`]: the streaming thread. It takes the engine's broadcast ring (interleaved
+//!   stereo `f32`, filled push-or-drop by the audio thread), encodes and sends it, reconnects
+//!   with backoff, and reports a [`BroadcastStatus`].
+//! * [`StreamEncoder`]: Ogg Vorbis, Ogg Opus and MP3 from craft-audio's encoders
+//!   (storytold/craft-libs), with craft-media's Ogg page writer.
+//! * [`BroadcastConfig`]: the settings and their checks.
 //!
-//! ```text
-//!  audio thread                       broadcast thread (std::thread, blocking I/O)
-//!  ────────────                       ─────────────────────────────────────────────
-//!  master bus ──push-or-drop──▶ rtrb ──▶ resample (rubato, only if needed)
-//!                                         → encode (Ogg Vorbis)
-//!                                         → bounded send buffer
-//!                                         → TCP source connection (PUT / SOURCE / ICY)
-//! ```
+//! Written from public specifications: the Icecast 2 documentation (source clients, admin
+//! metadata request), RFC 9110 / RFC 9112 (HTTP), RFC 7617 (Basic authentication), RFC 4648
+//! (base64), RFC 3986 (URI escaping), RFC 3533 (Ogg), RFC 7845 (Ogg Opus), the Vorbis I
+//! specification (stream headers, Ogg mapping) and RFC 8446 via rustls (TLS).
 //!
-//! The audio thread never waits for the network: it pushes into a lock-free ring
-//! (see `djcraft-engine`'s broadcast tap) and drops samples when the ring is full.
-//! The [`Broadcaster`] thread drains that ring, encodes, and writes to the socket
-//! with short timeouts so it stays responsive. Connection loss triggers a
-//! reconnect with capped exponential backoff; status is published through
-//! [`BroadcastStatus`] for the UI.
-//!
-//! No async runtime and no TLS (plain TCP, like most Icecast source setups).
+//! Not supported: the Shoutcast v1 (ICY) source protocol, for want of a public specification to
+//! implement it from; AAC streams (the suite's apps do not ship an AAC encoder).
 
-#![forbid(unsafe_code)]
-#![warn(missing_docs)]
+mod config;
+mod encoder;
+mod http;
+mod resample;
+mod source;
+mod status;
+mod stream;
+mod transport;
 
-pub mod config;
-pub mod encoder;
-pub mod protocol;
-pub mod status;
-pub mod streamer;
-mod text;
+pub use config::{BroadcastConfig, Codec, TLS_SUPPORTED};
+pub use encoder::{codec_rate, StreamEncoder};
+pub use source::Method;
+pub use status::{BroadcastState, BroadcastStatus};
+pub use stream::{next_backoff, Broadcaster, Timing};
 
-pub use config::{BroadcastConfig, Codec, ServerType, BITRATES, CODECS};
-pub use encoder::{stream_sample_rate, StreamEncoder};
-pub use protocol::{format_song, BroadcastError};
-pub use status::{BroadcastState, BroadcastStatus, StatusSnapshot};
-pub use streamer::{Broadcaster, ReconnectPolicy};
+/// "Artist - Title", or whichever of the two is set; empty when neither is.
+pub fn format_song(artist: &str, title: &str) -> String {
+    let (a, t) = (artist.trim(), title.trim());
+    match (a.is_empty(), t.is_empty()) {
+        (false, false) => format!("{a} - {t}"),
+        (true, false) => t.to_string(),
+        (false, true) => a.to_string(),
+        (true, true) => String::new(),
+    }
+}

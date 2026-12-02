@@ -14,20 +14,39 @@ use crate::{Session, AUTO_LOOP_SIZES};
 use djcraft_dsp::effects::FxKind;
 use djcraft_engine::track::NUM_HOT_CUES;
 use djcraft_engine::{Command, FxTarget, NUM_FX_SLOTS, NUM_SAMPLER_PADS};
+use djcraft_i18n::en;
 use djcraft_library::import::ImportKind;
 use serde_json::{json, Value};
 use std::time::Duration;
 
+/// Every session command: this table and the panel commands ([`crate::panel_commands`]).
+pub fn all() -> impl Iterator<Item = &'static CommandSpec<Session>> {
+    COMMANDS
+        .iter()
+        .chain(crate::panel_commands::COMMANDS.iter())
+        .chain(crate::video_fx::COMMANDS.iter())
+        .chain(crate::language::COMMANDS.iter())
+        .chain(crate::stem_fx::COMMANDS.iter())
+}
+
+/// A session command by id.
+pub fn find(id: &str) -> Option<&'static CommandSpec<Session>> {
+    all().find(|c| c.id == id)
+}
+
 /// Run a session command (checked parameters; never panics on bad input).
 pub fn execute(s: &mut Session, id: &str, params: &Value) -> Result<Value, crate::CommandError> {
-    let out = crate::registry::execute(COMMANDS, s, id, params);
+    let out = match find(id) {
+        Some(spec) => crate::registry::execute_spec(spec, s, params),
+        None => Err(crate::CommandError::Unknown(id.chars().take(128).collect())),
+    };
     s.settle();
     out
 }
 
 /// Every session command, described for listings (with `enabled` evaluated now).
 pub fn list(s: &Session) -> Vec<Value> {
-    COMMANDS.iter().map(|c| c.describe(s)).collect()
+    all().map(|c| c.describe(s)).collect()
 }
 
 const DECK: ParamSpec = req("deck", ParamType::Deck, "the deck");
@@ -59,14 +78,14 @@ fn offline_only(s: &Session) -> Result<(), String> {
     if s.is_offline() {
         Ok(())
     } else {
-        Err("only in an offline session (djcraft-cli run / mcp); a live session runs on its own clock".into())
+        Err(en!("only in an offline session (djcraft-cli run / mcp); a live session runs on its own clock"))
     }
 }
 
 /// Video decks: the output window exists only in the desktop app, whose session is live.
 fn has_window(s: &Session) -> Result<(), String> {
     if s.is_offline() {
-        Err("only in the desktop app; a headless session has no output window".into())
+        Err(en!("only in the desktop app; a headless session has no output window"))
     } else {
         Ok(())
     }
@@ -94,9 +113,9 @@ fn fx_state(s: &Session, t: Target, slot: usize) -> Value {
 
 /// After a load: in an offline session the track is in the deck (or failed); live it is loading.
 fn load_outcome(s: &Session, d: usize) -> Result<Value, String> {
-    let deck = s.decks.get(d).ok_or("no such deck")?;
+    let deck = s.decks.get(d).ok_or(en!("no such deck"))?;
     if let Some(e) = &deck.error {
-        return Err(format!("load failed: {e}"));
+        return Err(en!("load failed: {e}", e = e));
     }
     Ok(json!({"deck": d + 1, "loading": deck.loading, "title": deck.title, "artist": deck.artist}))
 }
@@ -105,7 +124,7 @@ const STEM: ParamSpec =
     req("stem", ParamType::Choice(&crate::stems::STEM_IDS), "vocals, drums, bass or other");
 
 fn stem_arg(a: &crate::registry::Args) -> Result<djcraft_engine::Stem, String> {
-    djcraft_engine::Stem::parse(a.text("stem")?).ok_or_else(|| "unknown stem".to_string())
+    djcraft_engine::Stem::parse(a.text("stem")?).ok_or_else(|| en!("unknown stem"))
 }
 
 fn toggle_or(on: Option<bool>, current: bool) -> bool {
@@ -210,7 +229,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             match (a.opt_number("seconds"), a.opt_number("fraction")) {
                 (Some(secs), None) => s.send(Command::Seek(d, secs * f64::from(s.sample_rate()))),
                 (None, Some(f)) => s.send(Command::SeekFraction(d, f)),
-                _ => return Err("give exactly one of `seconds` and `fraction`".into()),
+                _ => return Err(en!("give exactly one of `seconds` and `fraction`")),
             }
             ok()
         },
@@ -273,7 +292,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let d = a.deck("deck")?;
             let name = a.text("mode")?;
-            let i = djcraft_midi::action::PAD_MODE_NAMES.iter().position(|m| *m == name).ok_or("unknown pad mode")?;
+            let i = djcraft_midi::action::PAD_MODE_NAMES.iter().position(|m| *m == name).ok_or(en!("unknown pad mode"))?;
             s.set_pad_mode(d, PadMode::from_index(i));
             Ok(json!({"pad_mode": PadMode::from_index(i).label()}))
         },
@@ -402,6 +421,22 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             ok()
         },
     },
+    // ------------------------------------------------------------------ beat grid (grid.rs)
+    crate::grid::GRID_GET,
+    crate::grid::GRID_BPM_SET,
+    crate::grid::GRID_BPM_ADJUST,
+    crate::grid::GRID_SCALE,
+    crate::grid::GRID_SHIFT,
+    crate::grid::GRID_FIRST_BEAT_HERE,
+    crate::grid::GRID_TAP,
+    crate::grid::GRID_ANCHOR_ADD,
+    crate::grid::GRID_ANCHOR_MOVE,
+    crate::grid::GRID_ANCHOR_DELETE,
+    crate::grid::GRID_REANALYZE,
+    // bars: downbeat and beats per bar (grid.rs)
+    crate::grid::GRID_DOWNBEAT,
+    crate::grid::GRID_BAR_SHIFT,
+    crate::grid::GRID_BEATS_PER_BAR,
     // ------------------------------------------------------------------ deck modes
     CommandSpec {
         id: "deck.keylock",
@@ -457,18 +492,92 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             ok()
         },
     },
+    // ------------------------------------------------------------------ timecode control (DVS)
     CommandSpec {
         id: "deck.dvs_mode.cycle",
         label: "Timecode mode",
-        help: "Step the deck's timecode control mode (off, absolute, relative).",
+        help: "Step the deck's timecode control mode: internal, absolute (DjCraft timecode only), \
+               relative, through.",
         params: &[DECK],
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            s.send(Command::CycleDvsMode(a.deck("deck")?));
-            ok()
+            let mode = crate::dvs::cycle_mode(s, a.deck("deck")?);
+            Ok(json!({"mode": mode.id()}))
         },
     },
+    CommandSpec {
+        id: "deck.dvs_mode.set",
+        label: "Set timecode mode",
+        help: "Choose how the deck uses its timecode input: internal (own transport), absolute \
+               (speed and needle position; needs the DjCraft timecode signal), relative (speed \
+               and direction) or through (the input audio replaces the track).",
+        params: &[DECK, req("mode", ParamType::Choice(&crate::dvs::MODE_IDS), "the control mode")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let mode = djcraft_engine::dvs::DvsMode::from_id(a.text("mode")?).ok_or(en!("unknown mode"))?;
+            crate::dvs::set_mode(s, d, mode)?;
+            Ok(json!({"mode": mode.id()}))
+        },
+    },
+    CommandSpec {
+        id: "deck.dvs.configure",
+        label: "Timecode settings",
+        help: "Change a deck's timecode settings; parameters left out stay as they are.",
+        params: &[
+            DECK,
+            opt("timecode", ParamType::Choice(&crate::dvs::FORMAT_IDS), "timecode signal / carrier preset"),
+            opt("custom_hz", ParamType::Number { min: 100.0, max: 10_000.0 }, "carrier of the custom preset"),
+            opt("rpm", ParamType::Choice(&["33", "45"]), "turntable speed that counts as 1.0×"),
+            opt("swap", ParamType::Bool, "swap left and right"),
+            opt("invert", ParamType::Bool, "invert the right channel"),
+            opt("software_pitch", ParamType::Bool, "tempo slider multiplies the record speed (relative mode)"),
+            opt("input", ParamType::Choice(&crate::dvs::INPUT_IDS), "input pair feeding the deck"),
+            opt("threshold_db", ParamType::Number { min: -80.0, max: -20.0 }, "signal threshold in dBFS"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            let input = a.opt_text("input").map(|i| match i {
+                "1/2" => Some(0),
+                "3/4" => Some(1),
+                _ => None,
+            });
+            let changes = crate::dvs::DeckChanges {
+                timecode: a.opt_text("timecode").map(str::to_string),
+                rpm45: a.opt_text("rpm").map(|r| r == "45"),
+                swap: a.opt_bool("swap"),
+                invert: a.opt_bool("invert"),
+                software_pitch: a.opt_bool("software_pitch"),
+                input_pair: input,
+                threshold_db: a.opt_number("threshold_db").map(|v| v as f32),
+                custom_hz: a.opt_number("custom_hz").map(|v| v as f32),
+            };
+            crate::dvs::configure(s, d, changes);
+            s.settle();
+            Ok(crate::dvs::inspect(s, d))
+        },
+    },
+    CommandSpec {
+        id: "deck.dvs.state",
+        label: "Timecode state",
+        help: "Mode, signal, speed and (absolute mode) needle position with its confidence and \
+               the detected wiring of a deck, plus the audio input's rate, latency and xruns.",
+        params: &[DECK],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, a| {
+            let d = a.deck("deck")?;
+            Ok(json!({"deck": crate::dvs::inspect(s, d), "input": crate::dvs::input_state(s)}))
+        },
+    },
+    // timecode file as a background job (timecode_job.rs)
+    crate::timecode_job::GENERATE,
+    crate::timecode_job::STATE,
+    crate::timecode_job::CANCEL,
     // ------------------------------------------------------------------ tempo
     CommandSpec {
         id: "deck.tempo.set",
@@ -583,11 +692,11 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             match (a.opt_int("track_id"), a.opt_path("path")) {
                 (Some(id), None) => {
                     let row = s.library.lock().track(id).map_err(|e| e.to_string())?;
-                    let row = row.ok_or_else(|| format!("no track with id {id} in the library"))?;
+                    let row = row.ok_or_else(|| en!("no track with id {id} in the library", id = id))?;
                     s.load_row_to_deck(d, &row);
                 }
                 (None, Some(path)) => s.load_path_to_deck(d, &path),
-                _ => return Err("give exactly one of `track_id` and `path`".into()),
+                _ => return Err(en!("give exactly one of `track_id` and `path`")),
             }
             load_outcome(s, d)
         },
@@ -602,7 +711,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let d = a.deck("deck")?;
             if s.browser.selected.and_then(|i| s.browser.rows.get(i)).is_none() {
-                return Err("no track is selected in the library".into());
+                return Err(en!("no track is selected in the library"));
             }
             s.load_selected_to_deck(d);
             load_outcome(s, d)
@@ -659,7 +768,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let d = a.deck("deck")?;
-            let band = BANDS.iter().position(|b| *b == a.text("band").unwrap_or("")).ok_or("unknown band")?;
+            let band = BANDS.iter().position(|b| *b == a.text("band").unwrap_or("")).ok_or(en!("unknown band"))?;
             s.set_eq(d, band, a.number("db")? as f32);
             Ok(json!({"eq_db": s.decks[d].eq}))
         },
@@ -775,7 +884,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            let cur = fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            let cur = fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             let on = toggle_or(a.opt_bool("on"), cur.enabled);
             s.set_fx(fx_target(t), slot, |f| f.enabled = on);
             Ok(fx_state(s, t, slot))
@@ -791,8 +900,8 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
             let name = a.text("effect")?;
-            let kind = FxKind::ALL.iter().copied().find(|k| k.name() == name).ok_or("unknown effect")?;
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            let kind = FxKind::ALL.iter().copied().find(|k| k.name() == name).ok_or(en!("unknown effect"))?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             s.set_fx(fx_target(t), slot, |f| f.kind = kind);
             Ok(fx_state(s, t, slot))
         },
@@ -806,7 +915,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             s.set_fx(fx_target(t), slot, |f| f.kind = FxKind::from_index(f.kind.index() + 1));
             Ok(fx_state(s, t, slot))
         },
@@ -821,7 +930,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let (t, slot, i) = (a.target("target")?, a.index("slot")?, a.index("index")?.min(1));
             let v = a.number("value")? as f32;
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             s.set_fx(fx_target(t), slot, |f| f.params[i] = v);
             Ok(fx_state(s, t, slot))
         },
@@ -836,7 +945,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
             let v = a.number("value")? as f32;
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             s.set_fx(fx_target(t), slot, |f| f.mix = v);
             Ok(fx_state(s, t, slot))
         },
@@ -850,6 +959,10 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Files,
         enabled: always,
         run: |s, a| {
+            // A scan loads plugin code from folders no path check covers: not without roots.
+            if s.access.is_refused() {
+                return Err(en!("automation path rejected: {describe}", describe = s.access.describe()));
+            }
             if let Some(p) = a.opt_path("path") {
                 crate::plugins::add_folder(s, p)?;
             }
@@ -875,7 +988,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             crate::plugins::assign(s, fx_target(t), slot, a.text("plugin")?)?;
             Ok(crate::plugins::slot_json(s, fx_target(t), slot))
         },
@@ -890,7 +1003,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
             if !crate::plugins::unassign(s, fx_target(t), slot) {
-                return Err("the slot holds no plugin".into());
+                return Err(en!("the slot holds no plugin"));
             }
             Ok(fx_state(s, t, slot))
         },
@@ -909,7 +1022,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            let id = u32::try_from(a.int("param")?).map_err(|_| "bad parameter id")?;
+            let id = u32::try_from(a.int("param")?).map_err(|_| en!("bad parameter id"))?;
             let v = crate::plugins::set_param(s, fx_target(t), slot, id, a.number("value")?)?;
             Ok(json!({"param": id, "value": v}))
         },
@@ -936,7 +1049,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let (t, slot) = (a.target("target")?, a.index("slot")?);
-            fx_slot(s, t, slot).ok_or("no such effect slot")?;
+            fx_slot(s, t, slot).ok_or(en!("no such effect slot"))?;
             Ok(crate::plugins::slot_json(s, fx_target(t), slot))
         },
     },
@@ -975,9 +1088,9 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let p = a.index("pad")?;
             s.load_sample(p, &a.path("path")?);
-            let pad = s.pads.get(p).ok_or("no such pad")?;
+            let pad = s.pads.get(p).ok_or(en!("no such pad"))?;
             if pad.path.is_none() && !pad.loading {
-                return Err(format!("sample load failed: {}", s.status));
+                return Err(en!("sample load failed: {status}", status = s.status));
             }
             Ok(json!({"pad": p + 1, "name": pad.name, "loading": pad.loading}))
         },
@@ -1038,7 +1151,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let id = a.int("track_id")?;
             let row = s.library.lock().track(id).map_err(|e| e.to_string())?;
-            row.map(|r| inspect::track(&r)).ok_or_else(|| format!("no track with id {id}"))
+            row.map(|r| inspect::track(&r)).ok_or_else(|| en!("no track with id {id}", id = id))
         },
     },
     CommandSpec {
@@ -1070,7 +1183,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 Some(p) => {
                     let p = s.access.read(&p)?;
                     if !p.is_dir() {
-                        return Err(format!("{} is not a folder", p.display()));
+                        return Err(en!("{path} is not a folder", path = p.display()));
                     }
                     s.add_library_folder(p);
                 }
@@ -1088,7 +1201,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     CommandSpec {
         id: "library.import",
         label: "Import library",
-        help: "Import tracks, playlists and cues from a Rekordbox XML, iTunes XML, M3U playlist or Serato folder.",
+        help: "Import tracks, playlists and cues from a Rekordbox XML, iTunes XML, M3U playlist or Serato folder (a live session imports in the background and reports in the status line).",
         params: &[
             req("kind", ParamType::Choice(&IMPORT_KINDS), "what to import"),
             req("path", ParamType::Path, "file or folder to import"),
@@ -1103,6 +1216,11 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 _ => ImportKind::SeratoFolder,
             };
             let path = s.access.read(&a.path("path")?)?;
+            if !s.is_offline() {
+                // A live session imports in the background and says so in the status line.
+                let pending = crate::import::start(s, kind, path);
+                return Ok(json!({"started": true, "pending": pending}));
+            }
             let r = djcraft_library::import::run_import(&s.library, kind, &path).map_err(|e| e.to_string())?;
             s.browser.dirty = true;
             s.refresh_browser();
@@ -1126,7 +1244,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let id = a.int("track_id")?;
             if s.library.lock().track(id).ok().flatten().is_none() {
-                return Err(format!("no track with id {id}"));
+                return Err(en!("no track with id {id}", id = id));
             }
             s.queue_add(id, a.bool_or("next", false));
             s.refresh_queue();
@@ -1142,7 +1260,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, _| {
             if s.browser.selected.and_then(|i| s.browser.rows.get(i)).is_none() {
-                return Err("no track is selected in the library".into());
+                return Err(en!("no track is selected in the library"));
             }
             s.queue_add_selected();
             s.refresh_queue();
@@ -1160,7 +1278,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             let i = a.index("index")?;
             s.refresh_queue();
             if i >= s.queue.rows.len() {
-                return Err(format!("the queue has {} entries", s.queue.rows.len()));
+                return Err(en!("the queue has {rows} entries", rows = s.queue.rows.len()));
             }
             s.queue_remove(i);
             Ok(json!({"queue_length": s.queue.rows.len()}))
@@ -1189,7 +1307,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             let (i, d) = (a.index("index")?, a.deck("deck")?);
             s.refresh_queue();
             if i >= s.queue.rows.len() {
-                return Err(format!("the queue has {} entries", s.queue.rows.len()));
+                return Err(en!("the queue has {rows} entries", rows = s.queue.rows.len()));
             }
             s.queue_load_to_deck(i, d);
             load_outcome(s, d)
@@ -1228,7 +1346,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         help: "Mix into the next queued track now.",
         params: &[],
         effect: Effect::Changes,
-        enabled: |s| if s.config.automix.enabled { Ok(()) } else { Err("automix is off".into()) },
+        enabled: |s| if s.config.automix.enabled { Ok(()) } else { Err(en!("automix is off")) },
         run: |s, _| {
             s.automix_skip();
             ok()
@@ -1243,7 +1361,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Files,
         enabled: |s| {
             if s.is_offline() {
-                Err("an offline session renders with render.start instead of recording".into())
+                Err(en!("an offline session renders with render.start instead of recording"))
             } else {
                 Ok(())
             }
@@ -1275,9 +1393,62 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 }
             } else if !on && live {
                 crate::broadcast::stop(s);
-                s.set_status("Broadcast stopped");
+                s.set_status(en!("Broadcast stopped"));
             }
             Ok(json!({"live": s.broadcast.broadcaster.is_some()}))
+        },
+    },
+    // ---- live streaming: status, settings, title ----
+    CommandSpec {
+        id: "broadcast.status",
+        label: "Broadcast status",
+        help: "Live stream state (idle, connecting, reconnecting, live, error), counters, the last error and the settings (without the password).",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(crate::broadcast::inspect(s)),
+    },
+    CommandSpec {
+        id: "broadcast.configure",
+        label: "Broadcast settings",
+        help: "Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect.",
+        params: &[
+            opt("host", ParamType::Text, "server host name or address"),
+            opt("port", ParamType::Int { min: 1, max: 65_535 }, "server port"),
+            opt("tls", ParamType::Bool, "connect with TLS (https)"),
+            opt("mount", ParamType::Text, "mount point, such as /live"),
+            opt("user", ParamType::Text, "source user name"),
+            opt("password", ParamType::Text, "source password"),
+            opt("name", ParamType::Text, "stream name"),
+            opt("description", ParamType::Text, "stream description"),
+            opt("genre", ParamType::Text, "genre"),
+            opt("url", ParamType::Text, "the stream's web site"),
+            opt("format", ParamType::Choice(&crate::broadcast::CODEC_IDS), "vorbis, opus or mp3"),
+            opt("bitrate", ParamType::Int { min: 32, max: 512 }, "kbit/s (moved to the nearest one the format offers)"),
+            opt("public", ParamType::Bool, "allow listing in public directories"),
+            opt("send_metadata", ParamType::Bool, "send the on-air track's title"),
+        ],
+        effect: Effect::Changes,
+        enabled: |s| {
+            if s.broadcast.broadcaster.is_some() {
+                Err(en!("disconnect before changing the broadcast settings"))
+            } else {
+                Ok(())
+            }
+        },
+        run: |s, a| crate::broadcast::configure(s, a),
+    },
+    CommandSpec {
+        id: "broadcast.now_playing",
+        label: "Stream title",
+        help: "Set the \"now playing\" title sent to listeners instead of the on-air deck's; leave `text` out or empty to follow the decks again.",
+        params: &[opt("text", ParamType::Text, "the title, such as \"Artist - Title\"")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            crate::broadcast::set_title_override(s, a.opt_text("text"));
+            crate::broadcast::tick(s);
+            Ok(json!({"title_override": s.broadcast.title_override, "now_playing": s.broadcast.last_song}))
         },
     },
     // ------------------------------------------------------------------ video decks
@@ -1293,12 +1464,12 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     CommandSpec {
         id: "video.transition.set",
         label: "Video transition",
-        help: "How the picture changes from side A to side B: cut, fade, wipe_left or wipe_right.",
+        help: "How the picture changes from side A to side B: cut, fade, wipe_left, wipe_right, add (additive dissolve), beat_cut (cut on the next beat of the incoming deck) or pattern (a greyscale pattern sweeps, see video.pattern.set).",
         params: &[req("transition", ParamType::Choice(&crate::video::TRANSITION_NAMES), "the transition")],
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let t = crate::video::transition_from_name(a.text("transition")?).ok_or("unknown transition")?;
+            let t = crate::video::transition_from_name(a.text("transition")?).ok_or(en!("unknown transition"))?;
             s.config.video.transition = t;
             s.save_config();
             Ok(json!({"transition": crate::video::transition_name(t)}))
@@ -1307,14 +1478,14 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     CommandSpec {
         id: "video.transition.next",
         label: "Next video transition",
-        help: "Select the next video transition (cut, fade, wipe left, wipe right, then cut again).",
+        help: "Select the next video transition (cut, fade, wipe left, wipe right, add, cut on the beat, pattern, then cut again).",
         params: &[],
         effect: Effect::Changes,
         enabled: always,
         run: |s, _| {
             let t = s.config.video.transition.next();
             s.config.video.transition = t;
-            s.set_status(format!("Video transition: {}", t.name()));
+            s.set_status(en!("Video transition: {name}", name = t.name()));
             s.save_config();
             Ok(json!({"transition": crate::video::transition_name(t)}))
         },
@@ -1329,7 +1500,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         run: |s, a| {
             let on = toggle_or(a.opt_bool("on"), s.config.video.link);
             s.config.video.link = on;
-            s.set_status(if on { "Video mix follows the crossfader" } else { "Video mix uses the video fader" });
+            s.set_status(if on { en!("Video mix follows the crossfader") } else { en!("Video mix uses the video fader") });
             s.save_config();
             Ok(json!({"link": on}))
         },
@@ -1380,7 +1551,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Changes,
         enabled: always,
         run: |s, a| {
-            let h: u32 = a.text("height")?.parse().map_err(|_| "height must be 720 or 1080")?;
+            let h: u32 = a.text("height")?.parse().map_err(|_| en!("height must be 720 or 1080"))?;
             if s.config.video.max_height != h {
                 s.config.video.max_height = h;
                 s.save_config();
@@ -1473,7 +1644,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         effect: Effect::Files,
         enabled: offline_only,
         run: |s, _| {
-            let summary = s.finish_render()?.ok_or("no render is running")?;
+            let summary = s.finish_render()?.ok_or(en!("no render is running"))?;
             serde_json::to_value(summary).map_err(|e| e.to_string())
         },
     },    // ------------------------------------------------------------------ stems
@@ -1497,7 +1668,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             let v = match (a.opt_number("value"), a.opt_number("delta")) {
                 (Some(v), _) => v as f32,
                 (None, Some(delta)) => current + delta as f32,
-                (None, None) => return Err("give `value` or `delta`".into()),
+                (None, None) => return Err(en!("give `value` or `delta`")),
             };
             s.set_stem_gain(d, stem, v);
             Ok(json!({"stem": stem.id(), "gain": s.decks[d].stems.gain[stem.index()]}))
@@ -1593,6 +1764,252 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             s.config.stems.enabled = on;
             s.save_config();
             Ok(json!({"enabled": on}))
+        },
+    },
+    // ------------------------------------------------------------------ HID controllers
+    CommandSpec {
+        id: "hid.state",
+        label: "HID state",
+        help: "HID controller support: whether this operating system has it, the connection, the active mapping with its bindings, and any learn or LED search in progress.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(crate::hid::inspect(s)),
+    },
+    CommandSpec {
+        id: "hid.devices",
+        label: "HID devices",
+        help: "List the HID interfaces that are attached (path, ids, product, usage page and usage). Fails with the reason where HID controllers are not supported (Windows and macOS: not yet) or the list cannot be read; an empty list means nothing is attached.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| {
+            s.refresh_hid_devices()?;
+            Ok(crate::hid::devices_json(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.open",
+        label: "Open HID device",
+        help: "Connect to a HID device by its `path` from hid.devices: a saved mapping for it is loaded, otherwise an empty mapping is started to learn. The connection is made in the background; hid.state shows when it is up.",
+        params: &[req("device", ParamType::Text, "device path from hid.devices")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let wanted = a.text("device")?;
+            let device = s
+                .refresh_hid_devices()?
+                .iter()
+                .find(|d| d.path == wanted)
+                .cloned()
+                .ok_or(en!("no attached HID device has that path (see hid.devices)"))?;
+            s.hid_select_device(&device);
+            Ok(crate::hid::inspect(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.close",
+        label: "Close HID device",
+        help: "Disconnect the HID controller (its LEDs are switched off) and do not reconnect until a device or mapping is chosen again.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.close_hid();
+            Ok(crate::hid::inspect(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.enable",
+        label: "HID controllers",
+        help: "Switch HID controller support on or off (toggles unless `on` is given); off disconnects the controller.",
+        params: &[ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let on = toggle_or(a.opt_bool("on"), s.config.hid_enabled);
+            s.set_hid_enabled(on);
+            Ok(json!({"enabled": on}))
+        },
+    },
+    CommandSpec {
+        id: "hid.mapping.list",
+        label: "HID mappings",
+        help: "The HID mappings (*.hid.toml) in the mappings folder.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| {
+            s.scan_hid_mappings();
+            Ok(crate::hid::mappings_json(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.mapping.load",
+        label: "Load HID mapping",
+        help: "Read a HID mapping file, make it the active one and connect to the device it is for. A mapping that asks for feature reports is refused.",
+        params: &[req("path", ParamType::Path, "mapping file (.hid.toml)")],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            s.load_hid_mapping(&a.path("path")?)?;
+            Ok(crate::hid::inspect(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.mapping.save",
+        label: "Save HID mapping",
+        help: "Write the active mapping to `path`; without it, to its own file in the mappings folder, where it is found again when its device is plugged in.",
+        params: &[opt("path", ParamType::Path, "file to write (an export when outside the mappings folder)")],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            let path = a.opt_path("path");
+            let written = s.save_hid_mapping(path.as_deref())?;
+            Ok(json!({"path": written.display().to_string()}))
+        },
+    },
+    CommandSpec {
+        id: "hid.learn.start",
+        label: "HID learn",
+        help: "Learn which control of the connected device runs an action: call it, then move the control (press a button; sweep a fader; turn an encoder or jog). The result is bound in the active mapping; hid.state shows progress and the outcome in `message`. `action`, `deck`, `index` and `value` are as in mapping files.",
+        params: &[
+            req("action", ParamType::Text, "action name, e.g. play, hot_cue, jog, volume"),
+            opt("deck", ParamType::Deck, "deck, for deck actions"),
+            opt("index", ParamType::Int { min: 1, max: 64 }, "hot cue, pad, FX slot or sampler pad number"),
+            opt("value", ParamType::Number { min: -1000.0, max: 1000.0 }, "beats for loops and jumps"),
+            opt("numbered", ParamType::Bool, "the first byte of every report is a report id"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            if let Some(n) = a.opt_bool("numbered") {
+                s.hid.numbered = n;
+            }
+            let deck = a.opt_deck("deck").map(|d| d + 1);
+            let index = a.opt_int("index").and_then(|i| usize::try_from(i).ok());
+            let hint = s.start_hid_learn(a.text("action")?, deck, index, a.opt_number("value"))?;
+            Ok(json!({"learning": true, "hint": hint}))
+        },
+    },
+    CommandSpec {
+        id: "hid.learn.cancel",
+        label: "Cancel HID learn",
+        help: "Stop learning a control.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.cancel_hid_learn();
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.led.start",
+        label: "Find a LED",
+        help: "Start the LED finder: light one bit of an output report at a time (hid.led.step) until the right LED shows, then bind it with hid.led.accept. Only for devices that accept output reports.",
+        params: &[
+            req("state", ParamType::Choice(&crate::hid::STATE_NAMES), "the application state the LED shows"),
+            opt("deck", ParamType::Deck, "deck, for deck states (default 1)"),
+            opt("index", ParamType::Int { min: 1, max: 64 }, "hot cue, FX slot or pad number for indexed states"),
+            opt("report", ParamType::Int { min: 0, max: 255 }, "output report id (default 0: unnumbered)"),
+            opt("length", ParamType::Int { min: 1, max: 1024 }, "report length in bytes, id included (default 8)"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let state = crate::hid::state_by_name(a.text("state")?).ok_or(en!("unknown state"))?;
+            let to_usize = |v: i64| usize::try_from(v).unwrap_or(1);
+            s.start_led_finder(
+                state,
+                a.opt_deck("deck").map_or(1, |d| d + 1),
+                a.opt_int("index").map_or(1, to_usize),
+                a.opt_int("report").and_then(|r| u8::try_from(r).ok()).unwrap_or(0),
+                a.opt_int("length").map_or(8, to_usize),
+            )?;
+            Ok(crate::hid::inspect(s)["led_search"].clone())
+        },
+    },
+    CommandSpec {
+        id: "hid.led.step",
+        label: "Next LED candidate",
+        help: "Move the LED finder to another bit and light it (next, previous, or the first bit of the next byte).",
+        params: &[opt("move", ParamType::Choice(&["next", "previous", "next_byte"]), "next (default), previous or next_byte")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.step_led_finder(a.opt_text("move").unwrap_or("next"))?;
+            Ok(crate::hid::inspect(s)["led_search"].clone())
+        },
+    },
+    CommandSpec {
+        id: "hid.led.accept",
+        label: "Bind the lit LED",
+        help: "The LED that is lit belongs to the state: bind it in the active mapping.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.accept_led_finder()?;
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.led.stop",
+        label: "Stop the LED finder",
+        help: "Stop the LED search and switch its LED off.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.stop_led_finder();
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.led.test",
+        label: "LED test",
+        help: "Light every bound output of the active mapping for one second.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.start_hid_led_test()?;
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.binding.set",
+        label: "Change a HID control",
+        help: "Change a control of the active mapping by its number in hid.state: `invert` for a button that is active-low, `steps_per_turn` for the counter steps of one jog turn.",
+        params: &[
+            req("number", ParamType::Int { min: 1, max: 4096 }, "control number, from 1"),
+            opt("invert", ParamType::Bool, "button is active-low"),
+            opt("steps_per_turn", ParamType::Int { min: 1, max: 65535 }, "jog steps per turn"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let number = usize::try_from(a.int("number")?).map_err(|_| en!("bad number"))?;
+            let steps = a.opt_int("steps_per_turn").and_then(|v| u32::try_from(v).ok());
+            s.set_hid_binding(number.saturating_sub(1), a.opt_bool("invert"), steps)?;
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.binding.remove",
+        label: "Remove a HID binding",
+        help: "Remove a control (`input`) or an LED (`output`) from the active mapping by its number in hid.state (counting from 1).",
+        params: &[
+            req("list", ParamType::Choice(&["input", "output"]), "input or output"),
+            req("number", ParamType::Int { min: 1, max: 4096 }, "binding number, from 1"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let number = usize::try_from(a.int("number")?).map_err(|_| en!("bad number"))?;
+            s.remove_hid_binding(a.text("list")? == "input", number.saturating_sub(1))?;
+            ok()
         },
     },
 ];

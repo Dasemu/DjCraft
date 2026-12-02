@@ -1,6 +1,7 @@
 //! `djcraft-cli commands`, `run` and `mcp`: the command registry without a window.
 
 use craft_mcp::roots::Roots;
+use djcraft_i18n::{en, enn, msg, trn};
 use djcraft_session::{commands, registry, FileAccess, LibraryLocation, Session, SessionOptions};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -18,7 +19,7 @@ pub fn open_session(library: Option<&Path>, access: FileAccess) -> Result<Sessio
 pub fn access_from(read: &[PathBuf], write: &[PathBuf], required: bool) -> Result<FileAccess, String> {
     if required {
         return Roots::required(read, write).map(FileAccess::Confined).map_err(|e| {
-            format!("{e}; `mcp` needs both --automation-read-root and --automation-write-root")
+            en!("{e}; `mcp` needs both --automation-read-root and --automation-write-root", e = e)
         });
     }
     if read.is_empty() && write.is_empty() {
@@ -42,7 +43,7 @@ pub fn list(json_out: bool) -> Result<(), String> {
                 ps.iter()
                     .map(|p| {
                         let name = p["name"].as_str().unwrap_or("");
-                        let ty = p["type"].as_str().unwrap_or("");
+                        let ty = msg(p["type"].as_str().unwrap_or(""));
                         if p["required"] == true {
                             format!("{name}: {ty}")
                         } else {
@@ -52,12 +53,13 @@ pub fn list(json_out: bool) -> Result<(), String> {
                     .collect()
             })
             .unwrap_or_default();
-        println!("{:<34} {}", c["id"].as_str().unwrap_or(""), c["label"].as_str().unwrap_or(""));
+        let id = c["id"].as_str().unwrap_or("");
+        println!("{:<34} {}", id, djcraft_i18n::label(id, c["label"].as_str().unwrap_or("")));
         if !params.is_empty() {
             println!("{:<34}   {}", "", params.join(", "));
         }
     }
-    println!("{} commands", list.len());
+    println!("{}", trn(list.len() as u64, "{n} command", "{n} commands"));
     Ok(())
 }
 
@@ -111,7 +113,7 @@ pub fn run(opts: RunOptions) -> Result<(), String> {
     if failed == 0 {
         Ok(())
     } else {
-        Err(format!("{failed} command(s) failed"))
+        Err(enn!(failed, "{n} command failed", "{n} commands failed"))
     }
 }
 
@@ -210,7 +212,7 @@ impl craft_mcp_server::Tools for McpTools {
                 Effect::Files,
             ),
         ];
-        for c in commands::COMMANDS {
+        for c in commands::all() {
             let effect = match c.effect {
                 registry::Effect::Query => Effect::ReadOnly,
                 registry::Effect::Changes => Effect::Edits,
@@ -236,7 +238,7 @@ impl craft_mcp_server::Tools for McpTools {
                 result(self.execute(&id, &params))
             }
             "batch" => self.batch(args),
-            _ => match commands::COMMANDS.iter().find(|c| tool_name(c.id) == name) {
+            _ => match commands::all().find(|c| tool_name(c.id) == name) {
                 Some(c) => result(self.execute(c.id, args)),
                 None => craft_mcp_server::text_result(
                     format!("unknown tool `{}`", name.chars().take(64).collect::<String>()),

@@ -3,6 +3,7 @@
 use crate::automix::{self, Action, Automix, DeckSnap, Info, InfoState, Input, DECKS};
 use crate::{deck_letter, Session};
 use djcraft_engine::Command;
+use djcraft_i18n::en;
 use djcraft_library::TrackRow;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -59,9 +60,9 @@ impl Session {
         match res {
             Ok(()) => {
                 self.queue.dirty = true;
-                self.set_status(if next { "Playing next" } else { "Added to queue" });
+                self.set_status(if next { en!("Playing next") } else { en!("Added to queue") });
             }
-            Err(e) => self.set_status(format!("Queue error: {e}")),
+            Err(e) => self.set_status(en!("Queue error: {e}", e = e)),
         }
     }
 
@@ -106,16 +107,16 @@ impl Session {
     pub fn toggle_automix(&mut self) {
         self.config.automix.enabled = !self.config.automix.enabled;
         let on = self.config.automix.enabled;
-        self.set_status(if on { "Automix on" } else { "Automix off" });
+        self.set_status(if on { en!("Automix on") } else { en!("Automix off") });
         self.save_config();
     }
 
     pub fn automix_skip(&mut self) {
         if self.config.automix.enabled {
             self.queue.automix.request_skip();
-            self.set_status("Automix: skipping to the next track");
+            self.set_status(en!("Automix: skipping to the next track"));
         } else {
-            self.set_status("Automix is off");
+            self.set_status(en!("Automix is off"));
         }
     }
 
@@ -123,7 +124,7 @@ impl Session {
     pub fn automix_status(&self) -> String {
         let info: Info = self.queue.automix.info();
         if !self.config.automix.enabled {
-            return "Automix is off".into();
+            return en!("Automix is off");
         }
         let next_title = |app: &Session| -> Option<String> {
             let inn = info.in_deck?;
@@ -133,22 +134,29 @@ impl Session {
             app.queue.rows.first().map(|r| r.display())
         };
         match info.state {
-            InfoState::Off => "Automix is off".into(),
+            InfoState::Off => en!("Automix is off"),
             InfoState::Idle => {
                 if self.queue.rows.is_empty() {
-                    "Waiting: the queue is empty".into()
+                    en!("Waiting: the queue is empty")
                 } else {
-                    "Waiting to start".into()
+                    en!("Waiting to start")
                 }
             }
-            InfoState::Loading => "Loading the next track…".into(),
+            InfoState::Loading => en!("Loading the next track…"),
             InfoState::Playing => match (next_title(self), info.next_in_secs) {
-                (Some(t), Some(s)) => format!("Next: {t} in {}", crate::fmt_time_short(s)),
-                _ => "Last track: automix stops when it ends".into(),
+                (Some(t), Some(s)) => {
+                    en!("Next: {title} in {time}", title = t, time = crate::fmt_time_short(s))
+                }
+                _ => en!("Last track: automix stops when it ends"),
             },
             InfoState::Transitioning => {
                 let (o, i) = (info.out_deck.unwrap_or(0), info.in_deck.unwrap_or(1));
-                format!("Mixing {} → {} ({:.0}%)", deck_letter(o), deck_letter(i), info.progress * 100.0)
+                en!(
+                    "Mixing {out} → {incoming} ({percent}%)",
+                    out = deck_letter(o),
+                    incoming = deck_letter(i),
+                    percent = format!("{:.0}", info.progress * 100.0)
+                )
             }
         }
     }
@@ -209,6 +217,7 @@ impl Session {
                 volume: ui.volume,
                 eq_low_db: ui.eq[0],
                 xfader_assign: ui.xfader_assign,
+                grid: ui.grid.map.clone(),
             };
         }
         Input {
@@ -245,7 +254,7 @@ impl Session {
                     }
                     None => {
                         self.queue.automix.load_failed(deck);
-                        self.set_status("Automix: track not found in the library, skipped");
+                        self.set_status(en!("Automix: track not found in the library, skipped"));
                     }
                 }
             }

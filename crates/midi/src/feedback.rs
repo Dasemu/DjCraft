@@ -83,6 +83,65 @@ pub fn blink(now: f64, hz: f64) -> bool {
     (now * hz * 2.0).floor() as i64 % 2 == 0
 }
 
+/// What an application state currently shows, independent of the controller protocol.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StateValue {
+    /// An on/off indicator.
+    Lit(bool),
+    /// A continuous level on the 0..1 dB scale of [`level_to_unit`].
+    Level(f32),
+}
+
+/// Evaluate `state` for a deck (1-based, defaults to deck 1) and `index` (1-based, defaults to 1)
+/// against a snapshot. Shared by every feedback transport (MIDI, HID) so they agree on what
+/// "lit" means, including blinking (`now` is in seconds from any epoch).
+pub fn state_value(
+    state: OutputState,
+    deck: Option<usize>,
+    index: Option<usize>,
+    snap: &FeedbackSnapshot,
+    now: f64,
+) -> StateValue {
+    let deck = snap.decks.get(deck.unwrap_or(1).saturating_sub(1));
+    let idx = index.unwrap_or(1).saturating_sub(1);
+    let d = |f: fn(&DeckSnapshot) -> bool| deck.map(f).unwrap_or(false);
+    let lit = match state {
+        OutputState::Playing => d(|d| d.playing),
+        OutputState::Cue => match deck {
+            Some(d) if d.cue_preview => blink(now, 4.0),
+            Some(d) => d.at_cue,
+            None => false,
+        },
+        OutputState::Sync => d(|d| d.synced),
+        OutputState::Master => d(|d| d.master),
+        OutputState::Keylock => d(|d| d.keylock),
+        OutputState::Slip => d(|d| d.slip),
+        OutputState::Quantize => d(|d| d.quantize),
+        OutputState::Pfl => d(|d| d.pfl),
+        OutputState::LoopActive => d(|d| d.loop_active),
+        OutputState::HotCue => deck.and_then(|d| d.hot_cues.get(idx).copied()).unwrap_or(false),
+        OutputState::FxEnabled => deck.and_then(|d| d.fx_enabled.get(idx).copied()).unwrap_or(false),
+        OutputState::Loaded => d(|d| d.loaded),
+        OutputState::EndWarning => match deck {
+            Some(d) if d.playing && d.remaining_secs < END_WARNING_SECS => {
+                let hz = if d.remaining_secs < END_WARNING_FAST_SECS { 4.0 } else { 2.0 };
+                blink(now, hz)
+            }
+            _ => false,
+        },
+        OutputState::Beat => match deck {
+            Some(d) => d.playing && d.beat_phase < BEAT_FLASH_PHASE,
+            None => false,
+        },
+        OutputState::Vu => return StateValue::Level(level_to_unit(deck.map(|d| d.level).unwrap_or(0.0))),
+        OutputState::VuMaster => return StateValue::Level(level_to_unit(snap.master_level)),
+        OutputState::Recording => snap.recording,
+        OutputState::SamplerPad => snap.pads_playing.get(idx).copied().unwrap_or(false),
+        OutputState::Shift => snap.shift,
+    };
+    StateValue::Lit(lit)
+}
+
 /// Computes outputs and diffs them against what the controller already shows.
 #[derive(Debug, Default)]
 pub struct FeedbackEngine {
@@ -145,51 +204,13 @@ impl FeedbackEngine {
         if self.test {
             return if o.state.is_level() { o.max.unwrap_or(127) } else { o.on }.min(127);
         }
-        let deck = snap.decks.get(o.deck.unwrap_or(1).saturating_sub(1));
-        let idx = o.index.unwrap_or(1).saturating_sub(1);
-        let d = |f: fn(&DeckSnapshot) -> bool| deck.map(f).unwrap_or(false);
-        let lit = match o.state {
-            OutputState::Playing => d(|d| d.playing),
-            OutputState::Cue => match deck {
-                Some(d) if d.cue_preview => blink(now, 4.0),
-                Some(d) => d.at_cue,
-                None => false,
-            },
-            OutputState::Sync => d(|d| d.synced),
-            OutputState::Master => d(|d| d.master),
-            OutputState::Keylock => d(|d| d.keylock),
-            OutputState::Slip => d(|d| d.slip),
-            OutputState::Quantize => d(|d| d.quantize),
-            OutputState::Pfl => d(|d| d.pfl),
-            OutputState::LoopActive => d(|d| d.loop_active),
-            OutputState::HotCue => deck.and_then(|d| d.hot_cues.get(idx).copied()).unwrap_or(false),
-            OutputState::FxEnabled => deck.and_then(|d| d.fx_enabled.get(idx).copied()).unwrap_or(false),
-            OutputState::Loaded => d(|d| d.loaded),
-            OutputState::EndWarning => match deck {
-                Some(d) if d.playing && d.remaining_secs < END_WARNING_SECS => {
-                    let hz = if d.remaining_secs < END_WARNING_FAST_SECS { 4.0 } else { 2.0 };
-                    blink(now, hz)
-                }
-                _ => false,
-            },
-            OutputState::Beat => match deck {
-                Some(d) => d.playing && d.beat_phase < BEAT_FLASH_PHASE,
-                None => false,
-            },
-            OutputState::Vu | OutputState::VuMaster => {
-                let level = if o.state == OutputState::Vu {
-                    deck.map(|d| d.level).unwrap_or(0.0)
-                } else {
-                    snap.master_level
-                };
+        match state_value(o.state, o.deck, o.index, snap, now) {
+            StateValue::Level(unit) => {
                 let (min, max) = (o.min.unwrap_or(0) as f32, o.max.unwrap_or(127) as f32);
-                return (min + level_to_unit(level) * (max - min)).round().clamp(0.0, 127.0) as u8;
+                (min + unit * (max - min)).round().clamp(0.0, 127.0) as u8
             }
-            OutputState::Recording => snap.recording,
-            OutputState::SamplerPad => snap.pads_playing.get(idx).copied().unwrap_or(false),
-            OutputState::Shift => snap.shift,
-        };
-        if lit { o.on } else { o.off }.min(127)
+            StateValue::Lit(lit) => if lit { o.on } else { o.off }.min(127),
+        }
     }
 
     /// Compute the messages for this frame: only outputs whose value changed

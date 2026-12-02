@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! DjCraft's CLAP effect plugin host.
 //!
 //! * [`scan_plugins`] finds `.clap` files and bundles in the standard CLAP folders
@@ -14,8 +22,6 @@
 //! This crate is DjCraft's FFI boundary: `unsafe` is denied crate-wide and allowed only in the
 //! private `ffi` module. The public API is safe and never panics. Hosting is in-process: a plugin
 //! that crashes (segfault, abort) takes DjCraft down with it, which no in-process host can prevent.
-
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::todo, clippy::unreachable)]
 
 mod discovery;
 mod effect;

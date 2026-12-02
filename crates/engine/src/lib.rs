@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! DjCraft real-time audio engine.
 //!
 //! # Architecture
@@ -36,14 +44,16 @@ pub mod mixer;
 pub mod recorder;
 pub mod sampler;
 pub mod state;
+pub mod stemfx;
 pub mod stems;
 pub mod track;
 
 pub use audio_io::{AudioConfig, AudioDeviceInfo, AudioStream};
 pub use commands::{Command, DeckId, FxTarget};
 pub use deck::{Deck, LoopState};
+pub use djcraft_analysis::{TempoAnchor, TempoMap};
 pub use dvs::{DvsDeckConfig, DvsMode};
 pub use engine::{Engine, EngineHandle, EngineSnapshot, NUM_DECKS, NUM_FX_SLOTS, NUM_SAMPLER_PADS};
 pub use state::{DeckState, SharedState};
 pub use stems::{Stem, StemShortcut};
-pub use track::{BeatGrid, CuePoint, Track};
+pub use track::{CuePoint, Track};

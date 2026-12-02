@@ -10,6 +10,7 @@
 //! channel fader is moved, a deck is stopped or a track is reloaded while a
 //! transition runs, the transition is cancelled and not retried for that track.
 
+use djcraft_i18n::later;
 use serde::{Deserialize, Serialize};
 
 /// Number of decks automix drives (A and B).
@@ -55,10 +56,10 @@ impl TransitionStyle {
     /// UI label.
     pub fn label(self) -> &'static str {
         match self {
-            TransitionStyle::Smooth => "Smooth crossfade",
-            TransitionStyle::Cut => "Cut on the beat",
-            TransitionStyle::FadeOutIn => "Fade out / fade in",
-            TransitionStyle::BassSwap => "EQ bass swap",
+            TransitionStyle::Smooth => later("Smooth crossfade"),
+            TransitionStyle::Cut => later("Cut on the beat"),
+            TransitionStyle::FadeOutIn => later("Fade out / fade in"),
+            TransitionStyle::BassSwap => later("EQ bass swap"),
         }
     }
 }
@@ -179,6 +180,8 @@ pub struct DeckSnap {
     pub eq_low_db: f32,
     /// Crossfader side: -1 left, 0 thru, 1 right.
     pub xfader_assign: i8,
+    /// Beat grid of the loaded track (beat-length transitions follow a variable tempo).
+    pub grid: Option<std::sync::Arc<djcraft_analysis::TempoMap>>,
 }
 
 impl Default for DeckSnap {
@@ -202,11 +205,46 @@ impl Default for DeckSnap {
             volume: 1.0,
             eq_low_db: 0.0,
             xfader_assign: 0,
+            grid: None,
         }
     }
 }
 
+/// Furthest (in bars) a transition start may move earlier to land on a phrase boundary.
+const PHRASE_SLACK_BARS: f64 = 8.0;
+/// A bar line this recently behind the playhead still counts as the moment to start.
+const JUST_PASSED_SECS: f64 = 0.25;
+
 impl DeckSnap {
+    /// `until` (real seconds from now) moved earlier so that the start lands on a bar line of the
+    /// track's grid: the boundary of the detected phrase length (or half of it) when one lies
+    /// within [`PHRASE_SLACK_BARS`] bars, else the bar line at or before. A grid whose bar
+    /// position is only guessed, or a bar line already behind the playhead, leaves it alone.
+    fn bar_aligned_until(&self, until: f64) -> f64 {
+        let Some(g) = self.grid.as_deref().filter(|g| !g.bars().is_guessed()) else {
+            return until;
+        };
+        let rate = self.rate();
+        if rate <= 0.0 || !until.is_finite() {
+            return until;
+        }
+        let beat = g.beat_at(self.pos_secs + until * rate);
+        let per = f64::from(g.beats_per_bar());
+        let phrase = u32::from(g.bars().phrase_bars);
+        let phrase_start = [phrase, phrase / 2]
+            .into_iter()
+            .filter(|p| *p >= 4)
+            .map(|p| g.phrase_start_at_or_before(beat, p))
+            .find(|start| (beat - start) / per <= PHRASE_SLACK_BARS);
+        let start = g.secs_of_beat(phrase_start.unwrap_or_else(|| g.bar_start_at_or_before(beat)));
+        if start <= self.pos_secs {
+            // The bar line went by during the last tick: start now. One that went by long ago
+            // (the next track was not ready, the DJ moved the playhead) is not waited for.
+            return if (self.pos_secs - start) / rate <= JUST_PASSED_SECS { 0.0 } else { until };
+        }
+        ((start - self.pos_secs) / rate).clamp(0.0, until)
+    }
+
     /// Playback speed relative to track time.
     fn rate(&self) -> f64 {
         if self.bpm > 0.0 && self.track_bpm > 0.0 {
@@ -471,7 +509,14 @@ impl Automix {
             LengthUnit::Seconds => self.cfg.length.max(0.0),
             LengthUnit::Beats => {
                 if out.bpm > 0.0 && out.track_bpm > 0.0 && inn.track_bpm > 0.0 {
-                    self.cfg.length * 60.0 / out.bpm
+                    match &out.grid {
+                        // The outgoing track's next `length` beats, however its tempo moves.
+                        Some(g) => {
+                            let end = g.secs_of_beat(g.beat_at(out.pos_secs) + self.cfg.length);
+                            ((end - out.pos_secs) / out.rate()).max(0.0)
+                        }
+                        None => self.cfg.length * 60.0 / out.bpm,
+                    }
                 } else {
                     // No tempo information: assume 120 BPM.
                     self.cfg.length * 0.5
@@ -675,6 +720,12 @@ impl Automix {
             },
             StartMode::SecsBeforeEnd => Some((rem - self.cfg.start_secs).max(0.0)),
             StartMode::Auto => Some((rem - len).max(0.0)),
+        };
+        // Auto and "seconds before the end" start on a bar line (a phrase boundary when the
+        // analysis is confident about phrases); an OUT marker is where the DJ put it.
+        let until = match self.cfg.start {
+            StartMode::OutCue if o.out_cue_secs.is_some() => until,
+            _ => until.map(|u| o.bar_aligned_until(u)),
         };
         self.info.next_in_secs = until;
         let skipping = self.skip_since.is_some();

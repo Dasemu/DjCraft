@@ -132,6 +132,10 @@ pub fn translate(ev: &ControlEvent) -> Option<(&'static str, Value)> {
         Action::Automix => press("automix.toggle", json!({})),
         Action::AutomixSkip => press("automix.skip", json!({})),
         Action::DvsMode { deck: d } => press("deck.dvs_mode.cycle", json!({"deck": deck(d)})),
+        Action::DvsModeSet { deck: d, mode } => {
+            let mode = crate::dvs::MODE_IDS.get(mode).copied().unwrap_or("internal");
+            press("deck.dvs_mode.set", json!({"deck": deck(d), "mode": mode}))
+        }
         // ---- stems ----
         Action::StemGain { deck: d, stem } => {
             let stem = stem_id(stem);
@@ -151,11 +155,26 @@ pub fn translate(ev: &ControlEvent) -> Option<(&'static str, Value)> {
         }
         Action::StemAcapella { deck: d } => press("deck.stem.acapella", json!({"deck": deck(d)})),
         Action::StemInstrumental { deck: d } => press("deck.stem.instrumental", json!({"deck": deck(d)})),
+        Action::StemFilter { deck: d, stem } => {
+            let stem = stem_id(stem);
+            if ev.relative {
+                let delta =
+                    if ev.value.is_finite() { (f64::from(ev.value) * 0.02).clamp(-2.0, 2.0) } else { 0.0 };
+                Some(("deck.stem.filter", json!({"deck": deck(d), "stem": stem, "delta": delta})))
+            } else {
+                Some(("deck.stem.filter", json!({"deck": deck(d), "stem": stem, "value": v * 2.0 - 1.0})))
+            }
+        }
+        Action::StemFxRoute { deck: d, slot, stem } => {
+            press("deck.stem.fx.route", json!({"deck": deck(d), "slot": slot + 1, "stem": stem_id(stem)}))
+        }
+        Action::StemFxReset { deck: d } => press("deck.stem.fx.reset", json!({"deck": deck(d)})),
         // Video decks.
         Action::VideoCrossfader => Some(("video.fader.set", json!({"value": v}))),
         Action::VideoTransition => press("video.transition.next", json!({})),
         Action::VideoOutput => press("video.output.show", json!({})),
         Action::VideoLink => press("video.link", json!({})),
+        Action::VideoOverlay => press("video.overlay.show", json!({})),
         Action::Shift | Action::None => None,
     }
 }
@@ -177,4 +196,98 @@ pub fn handle(s: &mut Session, ev: &ControlEvent) -> Result<(), crate::CommandEr
         Some((id, params)) => crate::commands::execute(s, id, &params).map(|_| ()),
         None => Ok(()),
     }
+}
+
+/// One of every controller action, on deck B / FX slot 2 / pad 3 where they take one. The
+/// coverage tests use it to know which commands a controller reaches.
+pub fn all_actions() -> Vec<Action> {
+    let (deck, slot, index) = (1, 1, 2);
+    vec![
+        Action::Play { deck },
+        Action::Cue { deck },
+        Action::CuePlay { deck },
+        Action::Sync { deck },
+        Action::Master { deck },
+        Action::HotCue { deck, index },
+        Action::DeleteHotCue { deck, index },
+        Action::AutoLoop { deck, beats: 4.0 },
+        Action::LoopIn { deck },
+        Action::LoopOut { deck },
+        Action::Reloop { deck },
+        Action::LoopHalve { deck },
+        Action::LoopDouble { deck },
+        Action::BeatJump { deck, beats: -4 },
+        Action::KeyLock { deck },
+        Action::Slip { deck },
+        Action::Quantize { deck },
+        Action::Reverse { deck },
+        Action::Tempo { deck },
+        Action::TempoReset { deck },
+        Action::BendUp { deck },
+        Action::BendDown { deck },
+        Action::Jog { deck },
+        Action::JogTouch { deck },
+        Action::Volume { deck },
+        Action::Gain { deck },
+        Action::EqLow { deck },
+        Action::EqMid { deck },
+        Action::EqHigh { deck },
+        Action::Filter { deck },
+        Action::Pfl { deck },
+        Action::Crossfader,
+        Action::MasterVolume,
+        Action::HeadphoneVolume,
+        Action::HeadphoneMix,
+        Action::FxEnable { deck, slot },
+        Action::FxParam { deck, slot, index: 1 },
+        Action::FxMix { deck, slot },
+        Action::FxNext { deck, slot },
+        Action::SamplerPad { index },
+        Action::SamplerStop { index },
+        Action::SamplerVolume,
+        Action::LoadTrack { deck },
+        Action::BrowseScroll,
+        Action::BrowseUp,
+        Action::BrowseDown,
+        Action::Record,
+        Action::Broadcast,
+        Action::Automix,
+        Action::AutomixSkip,
+        Action::DvsMode { deck },
+        Action::DvsModeSet { deck, mode: 2 },
+        Action::PadMode { deck, mode: 1 },
+        Action::PadModeNext { deck },
+        Action::Pad { deck, index },
+        Action::StemGain { deck, stem: 0 },
+        Action::StemMute { deck, stem: 1 },
+        Action::StemSolo { deck, stem: 3 },
+        Action::StemAcapella { deck },
+        Action::StemInstrumental { deck },
+        Action::StemFilter { deck, stem: 2 },
+        Action::StemFxRoute { deck, slot, stem: 0 },
+        Action::StemFxReset { deck },
+        Action::VideoCrossfader,
+        Action::VideoTransition,
+        Action::VideoOutput,
+        Action::VideoLink,
+        Action::VideoOverlay,
+        Action::Shift,
+    ]
+}
+
+/// The command ids a controller can reach: what [`translate`] gives for every action, pressed
+/// and released, absolute and relative.
+pub fn reachable_command_ids() -> std::collections::BTreeSet<&'static str> {
+    let mut ids = std::collections::BTreeSet::new();
+    for action in all_actions() {
+        for (value, relative, pressed) in
+            [(0.0, false, true), (1.0, false, true), (0.5, false, false), (3.0, true, true)]
+        {
+            let ev = ControlEvent { action, value, relative, pressed, shift: false };
+            if let Some((id, _)) = translate(&ev) {
+                ids.insert(id);
+            }
+        }
+    }
+    ids
 }

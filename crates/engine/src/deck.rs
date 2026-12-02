@@ -1,7 +1,8 @@
 //! A playback deck: transport, tempo/key lock, cues, loops, slip, scratch, EQ,
 //! filter and a 3-slot effect chain.
 
-use crate::track::{BeatGrid, LoopedSource, Track, NUM_HOT_CUES};
+use crate::track::{LoopedSource, Track, NUM_HOT_CUES};
+use djcraft_analysis::TempoMap;
 use djcraft_dsp::effects::{FxContext, FxKind, FxSlot};
 use djcraft_dsp::eq::ThreeBandEq;
 use djcraft_dsp::filter::DjFilter;
@@ -9,9 +10,14 @@ use djcraft_dsp::interp::SampleSource;
 use djcraft_dsp::meter::PeakMeter;
 use djcraft_dsp::stretch::Wsola;
 use djcraft_dsp::util::{db_to_lin, Smoother};
+use std::cell::Cell;
 use std::sync::Arc;
 
+// ---- variable-tempo beat grids: tempo map lookups (see `grid.rs`) ----
+mod grid;
 mod perf;
+// ---- per-stem effects: stem buses and routed FX slots (see `stemfx.rs`) ----
+mod stemfx;
 pub use perf::{KEY_CUE_SEMITONES, LOOP_ROLL_BEATS};
 
 /// Loop region state.
@@ -51,7 +57,11 @@ const MIN_LOOP_FRAMES: f64 = 64.0;
 pub struct Deck {
     sample_rate: u32,
     track: Option<Arc<Track>>,
-    grid: Option<BeatGrid>,
+    // ---- variable-tempo beat grids ----
+    /// Beat grid (immutable; swapped whole, see `grid.rs`).
+    grid: Option<Arc<TempoMap>>,
+    /// Segment of `grid` used by the last lookup (follows the playhead).
+    grid_seg: Cell<usize>,
 
     // transport
     playing: bool,
@@ -97,10 +107,19 @@ pub struct Deck {
     ext_rate: Option<f64>,
     /// Multiply the external rate by tempo × bend ("software pitch").
     ext_follow_tempo: bool,
+    // ---- variable-tempo beat grids: sync phase lock ----
+    /// Small rate correction the engine applies to keep a synced deck on the master's beat
+    /// (1 = none); not part of the displayed tempo.
+    sync_nudge: f64,
+    /// Beat-phase offset (beats) the phase lock holds against the master (0 after sync; a pitch
+    /// bend moves it).
+    sync_offset: f64,
     // performance pads (loop roll, slicer, key cue); see `perf.rs`
     perf: perf::PerfState,
     // ---- stems: per-stem gain/mute/solo, mixed into the source (see `stems.rs`) ----
     stem_mix: crate::stems::StemMix,
+    // ---- per-stem effects (see `crate::stemfx`) ----
+    stemfx: crate::stemfx::StemFx,
 }
 
 /// Per-sample rate smoothing while an external source drives the deck (≈1 ms).
@@ -113,6 +132,7 @@ impl Deck {
             sample_rate,
             track: None,
             grid: None,
+            grid_seg: Cell::new(0),
             playing: false,
             position: 0.0,
             slip_position: 0.0,
@@ -127,7 +147,7 @@ impl Deck {
             rate: 0.0,
             keylock: false,
             pitch_semitones: 0.0,
-            wsola: Wsola::for_sample_rate(sample_rate),
+            wsola: Wsola::for_sample_rate(sample_rate).with_lanes(4),
             wsola_active: false,
             cue: 0.0,
             hot_cues: [None; NUM_HOT_CUES],
@@ -144,8 +164,11 @@ impl Deck {
             synced: false,
             ext_rate: None,
             ext_follow_tempo: false,
+            sync_nudge: 1.0,
+            sync_offset: 0.0,
             perf: perf::PerfState::default(),
             stem_mix: crate::stems::StemMix::new(sample_rate),
+            stemfx: crate::stemfx::StemFx::new(sample_rate, max_block_frames),
         }
     }
 
@@ -169,26 +192,22 @@ impl Deck {
     pub fn slip_position(&self) -> f64 {
         self.slip_position
     }
-    /// Current beat grid (track grid, possibly edited).
-    pub fn grid(&self) -> Option<BeatGrid> {
-        self.grid
-    }
     /// Tempo slider ratio.
     pub fn tempo(&self) -> f64 {
         self.tempo
     }
-    /// Effective BPM (grid × tempo × bend), 0 if unknown.
+    /// Effective BPM at the playhead (local grid tempo × tempo × bend), 0 if unknown.
     pub fn effective_bpm(&self) -> f64 {
         let speed = self.external_target().map(f64::abs).unwrap_or(self.tempo * self.bend);
-        self.grid.map(|g| g.bpm * speed).unwrap_or(0.0)
+        self.local_bpm() * speed
     }
     /// Phase within the beat 0..1 (0 if no grid).
     pub fn beat_phase(&self) -> f64 {
-        self.grid.map(|g| g.phase_at(self.position, self.sample_rate)).unwrap_or(0.0)
+        self.phase_at_frame(self.position)
     }
     /// Phase within the bar 0..1.
     pub fn bar_phase(&self) -> f64 {
-        self.grid.map(|g| g.bar_phase_at(self.position, self.sample_rate)).unwrap_or(0.0)
+        self.beat_at_frame(self.position).map(|b| self.bar_phase_of_beat(b)).unwrap_or(0.0)
     }
     /// Loop state.
     pub fn loop_state(&self) -> LoopState {
@@ -225,6 +244,9 @@ impl Deck {
     /// Set synced flag.
     pub fn set_synced(&mut self, on: bool) {
         self.synced = on;
+        if !on {
+            self.sync_nudge = 1.0;
+        }
     }
     /// Key lock flag.
     pub fn keylock(&self) -> bool {
@@ -280,14 +302,17 @@ impl Deck {
         self.playing = false;
         self.cue_preview = false;
         self.ended = false;
-        self.grid = track.beatgrid;
-        // Start at the first beat if the grid anchor is within the first beat,
-        // otherwise at zero.
+        // The engine takes the previous grid out first (`take_grid`) so it is dropped off the
+        // audio thread; cloning the track's `Arc` does not allocate.
+        self.grid = track.beatgrid.clone();
+        self.grid_seg.set(0);
+        // Cue on the first beat of the track.
         self.position = 0.0;
         self.slip_position = 0.0;
         self.cue = self
             .grid
-            .map(|g| g.first_beat_frame)
+            .as_deref()
+            .map(|g| g.first_beat_secs() * self.sample_rate as f64)
             .filter(|f| *f >= 0.0 && *f < track.frames() as f64)
             .unwrap_or(0.0);
         self.hot_cues = [None; NUM_HOT_CUES];
@@ -297,10 +322,12 @@ impl Deck {
         self.wsola.reset(self.position);
         self.wsola_active = false;
         self.synced = false;
+        self.sync_nudge = 1.0;
         self.eq.reset();
         self.filter.reset();
         self.update_gain(Some(&track));
         self.stem_mix.reset_for_new_track();
+        self.stemfx.reset_for_new_track();
         self.track.replace(track)
     }
 
@@ -311,6 +338,7 @@ impl Deck {
         self.position = 0.0;
         self.slip_position = 0.0;
         self.grid = None;
+        self.grid_seg.set(0);
         self.loop_state = LoopState::default();
         self.perf = perf::PerfState::default();
         self.hot_cues = [None; NUM_HOT_CUES];
@@ -427,19 +455,22 @@ impl Deck {
         self.seek(self.position + delta);
     }
 
-    /// Jump `beats` beats (negative = back), quantised to the grid.
+    /// Jump `beats` beats (negative = back) along the grid, keeping the phase in the beat.
     pub fn beat_jump(&mut self, beats: i32) {
-        let Some(g) = self.grid else {
+        let Some(mut target) = self.frame_plus_beats(self.position, beats as f64) else {
             return;
         };
-        let bf = g.beat_frames(self.sample_rate);
-        let target = if self.quantize {
-            let b = g.beat_at(self.position, self.sample_rate);
-            let frac = b - b.floor();
-            g.frame_of_beat(b.floor() + beats as f64 + frac, self.sample_rate)
-        } else {
-            self.position + beats as f64 * bf
-        };
+        // A whole number of bars while stopped with quantise on lands on a bar line (playing, it
+        // keeps the position in the bar, which is what the same number of beats already does).
+        if self.quantize && !self.playing && self.is_whole_bars(f64::from(beats)) {
+            if let Some(b) = self.beat_at_frame(target) {
+                let n = f64::from(self.beats_per_bar());
+                let off = self.bar_origin();
+                if let Some(f) = self.frame_of_beat(off + n * ((b - off) / n).round()) {
+                    target = f.clamp(0.0, self.frames().max(0.0));
+                }
+            }
+        }
         // Move the loop along with the jump so "loop + beat jump" works as a roll.
         if self.loop_state.active {
             let shift = target - self.position;
@@ -484,24 +515,23 @@ impl Deck {
 
     /// When quantise is on and we're playing, keep the sub-beat phase when jumping.
     fn phase_preserving_target(&self, target: f64) -> f64 {
-        match (self.quantize && self.playing, self.grid) {
-            (true, Some(g)) => {
-                let cur = g.beat_at(self.position, self.sample_rate);
-                let frac = cur - cur.floor();
-                let tb = g.beat_at(target, self.sample_rate).round();
-                g.frame_of_beat(tb + frac, self.sample_rate)
-            }
+        if !(self.quantize && self.playing) {
+            return target;
+        }
+        match (self.beat_at_frame(self.position), self.beat_at_frame(target)) {
+            (Some(cur), Some(tb)) => self.frame_of_beat(tb.round() + cur - cur.floor()).unwrap_or(target),
             _ => target,
         }
     }
 
     /// Snap a frame to the nearest beat if quantise is enabled.
     fn quantize_frame(&self, frame: f64) -> f64 {
-        match (self.quantize, self.grid) {
-            (true, Some(g)) => {
-                g.nearest_beat_frame(frame, self.sample_rate).clamp(0.0, self.frames().max(0.0))
-            }
-            _ => frame,
+        if !self.quantize {
+            return frame;
+        }
+        match self.beat_at_frame(frame).and_then(|b| self.frame_of_beat(b.round())) {
+            Some(f) => f.clamp(0.0, self.frames().max(0.0)),
+            None => frame,
         }
     }
 
@@ -570,25 +600,15 @@ impl Deck {
     pub fn set_scratch_velocity(&mut self, v: f64) {
         self.scratch_velocity = v.clamp(-32.0, 32.0);
     }
-    /// Override BPM (manual).
-    pub fn set_bpm(&mut self, bpm: f64) {
-        if bpm <= 0.0 {
-            return;
-        }
-        let anchor = self.grid.map(|g| g.first_beat_frame).unwrap_or(0.0);
-        self.grid = Some(BeatGrid { bpm, first_beat_frame: anchor });
-    }
-    /// Move the grid anchor to the current position.
-    pub fn set_grid_anchor_here(&mut self) {
-        if let Some(g) = self.grid.as_mut() {
-            g.first_beat_frame = self.position;
-        }
+    /// Sync phase lock: rate correction on top of tempo × bend (1 = none), clamped to ±4 %.
+    pub fn set_sync_nudge(&mut self, ratio: f64) {
+        self.sync_nudge = if ratio.is_finite() { ratio.clamp(0.96, 1.04) } else { 1.0 };
     }
 
     /// Nominal (non-scratch) playback rate including direction.
     #[inline]
     fn nominal_rate(&self) -> f64 {
-        let mut r = self.tempo * self.bend;
+        let mut r = self.tempo * self.bend * self.sync_nudge;
         if !self.effective_keylock() {
             r *= self.pitch_ratio();
         }
@@ -635,26 +655,32 @@ impl Deck {
 
     /// Toggle an auto loop of `beats` beats at the current (quantised) position.
     pub fn auto_loop(&mut self, beats: f64) {
-        let Some(g) = self.grid else {
-            return;
-        };
-        if self.track.is_none() {
+        if self.track.is_none() || beats <= 0.0 {
             return;
         }
-        let bf = g.beat_frames(self.sample_rate);
-        let len = (beats * bf).max(MIN_LOOP_FRAMES);
+        let Some(b) = self.beat_at_frame(self.position) else {
+            return;
+        };
+        // Snap to the beat at or before the playhead so the loop starts "now". The loop holds
+        // `beats` real beats of the grid, however its tempo changes.
+        let start_beat = match (self.quantize, beats >= 1.0) {
+            (false, _) => b,
+            // Whole bars start on a bar line, whatever beat of the bar the playhead is on.
+            (true, true) if self.is_whole_bars(beats) => self.bar_start_beat(b),
+            (true, true) => b.floor(),
+            (true, false) => (b / beats).floor() * beats,
+        };
+        let (Some(start), Some(end)) =
+            (self.frame_of_beat(start_beat), self.frame_of_beat(start_beat + beats))
+        else {
+            return;
+        };
+        let start = if self.quantize { start.max(0.0) } else { self.position };
+        let len = (end - start).max(MIN_LOOP_FRAMES);
         if self.loop_state.active && (self.loop_state.len() - len).abs() < 1.0 {
             self.exit_loop();
             return;
         }
-        let start = if self.quantize {
-            // Snap to the beat at or before the playhead so the loop starts "now".
-            let b = g.beat_at(self.position, self.sample_rate);
-            let snapped = if beats >= 1.0 { b.floor() } else { (b / beats).floor() * beats };
-            g.frame_of_beat(snapped, self.sample_rate).max(0.0)
-        } else {
-            self.position
-        };
         self.loop_state.start = start;
         self.loop_state.end = (start + len).min(self.frames());
         self.loop_state.pending_in = false;
@@ -665,18 +691,28 @@ impl Deck {
     pub fn loop_halve(&mut self) {
         let len = self.loop_state.len();
         if len / 2.0 >= MIN_LOOP_FRAMES {
-            self.loop_state.end = self.loop_state.start + len / 2.0;
-            self.wrap_into_loop();
+            let end = self.loop_end_scaled(0.5).unwrap_or(self.loop_state.start + len / 2.0);
+            if end - self.loop_state.start >= MIN_LOOP_FRAMES {
+                self.loop_state.end = end;
+                self.wrap_into_loop();
+            }
         }
     }
 
     /// Double the loop length.
     pub fn loop_double(&mut self) {
         let len = self.loop_state.len();
-        let new_end = self.loop_state.start + len * 2.0;
+        let new_end = self.loop_end_scaled(2.0).unwrap_or(self.loop_state.start + len * 2.0);
         if len > 0.0 && new_end <= self.frames() {
             self.loop_state.end = new_end;
         }
+    }
+
+    /// Loop end for a loop `factor` times as many beats long (follows a variable grid).
+    fn loop_end_scaled(&self, factor: f64) -> Option<f64> {
+        let b0 = self.beat_at_frame(self.loop_state.start)?;
+        let b1 = self.beat_at_frame(self.loop_state.end)?;
+        self.frame_of_beat(b0 + (b1 - b0) * factor)
     }
 
     /// Exit when active, re-enter the previous loop when inactive.
@@ -736,10 +772,12 @@ impl Deck {
     /// EQ gains in dB.
     pub fn set_eq(&mut self, low: f32, mid: f32, high: f32) {
         self.eq.set_gains_db(low, mid, high);
+        self.stemfx.set_eq(low, mid, high);
     }
     /// DJ filter knob.
     pub fn set_filter(&mut self, pos: f32) {
         self.filter.set_position(pos);
+        self.stemfx.set_deck_filter(pos);
     }
     /// Select effect in a slot.
     pub fn fx_select(&mut self, slot: usize, kind: FxKind) {
@@ -799,6 +837,9 @@ impl Deck {
             && (self.tempo * self.bend - 1.0).abs() + (self.pitch_ratio() - 1.0).abs() > 1e-4;
         let use_keylock = if ext.is_some() { self.external_keylock(target_rate) } else { use_keylock };
         self.stem_mix.begin_block(frames, track.stems().is_some());
+        // Per-stem effects: render the stems apart while any is wanted (see `stemfx.rs`).
+        let fx_mode = self.stemfx_begin_block(frames, track.stems().is_some());
+        let lanes = fx_mode != crate::stemfx::Mode::Off;
 
         if use_keylock {
             if !self.wsola_active {
@@ -806,12 +847,20 @@ impl Deck {
                 self.wsola_active = true;
             }
             self.rate = target_rate;
-            self.render_keylock(&track, out, target_rate);
+            if lanes {
+                self.render_keylock_lanes(&track, out, target_rate, fx_mode);
+            } else {
+                self.render_keylock(&track, out, target_rate);
+            }
         } else {
             if self.wsola_active {
                 self.wsola_active = false;
             }
-            self.render_direct(&track, out, target_rate);
+            if lanes {
+                self.render_direct_lanes(&track, out, target_rate);
+            } else {
+                self.render_direct(&track, out, target_rate);
+            }
         }
 
         // End of track handling.
@@ -850,16 +899,46 @@ impl Deck {
             beat_position: self.beat_position(),
             playing: self.playing,
         };
-        for fx in self.fx.iter_mut() {
-            fx.process(out, &ctx);
+        if lanes {
+            self.stemfx.process(out, g, &mut self.fx, &ctx);
+        } else {
+            for fx in self.fx.iter_mut() {
+                fx.process(out, &ctx);
+            }
         }
         self.meter.process(out, 0.85);
     }
 
     /// Variable-rate Hermite playback (vinyl behaviour: pitch follows speed).
     fn render_direct(&mut self, track: &Arc<Track>, out: &mut [f32], target_rate: f64) {
+        let stems_bypass = self.stem_mix.bypass();
+        let stem_mix = self.stem_mix.clone();
+        let inv_frames = 1.0 / (out.len() / 2).max(1) as f32;
+        let frames = out.len() / 2;
+        self.direct_core(track.frames() as f64, frames, target_rate, |i, pos| {
+            let (l, r) = match pos {
+                None => (0.0, 0.0),
+                Some(pos) if stems_bypass => track.frame_interp(pos),
+                Some(pos) => {
+                    let gains = stem_mix.gains_at((i + 1) as f32 * inv_frames);
+                    crate::stems::StemSource::new(track, gains).frame_interp(pos)
+                }
+            };
+            out[i * 2] = l;
+            out[i * 2 + 1] = r;
+        });
+    }
+
+    /// The direct playhead: advances `position`/`rate` over `frames` output frames and calls
+    /// `read(i, Some(pos))` for each frame to render (`None` for a silent one).
+    fn direct_core(
+        &mut self,
+        max: f64,
+        frames: usize,
+        target_rate: f64,
+        mut read: impl FnMut(usize, Option<f64>),
+    ) {
         let ls = self.loop_state;
-        let max = track.frames() as f64;
         // Inertia coefficient: fast when scratching for tight response.
         let coeff = if self.scratching { 0.6 } else { 0.9975 };
         let coeff = if self.ext_rate.is_some() { EXT_RATE_COEFF } else { coeff };
@@ -868,23 +947,13 @@ impl Deck {
         if rate == 0.0 && target_rate != 0.0 && !self.scratching {
             rate = target_rate; // snappy start
         }
-        let stems_bypass = self.stem_mix.bypass();
-        let inv_frames = 1.0 / (out.len() / 2).max(1) as f32;
-        for (i, frame) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        for i in 0..frames {
             rate = target_rate + (rate - target_rate) * coeff;
             if rate.abs() < 1e-6 {
-                frame[0] = 0.0;
-                frame[1] = 0.0;
+                read(i, None);
                 continue;
             }
-            let (l, r) = if stems_bypass {
-                track.frame_interp(pos)
-            } else {
-                let gains = self.stem_mix.gains_at((i + 1) as f32 * inv_frames);
-                crate::stems::StemSource::new(track, gains).frame_interp(pos)
-            };
-            frame[0] = l;
-            frame[1] = r;
+            read(i, Some(pos));
             pos += rate;
             if ls.active {
                 if pos >= ls.end || pos < ls.start {
@@ -912,14 +981,22 @@ impl Deck {
         if ls.active {
             let src = LoopedSource { track: &stems, start: ls.start, end: ls.end };
             self.wsola.process(&src, rate, pitch, out);
+        } else {
+            self.wsola.process(&stems, rate, pitch, out);
+        }
+        self.keylock_finish(track, rate);
+    }
+
+    /// After a stretcher block: keep its playhead inside the loop and derive the audible position.
+    fn keylock_finish(&mut self, track: &Arc<Track>, rate: f64) {
+        let ls = self.loop_state;
+        if ls.active {
             // Keep the stretcher's playhead inside the loop.
             let p = self.wsola.position();
             if p >= ls.end {
                 let wrapped = ls.start + (p - ls.start).rem_euclid(ls.len());
                 self.wsola.set_position(wrapped);
             }
-        } else {
-            self.wsola.process(&stems, rate, pitch, out);
         }
         // Audible position lags the read position by the buffered output.
         let lag = self.wsola.buffered() as f64 * rate;
@@ -998,9 +1075,10 @@ impl Deck {
         st.frames.set(self.frames());
         st.playing.store(self.playing, std::sync::atomic::Ordering::Relaxed);
         st.bpm.set(self.effective_bpm() as f32);
-        st.track_bpm.set(self.grid.map(|g| g.bpm as f32).unwrap_or(0.0));
+        st.track_bpm.set(self.local_bpm() as f32);
         st.beat_phase.set(self.beat_phase() as f32);
         st.bar_phase.set(self.bar_phase() as f32);
+        st.beats_per_bar.store(self.beats_per_bar(), std::sync::atomic::Ordering::Relaxed);
         st.tempo.set(self.tempo);
         st.pitch_semitones.set(self.pitch_semitones);
         st.keylock.store(self.keylock, std::sync::atomic::Ordering::Relaxed);
@@ -1021,16 +1099,25 @@ impl Deck {
         st.peak_l.set(hold[0]);
         st.peak_r.set(hold[1]);
         st.pfl.store(self.pfl, std::sync::atomic::Ordering::Relaxed);
-        st.grid_anchor.set(self.grid.map(|g| g.first_beat_frame).unwrap_or(f64::NAN));
+        st.grid_anchor.set(self.grid_anchor_frame());
         st.ended.store(self.ended, std::sync::atomic::Ordering::Relaxed);
         self.publish_perf(st);
         self.stem_mix.publish(self.track.as_ref().is_some_and(|t| t.stems().is_some()), &st.stems);
+        self.stemfx.publish(&st.stems.fx);
     }
 
     // ---- stems ----
     /// Per-stem gain, mute and solo controls.
     pub fn stem_mix_mut(&mut self) -> &mut crate::stems::StemMix {
         &mut self.stem_mix
+    }
+    /// Per-stem effects: FX slot routing and stem filters.
+    pub fn stemfx_mut(&mut self) -> &mut crate::stemfx::StemFx {
+        &mut self.stemfx
+    }
+    /// Per-stem effects (read access).
+    pub fn stemfx(&self) -> &crate::stemfx::StemFx {
+        &self.stemfx
     }
 }
 
@@ -1040,7 +1127,7 @@ impl Deck {
     /// Beats since the grid anchor at the playhead (0 without a grid): the song position hosted
     /// plugins see.
     pub fn beat_position(&self) -> f64 {
-        self.grid.map(|g| g.beat_at(self.position, self.sample_rate)).unwrap_or(0.0)
+        self.beat_at_frame(self.position).unwrap_or(0.0)
     }
 }
 
@@ -1056,7 +1143,7 @@ mod tests {
             t.samples[i * 2] = s;
             t.samples[i * 2 + 1] = s;
         }
-        t.beatgrid = Some(BeatGrid { bpm, first_beat_frame: 0.0 });
+        t.beatgrid = TempoMap::constant(bpm, 0.0).map(Arc::new);
         Arc::new(t)
     }
 

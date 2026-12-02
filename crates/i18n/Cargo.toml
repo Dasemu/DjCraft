@@ -1,0 +1,19 @@
+[package]
+name = "djcraft-i18n"
+description = "DjCraft's interface text: the craft-i18n catalogs embedded at build time, the current language and the lookups every crate writes user-facing text through"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-i18n.workspace = true
+log.workspace = true
+
+[build-dependencies]
+craft-i18n-build.workspace = true

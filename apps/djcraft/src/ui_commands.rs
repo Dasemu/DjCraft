@@ -2,6 +2,7 @@
 //! registry machinery with the session's commands; [`crate::app::DjCraftApp::execute`] runs both.
 
 use crate::app::DjCraftApp;
+use djcraft_i18n::en;
 use djcraft_session::registry::{always, opt, req, CommandSpec, Effect, ParamType};
 use serde_json::json;
 
@@ -10,6 +11,15 @@ const SHOW: djcraft_session::ParamSpec = opt("show", ParamType::Bool, "show or h
 fn toggle(flag: &mut bool, show: Option<bool>) -> serde_json::Value {
     *flag = show.unwrap_or(!*flag);
     json!({"shown": *flag})
+}
+
+/// Every window command: these and the MIDI, theme-file and video window commands of
+/// [`crate::window_commands`].
+pub fn all() -> impl Iterator<Item = &'static CommandSpec<DjCraftApp>> {
+    COMMANDS
+        .iter()
+        .chain(crate::window_commands::COMMANDS.iter())
+        .chain(crate::layout_commands::COMMANDS.iter()) // Layout
 }
 
 /// The window's commands.
@@ -91,10 +101,10 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
         run: |app, a| {
             let id = a.opt_text("id").unwrap_or_default().to_string();
             if !app.themes.select(&id) {
-                return Err(format!("no theme `{id}`; see ui.theme.list"));
+                return Err(en!("no theme `{id}`; see ui.theme.list", id = id));
             }
-            app.config.theme = id.clone();
-            app.save_config();
+            app.session.config.theme = id.clone();
+            app.session.save_config();
             Ok(json!({"selected": id}))
         },
     },

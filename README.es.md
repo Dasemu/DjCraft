@@ -44,7 +44,9 @@ arrastrar y soltar en los decks, los cues se guardan por pista
 
 **Grabación** — bus master a WAV de 32 bits flotante, sin afectar nunca a la salida
 
-**Directo** — editor de rejilla con tap tempo, memory cues y loops guardados con etiquetas y colores,
+**Directo** — editor de rejilla con tap tempo, **rejillas de tempo variable** para directos y pistas que
+derivan (sync, loops y cuantización siguen los beats reales), **detección de compases** (loops, saltos y
+automix caen en línea de compás cuando se conoce el primer tiempo), memory cues y loops guardados con etiquetas y colores,
 modos de pad (hot cue, roll, slice, keys, loops guardados)
 
 **Cola y automix** — lista de preparación y automix con transiciones suave, corte, fundido e intercambio de graves
@@ -52,15 +54,24 @@ modos de pad (hot cue, roll, slice, keys, loops guardados)
 **Herramientas de biblioteca** — smart playlists, importación de Rekordbox XML, iTunes XML, crates de Serato
 y M3U, y exportación a M3U8
 
-**Streaming en directo** — el bus master a un servidor Icecast en Ogg Vorbis, con reconexión y metadatos
+**Streaming en directo** — el bus master a un servidor Icecast en Ogg Vorbis, Ogg Opus o MP3, por TLS si el
+servidor lo ofrece, con reconexión y metadatos
 
 **Control por timecode (DVS)** — controla un deck con un vinilo de timecode (modo relativo) o pasa un plato
-por el mezclador
+por el mezclador. El modo absoluto (posición de la aguja) funciona con la señal de timecode propia de DjCraft,
+de especificación abierta, que la app (Ajustes) o `djcraft-cli timecode generate` escriben para grabarla o
+cortarla; la entrada
+puede ir a otra frecuencia de muestreo y con el reloj de otro dispositivo
 
 **Feedback de controladora** — LEDs y vúmetros siguen al software por salida MIDI
 
+**Controladoras HID** — controladoras que hablan HID en vez de MIDI, con mapeos TOML, aprendizaje y salida
+de LEDs. De momento solo en Linux; en Windows y macOS la app lo dice en lugar de mostrar una lista vacía.
+Ver [docs/HID.md](docs/HID.md)
+
 **Stems** — voz, batería, bajo y resto separados al cargar la pista, con ganancia, mute y solo por stem y
-acapella / instrumental con una pulsación. La separación es procesado de señal, no un modelo neuronal, así
+acapella / instrumental con una pulsación, y **efectos por stem**: cada ranura de FX puede actuar solo sobre
+los stems elegidos, con un filtro por stem. La separación es procesado de señal, no un modelo neuronal, así
 que hay algo de mezcla entre stems. Ver [docs/STEMS.md](docs/STEMS.md)
 
 **Efectos por plugin** — plugins de efecto CLAP en cualquier ranura de FX; si un plugin falla se puentea,
@@ -68,11 +79,17 @@ no tumba la app. Ver [docs/PLUGINS.md](docs/PLUGINS.md)
 
 **Decks de vídeo** — carga videoclips (MP4, MOV, MKV, WebM con H.264, VP8, VP9, AV1 o Motion JPEG) en
 cualquier deck; la imagen sigue al audio del deck con los cambios de tempo, los loops y el scratch. Un
-mezclador de vídeo con transiciones de corte, fundido y cortinilla alimenta una segunda ventana de salida.
+mezclador de vídeo con transiciones de corte, fundido, cortinilla, por patrón y al beat, claves, texto
+superpuesto y letras sincronizadas (`.lrc`) alimenta una segunda ventana de salida.
 Ver [docs/VIDEO.md](docs/VIDEO.md)
 
-**Temas** — oscuro, club, claro y para daltonismo incluidos, y los tuyos como ficheros TOML con recarga en
-caliente. Ver [docs/THEMES.md](docs/THEMES.md)
+**Temas y layout** — oscuro, club, claro y para daltonismo incluidos, y los tuyos como ficheros TOML con
+recarga en caliente: colores, tamaños y fuentes son tokens. La interfaz escala del 80 % al 200 % y el layout
+se adapta a la ventana, de 1024×640 a 4K, plegando filas de los decks tras pestañas cuando falta espacio. Ver [docs/THEMES.md](docs/THEMES.md)
+
+**Accesibilidad** — cada control tiene nombre, rol y valor para lectores de pantalla, se maneja con el
+teclado y muestra el foco; los cambios se anuncian. Aún sin probar con un lector de pantalla real. Ver
+[docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
 
 **Automatización** — cada acción es un comando registrado: mezclas guionizadas sin interfaz con
 `djcraft-cli run`, control de la app por un canal local, o un agente conectado con `djcraft-cli mcp` con

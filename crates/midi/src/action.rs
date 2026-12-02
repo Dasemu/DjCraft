@@ -108,8 +108,11 @@ pub enum Action {
     Automix,
     /// Start the next automix transition now.
     AutomixSkip,
-    /// Cycle the deck's DVS mode (internal → relative timecode → input through).
+    /// Cycle the deck's DVS mode (internal → absolute → relative timecode → input through).
     DvsMode { deck: usize },
+    /// Set the deck's DVS mode: 0 internal, 1 absolute, 2 relative, 3 through
+    /// (`dvs_internal`, `dvs_absolute`, `dvs_relative`, `dvs_through`).
+    DvsModeSet { deck: usize, mode: usize },
     // ---- performance pads ----
     /// Select the pad mode of a deck (0 hot cue, 1 roll, 2 slice, 3 keys, 4 saved loop).
     PadMode { deck: usize, mode: usize },
@@ -128,6 +131,12 @@ pub enum Action {
     StemAcapella { deck: usize },
     /// Toggle instrumental (everything but vocals).
     StemInstrumental { deck: usize },
+    /// Filter knob on one stem (continuous; the centre is off); `stem` as for `StemGain`.
+    StemFilter { deck: usize, stem: usize },
+    /// Add or remove a stem from the stems FX slot `slot` (0..3) processes (a button; toggles).
+    StemFxRoute { deck: usize, slot: usize, stem: usize },
+    /// Every FX slot back to the whole signal and the stem filters off.
+    StemFxReset { deck: usize },
     // ---- video decks ----
     /// Video crossfader (used when the video mix is not linked to the audio crossfader).
     VideoCrossfader,
@@ -137,6 +146,8 @@ pub enum Action {
     VideoOutput,
     /// Link the video mix to the audio crossfader, or give it its own fader.
     VideoLink,
+    /// Show or hide the text overlay on the video output.
+    VideoOverlay,
     /// Mapping has no action (placeholder).
     None,
 }
@@ -163,6 +174,7 @@ impl Action {
                 | Action::SamplerVolume
                 | Action::BrowseScroll
                 | Action::StemGain { .. }
+                | Action::StemFilter { .. }
                 | Action::VideoCrossfader
         )
     }
@@ -233,6 +245,11 @@ impl Action {
             "automix" => Action::Automix,
             "automix_skip" => Action::AutomixSkip,
             "dvs_mode" | "dvs" => Action::DvsMode { deck: d },
+            // Timecode control (DVS): direct mode buttons.
+            "dvs_internal" => Action::DvsModeSet { deck: d, mode: 0 },
+            "dvs_absolute" => Action::DvsModeSet { deck: d, mode: 1 },
+            "dvs_relative" => Action::DvsModeSet { deck: d, mode: 2 },
+            "dvs_through" => Action::DvsModeSet { deck: d, mode: 3 },
             "pad_mode" => Action::PadMode {
                 deck: d,
                 mode: (v as usize).saturating_sub(1).min(PAD_MODE_NAMES.len() - 1),
@@ -246,6 +263,7 @@ impl Action {
             // ---- stems ----
             "stem_acapella" | "acapella" => Action::StemAcapella { deck: d },
             "stem_instrumental" | "instrumental" => Action::StemInstrumental { deck: d },
+            "stem_fx_reset" => Action::StemFxReset { deck: d },
             other if other.starts_with("stem_") => {
                 // `stem_gain` / `stem_mute` / `stem_solo` with `index` 1-4, or the
                 // stem named in the action (`stem_mute_drums`).
@@ -258,6 +276,9 @@ impl Action {
                     "gain" => Action::StemGain { deck: d, stem },
                     "mute" => Action::StemMute { deck: d, stem },
                     "solo" => Action::StemSolo { deck: d, stem },
+                    "filter" => Action::StemFilter { deck: d, stem },
+                    // `stem_fx_<stem>` with `index` = the FX slot (1-3).
+                    "fx" if rest.contains('_') => Action::StemFxRoute { deck: d, slot, stem },
                     _ => return None,
                 }
             }
@@ -265,6 +286,7 @@ impl Action {
             "video_transition" => Action::VideoTransition,
             "video_output" => Action::VideoOutput,
             "video_link" => Action::VideoLink,
+            "video_overlay" => Action::VideoOverlay,
             "none" => Action::None,
             _ => return None,
         })
@@ -317,6 +339,7 @@ mod tests {
             ("video_transition", Action::VideoTransition),
             ("video_output", Action::VideoOutput),
             ("video_link", Action::VideoLink),
+            ("video_overlay", Action::VideoOverlay),
         ] {
             assert_eq!(Action::parse(name, None, None, None), Some(a));
             assert!(!a.is_continuous());
@@ -353,6 +376,24 @@ mod tests {
             Action::parse("hot_cue", Some(1), Some(1), None),
             Some(Action::HotCue { deck: 0, index: 0 })
         );
+    }
+
+    #[test]
+    fn parses_stem_effect_actions() {
+        assert_eq!(
+            Action::parse("stem_filter_bass", Some(2), None, None),
+            Some(Action::StemFilter { deck: 1, stem: 2 })
+        );
+        assert_eq!(
+            Action::parse("stem_fx_vocals", Some(1), Some(2), None),
+            Some(Action::StemFxRoute { deck: 0, slot: 1, stem: 0 })
+        );
+        assert_eq!(
+            Action::parse("stem_fx_reset", Some(3), None, None),
+            Some(Action::StemFxReset { deck: 2 })
+        );
+        assert!(Action::StemFilter { deck: 0, stem: 0 }.is_continuous());
+        assert!(!Action::StemFxRoute { deck: 0, slot: 0, stem: 0 }.is_continuous());
     }
 
     #[test]

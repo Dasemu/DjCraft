@@ -65,8 +65,9 @@ impl EngineHandle {
 
 #[cfg(test)]
 mod tests {
-    use crate::track::{BeatGrid, Track};
+    use crate::track::Track;
     use crate::{Command, Engine, FxTarget};
+    use djcraft_analysis::TempoMap;
     use djcraft_dsp::effects::FxContext;
     use djcraft_dsp::plugin::{PluginEffect, PluginFault, PluginStatus};
     use std::sync::{Arc, Mutex};
@@ -112,7 +113,7 @@ mod tests {
         for (i, s) in t.samples.iter_mut().enumerate() {
             *s = ((i / 2) as f32 * 0.03).sin() * 0.25;
         }
-        t.beatgrid = Some(BeatGrid { bpm: 125.0, first_beat_frame: 0.0 });
+        t.beatgrid = TempoMap::constant(125.0, 0.0).map(Arc::new);
         Arc::new(t)
     }
 

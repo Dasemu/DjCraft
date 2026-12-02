@@ -197,7 +197,11 @@ fn hostile_input_never_panics() {
             inputs.push(b);
         }
     }
+    // The lyrics reader gets the same damaged bytes, and LRC-shaped junk.
+    inputs.push(b"[00:01.00]a\n[99:99]b\n[offset:-9e9]\n<00:01>[".to_vec());
+    inputs.push(vec![b'['; 70_000]);
     for bytes in inputs {
+        let _ = djcraft_video::lyrics::parse(&bytes);
         if let Ok(media) = Media::from_bytes(bytes) {
             let n = media.len();
             let mut dec = FrameDecoder::new(media, 320, 240, 4);

@@ -4,6 +4,16 @@ use djcraft_engine::audio_io::AudioConfig;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+// Layout: the interface scale range and the library height.
+/// Smallest interface scale (`ui_scale`).
+pub const UI_SCALE_MIN: f32 = 0.8;
+/// Largest interface scale (`ui_scale`).
+pub const UI_SCALE_MAX: f32 = 2.0;
+/// One step of the interface scale (Ctrl+plus / Ctrl+minus).
+pub const UI_SCALE_STEP: f32 = 0.1;
+/// Range of the remembered library height, in points (the window clamps it to what fits).
+pub const LIBRARY_HEIGHT_RANGE: (f32, f32) = (80.0, 4000.0);
+
 /// Tempo slider range options (±%).
 pub const TEMPO_RANGES: [f64; 5] = [6.0, 8.0, 10.0, 16.0, 50.0];
 
@@ -18,6 +28,10 @@ pub struct AppConfig {
     pub midi_output_device: Option<String>,
     /// Path to the active MIDI mapping file.
     pub midi_mapping: Option<PathBuf>,
+    /// HID controller support (mappings in the mappings folder, `*.hid.toml`).
+    pub hid_enabled: bool,
+    /// Path to the active HID mapping file.
+    pub hid_mapping: Option<PathBuf>,
     /// Number of visible decks (2 or 4).
     pub decks: usize,
     /// Tempo range in percent.
@@ -52,6 +66,15 @@ pub struct AppConfig {
     pub stems: crate::stems::StemSettings,
     /// Video decks: mixer and output window settings.
     pub video: crate::video::VideoSettings,
+    // Layout: begin
+    /// Height of the library panel in points, as last set by its splitter (the window keeps it
+    /// between the library's minimum and what leaves the decks their minimum).
+    pub library_height: f32,
+    // Layout: end
+    // Translations: begin
+    /// Interface language: `auto` (the system language) or a language code (`es`, `pt-br`).
+    pub language: String,
+    // Translations: end
 }
 
 impl Default for AppConfig {
@@ -61,6 +84,8 @@ impl Default for AppConfig {
             midi_device: None,
             midi_output_device: None,
             midi_mapping: None,
+            hid_enabled: true,
+            hid_mapping: None,
             decks: 2,
             tempo_range: 8.0,
             crossfader_curve: "equal_power".into(),
@@ -78,6 +103,8 @@ impl Default for AppConfig {
             plugins: crate::plugins::PluginSettings::default(),
             stems: crate::stems::StemSettings::default(),
             video: crate::video::VideoSettings::default(),
+            library_height: 300.0,               // Layout
+            language: djcraft_i18n::AUTO.into(), // Translations
         }
     }
 }

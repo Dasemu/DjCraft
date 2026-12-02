@@ -7,6 +7,7 @@ use crate::Session;
 use djcraft_clap_host::{EffectSettings, PluginDescriptor, PluginHandle, ScanReport};
 use djcraft_dsp::plugin::PluginFault;
 use djcraft_engine::{Command, FxTarget, NUM_DECKS, NUM_FX_SLOTS};
+use djcraft_i18n::en;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -119,7 +120,7 @@ pub fn rescan(s: &mut Session, force: bool) {
 pub fn add_folder(s: &mut Session, folder: PathBuf) -> Result<(), String> {
     let folder = s.access.read(&folder)?;
     if !folder.is_dir() {
-        return Err(format!("{} is not a folder", folder.display()));
+        return Err(en!("{folder} is not a folder", folder = folder.display()));
     }
     if !s.config.plugins.folders.contains(&folder) {
         s.config.plugins.folders.push(folder);
@@ -158,14 +159,14 @@ fn start(s: &mut Session, cfg: &PluginSlotConfig) -> Result<(), String> {
     s.send(Command::FxUnloadPlugin(cfg.target, cfg.slot));
     let desc = match desc {
         Some(d) => s.access.read(&d.path).map(|_| d),
-        None => Err("Plugin not found. Check the plugin folders in Settings and rescan.".to_string()),
+        None => Err(en!("Plugin not found. Check the plugin folders in Settings and rescan.")),
     };
     let result = desc.and_then(|desc| {
         let settings = EffectSettings { sample_rate: f64::from(s.sample_rate()), max_block: MAX_BLOCK };
         let state = unhex(&cfg.state).filter(|b| !b.is_empty());
         djcraft_clap_host::instantiate(&desc, settings, state.as_deref(), &cfg.params).map_err(|e| {
             log::warn!("{e}");
-            format!("Plugin failed to load: {e}")
+            en!("Plugin failed to load: {e}", e = e)
         })
     });
     let out = match result {
@@ -235,7 +236,7 @@ pub fn on_engine_started(s: &mut Session) {
 /// even when the plugin fails to load, and the error says why.
 pub fn assign(s: &mut Session, target: FxTarget, slot: usize, plugin_id: &str) -> Result<(), String> {
     if !valid_slot(target, slot) {
-        return Err("no such effect slot".into());
+        return Err(en!("no such effect slot"));
     }
     let cfg = PluginSlotConfig {
         target,
@@ -263,14 +264,14 @@ pub fn unassign(s: &mut Session, target: FxTarget, slot: usize) -> bool {
 
 /// Sets a plugin parameter (clamped to its range; stepped parameters are rounded).
 pub fn set_param(s: &mut Session, target: FxTarget, slot: usize, id: u32, value: f64) -> Result<f64, String> {
-    let ps = s.plugins.slots.get_mut(&(target, slot)).ok_or("the slot holds no plugin")?;
-    let h = ps.handle.as_ref().ok_or("the plugin is not loaded")?;
-    let p = h.params().iter().find(|p| p.id == id).ok_or("the plugin has no such parameter")?;
+    let ps = s.plugins.slots.get_mut(&(target, slot)).ok_or(en!("the slot holds no plugin"))?;
+    let h = ps.handle.as_ref().ok_or(en!("the plugin is not loaded"))?;
+    let p = h.params().iter().find(|p| p.id == id).ok_or(en!("the plugin has no such parameter"))?;
     if p.read_only {
-        return Err("this parameter is read-only".into());
+        return Err(en!("this parameter is read-only"));
     }
     if !value.is_finite() {
-        return Err("the value must be a finite number".into());
+        return Err(en!("the value must be a finite number"));
     }
     let mut v = value.clamp(p.min, p.max);
     if p.stepped {
@@ -288,7 +289,7 @@ pub fn retry(s: &mut Session, target: FxTarget, slot: usize) -> Result<(), Strin
         .slots
         .get(&(target, slot))
         .and_then(|p| p.handle.as_ref())
-        .ok_or("the slot has no loaded plugin")?;
+        .ok_or(en!("the slot has no loaded plugin"))?;
     h.clear_fault();
     s.send(Command::FxPluginRetry(target, slot));
     Ok(())

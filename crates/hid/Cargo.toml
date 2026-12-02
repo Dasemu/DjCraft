@@ -1,0 +1,24 @@
+[package]
+name = "djcraft-hid"
+description = "HID controller support for DjCraft: device access, TOML mappings, report decoding, LED feedback and learn"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+djcraft-midi.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+toml.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

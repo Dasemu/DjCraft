@@ -23,6 +23,8 @@ pub enum Kind {
     Int,
     /// A length in points (font sizes, spacing, control heights).
     Length,
+    /// A font family: `"proportional"` or `"monospace"`.
+    Family,
 }
 
 /// One entry of the token table: what the docs and the file format are generated from.
@@ -43,6 +45,7 @@ macro_rules! define_tokens {
         colours { $( $cf:ident : $cn:literal = $cv:literal, $cdoc:literal; )* }
         ints { $( $if_:ident : $in_:literal = $iv:literal, $idoc:literal; )* }
         lengths { $( $lf:ident : $ln:literal = $lv:literal [$llo:literal, $lhi:literal], $ldoc:literal; )* }
+        families { $( $ff:ident : $fname:literal = $fv:literal, $fdoc:literal; )* }
     ) => {
         /// Every colour and size the UI draws with. `Default` is the dark theme.
         #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +55,7 @@ macro_rules! define_tokens {
             $( #[doc = $cdoc] pub $cf: Color32, )*
             $( #[doc = $idoc] pub $if_: u8, )*
             $( #[doc = $ldoc] pub $lf: f32, )*
+            $( #[doc = $fdoc] pub $ff: egui::FontFamily, )*
         }
 
         /// The token table, in documentation order.
@@ -59,6 +63,7 @@ macro_rules! define_tokens {
             $( TokenInfo { name: $cn, kind: Kind::Colour, default: $cv, range: (0.0, 0.0), doc: $cdoc }, )*
             $( TokenInfo { name: $in_, kind: Kind::Int, default: stringify!($iv), range: (0.0, MAX_INT as f32), doc: $idoc }, )*
             $( TokenInfo { name: $ln, kind: Kind::Length, default: stringify!($lv), range: ($llo, $lhi), doc: $ldoc }, )*
+            $( TokenInfo { name: $fname, kind: Kind::Family, default: $fv, range: (0.0, 0.0), doc: $fdoc }, )*
         ];
 
         impl Tokens {
@@ -69,6 +74,7 @@ macro_rules! define_tokens {
                     $( $cf: parse_hex($cv).unwrap_or(Color32::PLACEHOLDER), )*
                     $( $if_: $iv, )*
                     $( $lf: $lv, )*
+                    $( $ff: family_of($fv).unwrap_or(egui::FontFamily::Proportional), )*
                 }
             }
 
@@ -78,6 +84,7 @@ macro_rules! define_tokens {
                     $( $cn => self.$cf = colour_value(name, value)?, )*
                     $( $in_ => self.$if_ = int_value(name, value)?, )*
                     $( $ln => self.$lf = length_value(name, value, $llo, $lhi)?, )*
+                    $( $fname => self.$ff = family_value(name, value)?, )*
                     _ => return Err(format!("unknown token `{name}`")),
                 }
                 Ok(())
@@ -89,6 +96,7 @@ macro_rules! define_tokens {
                     $( $cn => toml::Value::String(hex(self.$cf)), )*
                     $( $in_ => toml::Value::Integer(i64::from(self.$if_)), )*
                     $( $ln => toml::Value::Float(f64::from(self.$lf)), )*
+                    $( $fname => toml::Value::String(family_name(&self.$ff).to_string()), )*
                     _ => return None,
                 })
             }
@@ -106,8 +114,8 @@ define_tokens! {
         panel_light: "surface.raised" = "#262931", "Raised controls: buttons, knob faces, fader handles.";
         well: "surface.sunken" = "#0c0d10", "Recessed tracks: meters, faders, text inputs.";
         striped: "surface.striped" = "#1f2128", "Alternate list rows.";
-        border: "line.border" = "#333742", "Panel and handle borders.";
-        control_edge: "line.control_edge" = "#333742", "Edge of buttons and other controls (drawn when `stroke.control` is above 0).";
+        border: "line.border" = "#60687c", "Panel and handle borders.";
+        control_edge: "line.control_edge" = "#60687c", "Edge of buttons and other controls (drawn when `stroke.control` is above 0).";
         text: "text.normal" = "#e6e8ee", "Body text.";
         dim: "text.muted" = "#8a909e", "Secondary text and labels.";
         text_strong: "text.strong" = "#ffffff", "Text on neutral raised fills that must stand out.";
@@ -118,7 +126,7 @@ define_tokens! {
         selected: "state.selected" = "#1f4e6b", "Selected text and row fill.";
         good: "status.good" = "#4cd964", "Good or active: loop, live, signal present.";
         warn: "status.warn" = "#f5c12f", "Warning, cue, hint.";
-        bad: "status.bad" = "#e53935", "Error, recording, signal lost.";
+        bad: "status.bad" = "#f63d39", "Error, recording, signal lost.";
         deck_a: "deck.a" = "#2fb7f5", "Deck A accent.";
         deck_b: "deck.b" = "#ff7a2f", "Deck B accent.";
         deck_c: "deck.c" = "#5fd97a", "Deck C accent.";
@@ -129,7 +137,7 @@ define_tokens! {
         pad_4: "pad.4" = "#43a047", "Hot cue pad 4.";
         pad_5: "pad.5" = "#00acc1", "Hot cue pad 5.";
         pad_6: "pad.6" = "#1e88e5", "Hot cue pad 6.";
-        pad_7: "pad.7" = "#8e24aa", "Hot cue pad 7.";
+        pad_7: "pad.7" = "#a62ac6", "Hot cue pad 7.";
         pad_8: "pad.8" = "#ec407a", "Hot cue pad 8.";
         wave_bg: "wave.background" = "#0b0c10", "Waveform background.";
         wave_low: "wave.low" = "#2a5cd6", "Waveform low band.";
@@ -152,6 +160,7 @@ define_tokens! {
         filter: "mixer.filter" = "#d95fe0", "Mixer filter knob arc.";
         focus_ring: "focus.ring" = "#ffffff", "Outline of the hovered or selected pad and control.";
         dvs_relative: "dvs.relative" = "#2fb7f5", "Timecode control in relative mode.";
+        dvs_absolute: "dvs.absolute" = "#3ddc97", "Timecode control in absolute mode (following the needle position).";
         dvs_through: "dvs.through" = "#f5c12f", "Timecode control passing the input through.";
         dvs_signal: "dvs.signal" = "#4cd964", "Timecode signal present.";
         dvs_lost: "dvs.lost" = "#e53935", "Timecode signal lost.";
@@ -191,6 +200,90 @@ define_tokens! {
         space_button_y: "space.button_y" = 4.0 [0.0, 32.0], "Vertical button padding.";
         control_height: "control.height" = 22.0 [12.0, 64.0], "Height of toggles and loop buttons.";
         stroke_control: "stroke.control" = 0.0 [0.0, 4.0], "Width of the control edge (0 draws none).";
+        // Sizes and type: the type scale of egui's own text styles, spacing steps, strokes,
+        // control, panel and waveform sizes. The layout (`ui::layout`) reads them; the interface
+        // scale multiplies them all (egui's zoom).
+        type_small: "type.small" = 9.0 [6.0, 32.0], "Small text (`.small()`): captions, chips, small menus.";
+        type_body: "type.body" = 12.5 [8.0, 32.0], "Body text of labels, lists and windows.";
+        type_button: "type.button" = 12.5 [8.0, 32.0], "Text of plain buttons.";
+        type_mono: "type.mono" = 12.0 [8.0, 32.0], "Monospace text (`.monospace()`): numbers and readouts.";
+        type_heading: "type.heading" = 18.0 [10.0, 48.0], "Window and section headings.";
+        space_xs: "space.xs" = 2.0 [0.0, 16.0], "Spacing step: hairline gaps inside dense strips.";
+        space_tight: "space.tight" = 3.0 [0.0, 16.0], "Spacing step: between the buttons of dense rows (stems, grid editor).";
+        space_sm: "space.sm" = 4.0 [0.0, 24.0], "Spacing step: between the rows of a deck.";
+        space_md: "space.md" = 6.0 [0.0, 32.0], "Spacing step: between groups in a row, between decks.";
+        space_lg: "space.lg" = 10.0 [0.0, 48.0], "Spacing step: between sections of the top bar.";
+        space_xl: "space.xl" = 12.0 [0.0, 64.0], "Spacing step: around the logo.";
+        stroke_thin: "stroke.thin" = 1.0 [0.5, 4.0], "Hairline: borders, the tempo centre line.";
+        stroke_medium: "stroke.medium" = 2.0 [0.5, 6.0], "Standard line: the focused deck's border, markers, the knob pointer.";
+        stroke_thick: "stroke.thick" = 3.0 [0.5, 8.0], "Heavy line: knob arcs, the platter marker.";
+        interact_w: "size.interact_w" = 40.0 [16.0, 96.0], "Smallest width of egui's sliders and similar controls.";
+        interact_h: "size.interact_h" = 18.0 [12.0, 48.0], "Smallest height of a row of plain controls.";
+        transport_w: "size.transport_w" = 64.0 [32.0, 160.0], "CUE and play button width.";
+        transport_h: "size.transport_h" = 34.0 [20.0, 80.0], "Transport button height.";
+        transport_compact_w: "size.transport_compact_w" = 50.0 [28.0, 160.0], "Transport button width on compact decks (4-deck view, short windows).";
+        transport_compact_h: "size.transport_compact_h" = 30.0 [18.0, 80.0], "Transport button height on compact decks.";
+        sync_w: "size.sync_w" = 56.0 [28.0, 160.0], "SYNC button width.";
+        pad_w: "size.pad_w" = 46.0 [20.0, 120.0], "Performance pad width.";
+        pad_h: "size.pad_h" = 30.0 [18.0, 80.0], "Performance pad height.";
+        pad_compact_w: "size.pad_compact_w" = 36.0 [18.0, 120.0], "Pad width on compact decks.";
+        pad_compact_h: "size.pad_compact_h" = 24.0 [16.0, 80.0], "Pad height on compact decks.";
+        pad_mode_w: "size.pad_mode_w" = 64.0 [32.0, 200.0], "Pad mode selector width.";
+        pad_mode_compact_w: "size.pad_mode_compact_w" = 52.0 [32.0, 200.0], "Pad mode selector width on compact decks.";
+        loop_w: "size.loop_w" = 78.0 [40.0, 200.0], "Auto loop button width.";
+        knob_xs: "size.knob_xs" = 24.0 [16.0, 64.0], "Smallest knob (effect parameters).";
+        knob_sm: "size.knob_sm" = 26.0 [16.0, 64.0], "Small knob (key shift, short mixer).";
+        knob_md: "size.knob_md" = 28.0 [16.0, 64.0], "Medium knob (top bar, effects).";
+        knob_lg: "size.knob_lg" = 34.0 [16.0, 80.0], "Large knob (mixer channel).";
+        knob_cell: "size.knob_cell" = 34.0 [16.0, 96.0], "Smallest width a knob with its label takes.";
+        jog_min: "size.jog_min" = 96.0 [48.0, 400.0], "Smallest jog wheel.";
+        jog_max: "size.jog_max" = 220.0 [48.0, 600.0], "Largest jog wheel.";
+        jog_compact: "size.jog_compact" = 110.0 [48.0, 400.0], "Jog wheel on compact decks.";
+        tempo_w: "size.tempo_w" = 40.0 [32.0, 120.0], "Tempo column width (readout, fader, range, key).";
+        tempo_fader_w: "size.tempo_fader_w" = 40.0 [16.0, 120.0], "Tempo fader width.";
+        fader_w: "size.fader_w" = 26.0 [12.0, 64.0], "Channel fader width.";
+        fader_handle: "size.fader_handle" = 14.0 [6.0, 40.0], "Fader handle height (the tempo fader's is two points less).";
+        fader_min: "size.fader_min" = 80.0 [40.0, 400.0], "Shortest channel fader.";
+        meter_w: "size.meter_w" = 12.0 [4.0, 40.0], "Channel meter width.";
+        meter_h: "size.meter_h" = 14.0 [6.0, 40.0], "Master meter height.";
+        master_meter_w: "size.master_meter_w" = 160.0 [40.0, 400.0], "Master meter width (it narrows in a narrow window).";
+        crossfader_h: "size.crossfader_h" = 30.0 [16.0, 80.0], "Crossfader height.";
+        wave_min: "size.wave_min" = 96.0 [32.0, 400.0], "Shortest scrolling waveform on a full-size deck.";
+        wave_max: "size.wave_max" = 170.0 [48.0, 1200.0], "Tallest scrolling waveform before the controls stop growing (see `size.controls_max`).";
+        wave_share: "size.wave_share" = 0.24 [0.1, 0.6], "Share of the deck height the scrolling waveform takes (between `size.wave_min` and `size.wave_max`).";
+        wave_compact: "size.wave_compact" = 64.0 [24.0, 400.0], "Scrolling waveform on a compact deck.";
+        overview_h: "size.overview_h" = 26.0 [10.0, 80.0], "Track overview height.";
+        overview_compact_h: "size.overview_compact_h" = 18.0 [10.0, 80.0], "Track overview height on a compact deck.";
+        deck_compact_h: "size.deck_compact_h" = 420.0 [200.0, 1000.0], "Decks shorter than this use the compact sizes.";
+        deck_rows_w: "size.deck_rows_w" = 580.0 [200.0, 1200.0], "Width kept beside the jog wheel for the button rows and the tempo column.";
+        controls_max: "size.controls_max" = 400.0 [120.0, 2000.0], "Tallest deck control area; height beyond it goes to the waveform.";
+        deck_min_w: "size.deck_min_w" = 300.0 [200.0, 800.0], "Narrowest deck (the mixer gives up width first).";
+        deck_min_h: "size.deck_min_h" = 240.0 [120.0, 800.0], "Shortest deck; below it the decks area scrolls.";
+        mixer_2: "size.mixer_2" = 236.0 [140.0, 600.0], "Mixer width with two decks.";
+        mixer_4: "size.mixer_4" = 360.0 [200.0, 800.0], "Mixer width with four decks.";
+        mixer_strip_min: "size.mixer_strip_min" = 76.0 [48.0, 200.0], "Narrowest mixer channel strip.";
+        sidebar_w: "size.sidebar_w" = 230.0 [120.0, 480.0], "Library sidebar width.";
+        library_h: "size.library_h" = 300.0 [100.0, 1200.0], "Library height until you resize it.";
+        library_min: "size.library_min" = 140.0 [80.0, 600.0], "Shortest library.";
+        slider_sm: "size.slider_sm" = 34.0 [16.0, 200.0], "Short slider (stem volumes on a narrow deck).";
+        slider_md: "size.slider_md" = 54.0 [16.0, 300.0], "Slider (stem volumes).";
+        slider_lg: "size.slider_lg" = 110.0 [32.0, 400.0], "Long slider (stem filters).";
+        fx_select_w: "size.fx_select_w" = 80.0 [40.0, 300.0], "Effect type selector width.";
+        list_row: "size.list_row" = 24.0 [16.0, 80.0], "Height of a library row (24 points: the smallest target the accessibility standard asks for).";
+        search_w: "size.search_w" = 260.0 [80.0, 800.0], "Library search field width.";
+        col_xs: "size.col_xs" = 26.0 [12.0, 120.0], "Library column: the deck tag.";
+        col_sm: "size.col_sm" = 50.0 [20.0, 200.0], "Library columns: key, time.";
+        col_md: "size.col_md" = 60.0 [20.0, 240.0], "Library columns: BPM, rating.";
+        field_sm: "size.field_sm" = 120.0 [40.0, 600.0], "Short text fields and combo boxes.";
+        field_md: "size.field_md" = 220.0 [80.0, 800.0], "Text fields and device lists.";
+        field_lg: "size.field_lg" = 300.0 [100.0, 1000.0], "Long text fields (names, descriptions, URLs).";
+        combo_w: "size.combo_w" = 90.0 [40.0, 400.0], "Small combo boxes (sort order, effect type).";
+        dialog_w: "size.dialog_w" = 520.0 [240.0, 1600.0], "Default width of settings windows.";
+        list_h: "size.list_h" = 200.0 [60.0, 1200.0], "Tallest list inside a window before it scrolls.";
+    }
+    families {
+        family_ui: "type.family_ui" = "proportional", "Font family of all interface text: `proportional` or `monospace`.";
+        family_mono: "type.family_mono" = "monospace", "Font family of readouts and `.monospace()` text.";
     }
 }
 
@@ -244,6 +337,56 @@ fn length_value(name: &str, v: &toml::Value, lo: f32, hi: f32) -> Result<f32, St
         Ok(n)
     } else {
         Err(format!("`{name}` must be between {lo} and {hi}"))
+    }
+}
+
+fn family_of(s: &str) -> Option<egui::FontFamily> {
+    match s {
+        "proportional" => Some(egui::FontFamily::Proportional),
+        "monospace" => Some(egui::FontFamily::Monospace),
+        _ => None,
+    }
+}
+
+fn family_name(f: &egui::FontFamily) -> &'static str {
+    match f {
+        egui::FontFamily::Monospace => "monospace",
+        _ => "proportional",
+    }
+}
+
+fn family_value(name: &str, v: &toml::Value) -> Result<egui::FontFamily, String> {
+    v.as_str()
+        .and_then(family_of)
+        .ok_or_else(|| format!("`{name}` must be \"proportional\" or \"monospace\""))
+}
+
+/// Token pairs whose first must not exceed the second, and why.
+const ORDERED: &[(&str, &str)] = &[
+    ("size.jog_min", "size.jog_max"),
+    ("size.wave_min", "size.wave_max"),
+    ("size.wave_compact", "size.wave_max"),
+    ("size.library_min", "size.library_h"),
+    ("size.pad_compact_w", "size.pad_w"),
+    ("size.pad_compact_h", "size.pad_h"),
+    ("size.transport_compact_h", "size.transport_h"),
+    ("size.knob_sm", "size.knob_lg"),
+    ("size.fader_handle", "size.fader_min"),
+];
+
+impl Tokens {
+    /// Refuses a token set whose sizes contradict each other (a smallest above a largest), so a
+    /// theme file cannot make a layout rule impossible.
+    pub fn check_consistency(&self) -> Result<(), String> {
+        for (lo, hi) in ORDERED {
+            let num = |n: &str| self.get(n).and_then(|v| v.as_float());
+            if let (Some(a), Some(b)) = (num(lo), num(hi)) {
+                if a > b {
+                    return Err(format!("`{lo}` ({a}) must not be larger than `{hi}` ({b})"));
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -403,15 +546,29 @@ pub fn apply(ctx: &egui::Context, scale: f32) {
     let mut style = (*ctx.style()).clone();
     style.spacing.item_spacing = egui::vec2(t.space_item_x, t.space_item_y);
     style.spacing.button_padding = egui::vec2(t.space_button_x, t.space_button_y);
+    style.spacing.interact_size = egui::vec2(t.interact_w, t.interact_h);
+    style.text_styles = [
+        (egui::TextStyle::Small, egui::FontId::new(t.type_small, t.family_ui.clone())),
+        (egui::TextStyle::Body, egui::FontId::new(t.type_body, t.family_ui.clone())),
+        (egui::TextStyle::Button, egui::FontId::new(t.type_button, t.family_ui.clone())),
+        (egui::TextStyle::Heading, egui::FontId::new(t.type_heading, t.family_ui.clone())),
+        (egui::TextStyle::Monospace, egui::FontId::new(t.type_mono, t.family_mono.clone())),
+    ]
+    .into();
     ctx.set_style(style);
-    ctx.set_zoom_factor(scale.clamp(0.7, 2.0));
+    ctx.set_zoom_factor(super::layout::clamp_scale(scale));
+}
+
+/// The interface font at `size` points (the `type.family_ui` family).
+pub fn font(size: f32) -> egui::FontId {
+    egui::FontId::new(size, tokens().family_ui.clone())
 }
 
 pub fn panel_frame() -> egui::Frame {
     let t = tokens();
     egui::Frame::new()
         .fill(t.panel)
-        .stroke(Stroke::new(1.0_f32, t.border))
+        .stroke(Stroke::new(t.stroke_thin, t.border))
         .corner_radius(CornerRadius::same(t.radius_lg))
         .inner_margin(f32::from(t.margin_panel))
 }
@@ -509,6 +666,102 @@ mod tests {
             }
         }
         assert!(offenders.is_empty(), "colour literals outside the theme:\n{}", offenders.join("\n"));
+    }
+
+    /// Sizes belong in the theme too: this fails when a layout call under `ui/` (or the app
+    /// shell) is given a number instead of a token. Allowed: 0, 1 (a hairline, an exact unit) and
+    /// anything computed (ratios of tokens, `rect.width() * 0.5`), and the files listed below.
+    #[test]
+    fn no_size_literals_in_layout_calls() {
+        // Files whose numbers are not sizes of the window: the token definitions, and the video
+        // output window, whose size is the picture's (16:9 frame sizes).
+        const ALLOWED_FILES: &[(&str, &str)] = &[
+            ("theme.rs", "the token definitions"),
+            ("theme_format.rs", "the theme file format"),
+            ("theme_contrast.rs", "contrast maths, no layout"),
+            ("text_scan.rs", "a test"),
+        ];
+        const CALLS: &[&str] = &[
+            "add_space(",
+            "Vec2::new(",
+            "vec2(",
+            "Vec2::splat(",
+            "desired_width(",
+            "desired_height(",
+            "set_width(",
+            "set_height(",
+            "set_min_width(",
+            "set_min_height(",
+            "set_max_width(",
+            "set_max_height(",
+            "min_size(",
+            "default_width(",
+            "default_height(",
+            "min_width(",
+            "min_height(",
+            "max_width(",
+            "max_height(",
+            "exact_width(",
+            "exact_height(",
+            ".width(",
+            ".height(",
+            "slider_width = ",
+            "item_spacing.x = ",
+            "item_spacing.y = ",
+            "inner_margin(",
+            "outer_margin(",
+            "Margin::same(",
+            "Margin::symmetric(",
+            "CornerRadius::same(",
+            "Stroke::new(",
+            "FontId::new(",
+            "FontId::proportional(",
+            "FontId::monospace(",
+            ".size(",
+            "theme::font(",
+        ];
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        collect_rs(&src.join("ui"), &mut files);
+        files.push(src.join("keyboard.rs"));
+        let mut offenders = Vec::new();
+        for f in files {
+            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if ALLOWED_FILES.iter().any(|(a, _)| *a == name) {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let code = text.split("#[cfg(test)]").next().unwrap_or("");
+            for (n, line) in code.lines().enumerate() {
+                if line.trim_start().starts_with("//") {
+                    continue;
+                }
+                for call in CALLS {
+                    for (at, _) in line.match_indices(call) {
+                        let rest = line[at + call.len()..].trim_start();
+                        let num: String = rest
+                            .chars()
+                            .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+                            .collect();
+                        if num.is_empty() || !num.chars().any(|c| c.is_ascii_digit()) {
+                            continue;
+                        }
+                        // A literal followed by an operator is part of an expression (a ratio).
+                        let after = rest[num.len()..].trim_start_matches("_f32").trim_start();
+                        let computed = after.starts_with('*') || after.starts_with('/');
+                        let value: f32 = num.parse().unwrap_or(f32::NAN);
+                        if !computed && value != 0.0 && value != 1.0 {
+                            offenders.push(format!("{}:{}: {}", f.display(), n + 1, line.trim()));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "size literals in layout calls (use a token):\n{}",
+            offenders.join("\n")
+        );
     }
 
     fn collect_rs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {

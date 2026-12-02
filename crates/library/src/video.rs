@@ -96,7 +96,7 @@ mod tests {
             .unwrap();
         let lib = std::sync::Arc::new(parking_lot::Mutex::new(Library::open_in_memory().unwrap()));
         let (tx, rx) = crossbeam_channel::unbounded();
-        let _scanner = crate::Scanner::start(vec![dir.path().to_path_buf()], lib.clone(), tx);
+        let _scanner = crate::Scanner::start(vec![dir.path().to_path_buf()], lib.clone(), tx).unwrap();
         for ev in rx.iter() {
             if let crate::ScanEvent::Failed { path, error } = &ev {
                 panic!("{path}: {error}");

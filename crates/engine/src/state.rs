@@ -67,6 +67,8 @@ pub struct DeckState {
     pub beat_phase: AtomicF32,
     /// Phase within bar 0..1.
     pub bar_phase: AtomicF32,
+    /// Beats in a bar of the deck's grid (0 until the deck has published; read 0 as 4).
+    pub beats_per_bar: AtomicU32,
     /// Tempo slider ratio.
     pub tempo: AtomicF64,
     /// Pitch shift in semitones.

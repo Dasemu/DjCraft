@@ -7,6 +7,7 @@
 
 use crate::ui::theme::{self, Tokens};
 use crate::ui::theme_format::{self, MAX_FILE_BYTES};
+use djcraft_i18n::en;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,8 @@ const MAX_DIR_ENTRIES: usize = 1024;
 /// Id of the default theme.
 pub const DEFAULT_THEME: &str = "dark";
 const USER_PREFIX: &str = "user:";
+/// Between the theme messages joined into one status line; the status bar translates each part.
+pub const MESSAGE_SEPARATOR: &str = " | ";
 
 /// A theme in the picker.
 #[derive(Debug, Clone)]
@@ -143,17 +146,17 @@ impl ThemeManager {
         if self.pending.is_empty() {
             None
         } else {
-            Some(std::mem::take(&mut self.pending).join(" | "))
+            Some(std::mem::take(&mut self.pending).join(MESSAGE_SEPARATOR))
         }
     }
 
     fn fix_selection(&mut self) {
         if !self.entries.iter().any(|e| e.id == self.selected) {
             if self.selected != DEFAULT_THEME {
-                self.pending.push(format!(
-                    "Theme `{}` not found; using {}",
-                    clip(&self.selected),
-                    DEFAULT_THEME
+                self.pending.push(en!(
+                    "Theme `{theme}` not found; using {default}",
+                    theme = clip(&self.selected),
+                    default = DEFAULT_THEME
                 ));
             }
             self.selected = DEFAULT_THEME.into();
@@ -184,7 +187,7 @@ impl ThemeManager {
             let id = user_id(&p);
             if self.entries.iter().any(|e| e.id == id) {
                 self.entries.retain(|e| e.id != id);
-                self.pending.push(format!("Theme file {} removed", file_name(&p)));
+                self.pending.push(en!("Theme file {file} removed", file = file_name(&p)));
             }
         }
         // New and changed files.
@@ -206,16 +209,24 @@ impl ThemeManager {
                         None => self.entries.push(ThemeEntry { id, name, tokens, user: true }),
                     }
                     if let Some(w) = warnings.first() {
-                        self.pending.push(format!("Theme {}: {w}", file_name(&path)));
+                        self.pending.push(en!(
+                            "Theme {file}: {warning}",
+                            file = file_name(&path),
+                            warning = w
+                        ));
                     }
                 }
                 Err(e) => {
                     let keeps = self.entries.iter().any(|x| x.id == user_id(&path));
-                    self.pending.push(format!(
-                        "Theme {} not loaded: {e}{}",
-                        file_name(&path),
-                        if keeps { " (keeping the previous version)" } else { "" }
-                    ));
+                    self.pending.push(if keeps {
+                        en!(
+                            "Theme {file} not loaded: {e} (keeping the previous version)",
+                            file = file_name(&path),
+                            e = e
+                        )
+                    } else {
+                        en!("Theme {file} not loaded: {e}", file = file_name(&path), e = e)
+                    });
                     self.errors.insert(path, e);
                 }
             }

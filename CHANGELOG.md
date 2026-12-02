@@ -24,6 +24,36 @@
 - Video decks: music videos on any deck, a video mixer with cut, fade and wipe transitions, and an
   output window. Decoding uses the suite's `craft-media` and `craft-video`.
 - Theme tokens; dark, club, light and colour-blind themes; user themes as TOML files.
+- Variable-tempo beat grids: analysis, sync, loops, quantise and the grid editor follow a tempo map.
+- Timecode: input resampling with drift compensation; absolute mode with DjCraft's own timecode
+  signal and `djcraft-cli timecode generate`.
+- HID controllers on Linux, with our own hidraw backend.
+- Live streaming rewritten: Ogg Opus and MP3 besides Ogg Vorbis, and TLS. The Shoutcast server type
+  is gone.
+- Opus and AC-3 files load on a deck, also inside WebM/Matroska and MP4.
+- Every panel acts through the command registry; `djcraft --control` takes
+  `--automation-read-root` / `--automation-write-root` and refuses file commands without them.
+- Video: pattern, additive and cut-on-the-beat transitions, luma and chroma keys, overlay text,
+  lyrics from `.lrc` files in time with the deck, saved output window placements.
+- Interface text goes through the suite's translation system; a language setting follows the
+  system language by default. No DjCraft translations exist yet, so the interface is English.
+- `unwrap`, `expect` and `panic` are compile errors outside tests; a failed thread start in the
+  scanner or the silent audio driver is reported instead of aborting.
+- Accessibility: the window publishes an accessibility tree (names, roles, values, states), drawn
+  controls work from the keyboard, focus is visible and returns when a window closes, changes are
+  announced. Tab now moves focus between controls; F6 moves between decks and regions. Lit toggles
+  and pads show a bar besides their colour.
+- Per-stem effects: each deck FX slot can process chosen stems only, and each stem has a filter.
+- Sizes and fonts are theme tokens; an interface scale from 80 % to 200 % (Ctrl with +, - or 0);
+  the layout adapts to the window from 1024x640 to 4K, folding deck rows behind tabs; the library
+  resizes by drag or keyboard. The minimum window size is 1024x640.
+- Bar detection: the analysis estimates the downbeat with a confidence; loops, bar jumps, the
+  slicer and automix snap to bar lines when it is known. The grid editor sets beat 1 and the beats
+  per bar.
+- The DjCraft timecode file can be written from Settings, in the background, with progress and
+  cancel.
+- The default dark theme meets the contrast minimum: borders, the red status text and one pad
+  colour are brighter.
 
 ## 0.1.0 — initial release
 

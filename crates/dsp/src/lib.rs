@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! Real-time safe DSP building blocks used by the DjCraft engine.
 //!
 //! Everything in this crate follows two rules:
@@ -17,6 +25,7 @@
 
 pub mod biquad;
 pub mod delay;
+pub mod drift;
 pub mod dynamics;
 pub mod effects;
 pub mod eq;
@@ -27,6 +36,7 @@ pub mod plugin;
 pub mod resample;
 pub mod stretch;
 pub mod timecode;
+pub mod timecode_position;
 pub mod util;
 
 pub use biquad::{Biquad, BiquadCoeffs, FilterType};

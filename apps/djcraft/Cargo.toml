@@ -17,11 +17,14 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+# Interface text and translations.
+djcraft-i18n.workspace = true
 djcraft-dsp.workspace = true
 djcraft-analysis.workspace = true
 djcraft-engine.workspace = true
 djcraft-library.workspace = true
 djcraft-midi.workspace = true
+djcraft-hid.workspace = true
 djcraft-broadcast.workspace = true
 djcraft-clap-host.workspace = true
 djcraft-video.workspace = true

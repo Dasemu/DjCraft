@@ -1,5 +1,5 @@
 //! Deck performance features on the UI side: pad modes, hot cue labels/colours,
-//! saved loop slots, tap tempo and beat grid editing (with library persistence).
+//! saved loop slots and the tap tempo / grid editor state (the grid edits are in `grid.rs`).
 //!
 //! The engine only knows frame positions; labels, colours and saved loop slots live
 //! here and are persisted through [`StoredCues`].
@@ -8,6 +8,7 @@ use crate::Session;
 use djcraft_engine::deck::{KEY_CUE_SEMITONES, LOOP_ROLL_BEATS};
 use djcraft_engine::track::NUM_HOT_CUES;
 use djcraft_engine::Command;
+use djcraft_i18n::{en, later};
 use djcraft_library::model::{CueMeta, SavedLoop, StoredCues};
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -43,25 +44,31 @@ impl PadMode {
     /// Short label for the selector.
     pub fn label(self) -> &'static str {
         match self {
-            PadMode::HotCue => "HOT CUE",
-            PadMode::Roll => "ROLL",
-            PadMode::Slice => "SLICE",
-            PadMode::Keys => "KEYS",
-            PadMode::SavedLoop => "LOOPS",
+            PadMode::HotCue => later("HOT CUE"),
+            PadMode::Roll => later("ROLL"),
+            PadMode::Slice => later("SLICE"),
+            PadMode::Keys => later("KEYS"),
+            PadMode::SavedLoop => later("LOOPS"),
         }
     }
 
     /// Tooltip.
     pub fn help(self) -> &'static str {
         match self {
-            PadMode::HotCue => "Hot cues: click to set / jump, right-click to rename, colour or delete",
-            PadMode::Roll => {
-                "Loop roll: hold a pad for a 1/16 … 8 beat roll; playback resumes where it would have been"
+            PadMode::HotCue => {
+                later("Hot cues: click to set / jump, right-click to rename, colour or delete")
             }
-            PadMode::Slice => "Slice: the 8-beat window is split into 8 slices; a pad jumps to its slice",
-            PadMode::Keys => "Keys: re-trigger the last used hot cue shifted −4 … +3 semitones (key lock on)",
+            PadMode::Roll => later(
+                "Loop roll: hold a pad for a 1/16 … 8 beat roll; playback resumes where it would have been",
+            ),
+            PadMode::Slice => {
+                later("Slice: the 8-beat window is split into 8 slices; a pad jumps to its slice")
+            }
+            PadMode::Keys => {
+                later("Keys: re-trigger the last used hot cue shifted −4 … +3 semitones (key lock on)")
+            }
             PadMode::SavedLoop => {
-                "Saved loops: click an empty pad to save the active loop, a saved one to recall it"
+                later("Saved loops: click an empty pad to save the active loop, a saved one to recall it")
             }
         }
     }
@@ -137,8 +144,6 @@ pub struct PerfUi {
     pub last_hot_cue: Option<usize>,
     /// Pads currently held (from the UI or a controller).
     pub held: [bool; NUM_PADS],
-    /// Pads held with the mouse (edge detection in the deck panel).
-    pub ui_held: [bool; NUM_PADS],
     /// Keys mode: pad whose key shift is active.
     pub key_pad: Option<usize>,
     /// Grid editor row visible.
@@ -286,7 +291,7 @@ impl Session {
                             self.decks[d].perf.key_pad = Some(n);
                             self.send(Command::KeyCue(d, cue, KEY_CUE_SEMITONES[n]));
                         }
-                        None => self.set_status("Keys mode: set a hot cue first"),
+                        None => self.set_status(en!("Keys mode: set a hot cue first")),
                     }
                 }
             }
@@ -343,14 +348,14 @@ impl Session {
         };
         let (s, e) = (st.loop_start.get(), st.loop_end.get());
         if !st.loop_active.load(Ordering::Relaxed) || e <= s {
-            self.set_status("No active loop to save: start a loop first");
+            self.set_status(en!("No active loop to save: start a loop first"));
             return;
         }
         let sr = self.sample_rate() as f64;
         if let Some(slot) = self.decks[d].perf.saved_loops.get_mut(n) {
             let label = slot.take().map(|l| l.label).unwrap_or_default();
             *slot = Some(SavedLoop { start_secs: s / sr, end_secs: e / sr, label });
-            self.set_status(format!("Loop saved to slot {}", n + 1));
+            self.set_status(en!("Loop saved to slot {n}", n = n + 1));
         }
     }
 
@@ -383,59 +388,12 @@ impl Session {
     }
 
     // ------------------------------------------------------------------
-    // Beat grid editing
+    // Beat grid editing: see `grid.rs`
     // ------------------------------------------------------------------
-
-    /// Send a grid edit command and remember to persist the grid.
-    pub fn grid_edit(&mut self, d: usize, cmd: Command) {
-        self.send(cmd);
-        if let Some(deck) = self.decks.get_mut(d) {
-            deck.perf.grid_dirty.set(true);
-            deck.perf.grid_edit_time = Some(Instant::now());
-        }
-    }
-
-    /// Tap tempo.
-    pub fn tap_tempo(&mut self, d: usize) {
-        let Some(deck) = self.decks.get_mut(d) else {
-            return;
-        };
-        if let Some(bpm) = deck.perf.tap.tap() {
-            if (20.0..=400.0).contains(&bpm) {
-                let bpm = (bpm * 100.0).round() / 100.0;
-                self.grid_edit(d, Command::SetBpm(d, bpm));
-            }
-        }
-    }
-
-    /// Write an edited beat grid (BPM + first beat) to the library.
-    pub fn save_deck_grid(&self, d: usize) {
-        let Some(deck) = self.decks.get(d) else {
-            return;
-        };
-        let (Some(id), Some(st)) = (deck.library_id, self.engine.shared().decks.get(d)) else {
-            return;
-        };
-        if !deck.perf.grid_dirty.get() || deck.loading || !st.loaded.load(Ordering::Relaxed) {
-            return;
-        }
-        let bpm = st.track_bpm.get();
-        let anchor = st.grid_anchor.get();
-        if bpm <= 0.0 || !anchor.is_finite() {
-            return;
-        }
-        let sr = self.sample_rate() as f64;
-        let mut lib = self.library.lock();
-        let ok = lib.set_bpm(id, Some(bpm)).is_ok() && lib.set_first_beat(id, anchor / sr).is_ok();
-        if ok {
-            deck.perf.grid_dirty.set(false);
-        } else {
-            log::warn!("could not save the beat grid of track {id}");
-        }
-    }
 
     /// Per-frame housekeeping: persist grids a moment after the last edit.
     pub fn perf_housekeeping(&mut self) {
+        self.grid_housekeeping();
         for d in 0..self.decks.len() {
             let settled =
                 self.decks[d].perf.grid_edit_time.is_some_and(|t| t.elapsed() > Duration::from_millis(800));

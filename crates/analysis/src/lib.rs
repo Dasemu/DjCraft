@@ -1,10 +1,19 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! Offline track analysis for DjCraft.
 //!
 //! Given an audio file this crate produces everything a DJ deck needs to know before
 //! the first beat plays:
 //!
 //! * decoded, engine-rate PCM ([`decode`])
-//! * BPM, confidence and beat grid phase ([`bpm`])
+//! * BPM, confidence and beat grid phase ([`bpm`]), and a variable beat grid for tracks whose
+//!   tempo moves ([`tempo_track`], [`tempo_map`])
 //! * musical key in standard and Camelot notation ([`key`])
 //! * a colour waveform overview with low/mid/high energy per bin ([`waveform`])
 //! * a loudness-based auto-gain value ([`loudness`])
@@ -15,20 +24,26 @@
 #![allow(clippy::needless_range_loop)]
 #![warn(missing_docs)]
 
+pub mod bars;
 pub mod bpm;
 pub mod decode;
+pub mod downbeat;
 pub mod key;
 pub mod loudness;
 pub mod stems;
 pub mod stft;
+pub mod tempo_map;
+pub mod tempo_track;
 pub mod waveform;
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+pub use bars::{BarInfo, BarSource};
 pub use bpm::BpmResult;
 pub use decode::DecodedAudio;
 pub use key::Key;
+pub use tempo_map::{TempoAnchor, TempoMap};
 pub use waveform::WaveformSummary;
 
 /// Everything we learn about a track from one analysis pass.
@@ -59,6 +74,29 @@ pub struct TrackAnalysis {
     pub true_peak_dbtp: Option<f32>,
     /// Colour waveform overview.
     pub waveform: WaveformSummary,
+    /// Variable beat grid, only when the tempo moves (then `bpm` is its dominant tempo and
+    /// `first_beat_secs` its first beat). `None`: the grid is `bpm` from `first_beat_secs`.
+    #[serde(default)]
+    pub tempo_map: Option<TempoMap>,
+    /// Bar structure of the grid (which beat is beat 1, beats per bar, phrase length). Absent in
+    /// analyses from before bars were analysed; those read as "first beat, 4/4, guessed".
+    #[serde(default)]
+    pub bars: Option<BarInfo>,
+}
+
+impl TrackAnalysis {
+    /// The beat grid: the variable map, or the constant one from `bpm` and `first_beat_secs`.
+    pub fn grid(&self) -> Option<TempoMap> {
+        let bars = self.bars.unwrap_or_default();
+        match &self.tempo_map {
+            Some(m) if self.bars.is_none() => Some(m.clone()),
+            Some(m) => Some(m.clone().with_bars(bars)),
+            None => self
+                .bpm
+                .and_then(|b| TempoMap::constant(b as f64, self.first_beat_secs))
+                .map(|m| m.with_bars(bars)),
+        }
+    }
 }
 
 /// Errors from analysis.
@@ -81,8 +119,8 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
     let sr = audio.sample_rate;
 
     // Run the independent analyses in parallel.
-    let ((bpm_res, key_res), (wave, loud)) = rayon::join(
-        || rayon::join(|| bpm::detect(&mono, sr), || key::detect(&mono, sr)),
+    let (((bpm_res, map), key_res), (wave, loud)) = rayon::join(
+        || rayon::join(|| tempo(&mono, sr), || key::detect(&mono, sr)),
         || {
             rayon::join(
                 || waveform::summarize(&audio.samples, sr, waveform::DEFAULT_BINS_PER_SECOND),
@@ -91,19 +129,50 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
         },
     );
 
+    let confident = bpm_res.confidence >= bpm::MIN_CONFIDENCE;
+    // A variable grid replaces the single number by its dominant tempo and first beat.
+    let variable = map.filter(|m| confident && m.is_variable());
+    let (bpm, first_beat_secs) = match &variable {
+        Some(m) => (Some(m.dominant_bpm(audio.duration_secs()) as f32), m.first_beat_secs()),
+        None => (confident.then_some(bpm_res.bpm), bpm_res.first_beat_secs),
+    };
+    // Which beat starts a bar: only with a tempo, and only reported as detected when sure.
+    let grid = match &variable {
+        Some(m) => Some(m.clone()),
+        None => bpm.and_then(|b| TempoMap::constant(f64::from(b), first_beat_secs)),
+    };
+    let bars = grid.as_ref().map(|g| downbeat::estimate(&mono, sr, g));
+    let variable = match (variable, &bars) {
+        (Some(m), Some(b)) => Some(m.with_bars(*b)),
+        (m, _) => m,
+    };
     Ok(TrackAnalysis {
         duration_secs: audio.duration_secs(),
         sample_rate: sr,
-        bpm: if bpm_res.confidence >= bpm::MIN_CONFIDENCE { Some(bpm_res.bpm) } else { None },
+        bpm,
         bpm_confidence: bpm_res.confidence,
-        first_beat_secs: bpm_res.first_beat_secs,
+        first_beat_secs,
         key: key_res,
         gain_db: loudness::auto_gain_from_report(&loud).unwrap_or(0.0),
         loudness_lufs: loud.integrated_lufs,
         loudness_range_lu: loud.range_lu,
         true_peak_dbtp: loud.true_peak_dbtp,
         waveform: wave,
+        tempo_map: variable,
+        bars,
     })
+}
+
+/// Global tempo and, when the tempo moves, the variable grid (one onset envelope for both).
+fn tempo(mono: &[f32], sr: u32) -> (BpmResult, Option<TempoMap>) {
+    let (env, fps) = bpm::onset_envelope(mono, sr);
+    let global = bpm::detect_from_envelope(&env, fps, sr);
+    let map = if global.confidence >= bpm::MIN_CONFIDENCE {
+        tempo_track::grid(&env, fps, sr, &global, tempo_track::GridMode::Auto)
+    } else {
+        None
+    };
+    (global, map)
 }
 
 /// Decode and analyse a file.

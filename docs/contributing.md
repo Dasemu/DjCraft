@@ -28,7 +28,9 @@ signals).
 
 ## Never crash
 
-Non-test code does not panic: no `unwrap()`, `expect()`, `panic!`, `unreachable!` or `todo!`.
+Non-test code does not panic: no `unwrap()`, `expect()`, `panic!`, `unreachable!` or `todo!`. The compiler enforces it: `clippy::unwrap_used`, `expect_used`, `panic`, `unimplemented`,
+`todo` and `unreachable` are `deny` through a `#![deny(...)]` line at the top of every crate root
+(copy it into a new crate); `clippy.toml` exempts test code. Fix the code, do not `allow` the lint.
 Files, tags, playlists, mappings and MIDI data are hostile input: check bounds, use checked
 arithmetic for sizes read from a file, and cap allocations sized by input. Return an error the user
 can act on.

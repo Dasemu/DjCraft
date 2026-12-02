@@ -9,12 +9,15 @@
 //! few window commands that run on the app.
 
 use djcraft_engine::NUM_DECKS;
+use djcraft_i18n::en;
 use serde_json::{json, Map, Value};
 use std::fmt;
 use std::path::PathBuf;
 
 /// Longest string parameter accepted (bytes).
 pub const MAX_STRING: usize = 4096;
+/// Longest JSON parameter accepted (bytes of its text form).
+pub const MAX_JSON: usize = 65_536;
 
 /// What a command does, for clients that decide what to approve.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,22 +64,30 @@ pub enum ParamType {
     Choice(&'static [&'static str]),
     /// A file or folder path (checked against the session's file access when used).
     Path,
+    /// Any JSON value of at most [`MAX_JSON`] bytes, which the command checks itself (settings
+    /// values, a smart playlist definition).
+    Json,
 }
 
 impl ParamType {
     /// Short human description (`integer 1–8`, `number -1–1`, …).
     pub fn describe(&self) -> String {
         match self {
-            ParamType::Deck => format!("deck 1–{NUM_DECKS} or A–{}", crate::deck_letter(NUM_DECKS - 1)),
-            ParamType::FxTarget => {
-                format!("deck 1–{NUM_DECKS}, A–{}, or \"master\"", crate::deck_letter(NUM_DECKS - 1))
+            ParamType::Deck => {
+                en!("deck 1–{count} or A–{last}", count = NUM_DECKS, last = crate::deck_letter(NUM_DECKS - 1))
             }
-            ParamType::Int { min, max } => format!("integer {min}–{max}"),
-            ParamType::Number { min, max } => format!("number {min}–{max}"),
-            ParamType::Bool => "boolean".into(),
-            ParamType::Text => "text".into(),
-            ParamType::Choice(c) => format!("one of {}", c.join(", ")),
-            ParamType::Path => "path".into(),
+            ParamType::FxTarget => en!(
+                "deck 1–{count}, A–{last}, or \"master\"",
+                count = NUM_DECKS,
+                last = crate::deck_letter(NUM_DECKS - 1)
+            ),
+            ParamType::Int { min, max } => en!("integer {min}–{max}", min = min, max = max),
+            ParamType::Number { min, max } => en!("number {min}–{max}", min = min, max = max),
+            ParamType::Bool => en!("boolean"),
+            ParamType::Text => en!("text"),
+            ParamType::Choice(c) => en!("one of {choices}", choices = c.join(", ")),
+            ParamType::Path => en!("path"),
+            ParamType::Json => en!("JSON value"),
         }
     }
 
@@ -97,6 +108,7 @@ impl ParamType {
             ParamType::Bool => json!({"type": "boolean", "description": desc}),
             ParamType::Text | ParamType::Path => json!({"type": "string", "description": desc}),
             ParamType::Choice(c) => json!({"type": "string", "enum": c, "description": desc}),
+            ParamType::Json => json!({"description": desc}),
         }
     }
 }
@@ -191,10 +203,16 @@ pub enum CommandError {
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CommandError::Unknown(id) => write!(f, "unknown command `{id}`"),
-            CommandError::BadParams { id, message } => write!(f, "bad parameters for `{id}`: {message}"),
-            CommandError::Disabled { id, reason } => write!(f, "`{id}` is not available now: {reason}"),
-            CommandError::Failed { id, message } => write!(f, "`{id}` failed: {message}"),
+            CommandError::Unknown(id) => f.write_str(&en!("unknown command `{id}`", id = id)),
+            CommandError::BadParams { id, message } => {
+                f.write_str(&en!("bad parameters for `{id}`: {message}", id = id, message = message))
+            }
+            CommandError::Disabled { id, reason } => {
+                f.write_str(&en!("`{id}` is not available now: {reason}", id = id, reason = reason))
+            }
+            CommandError::Failed { id, message } => {
+                f.write_str(&en!("`{id}` failed: {message}", id = id, message = message))
+            }
         }
     }
 }
@@ -235,7 +253,7 @@ fn parse_deck(v: &Value) -> Option<usize> {
 
 fn check_value(p: &ParamSpec, v: &Value) -> Result<(), String> {
     let name = p.name;
-    let bad = || format!("`{name}` must be {}", p.ty.describe());
+    let bad = || en!("`{name}` must be {kind}", name = name, kind = p.ty.describe());
     match p.ty {
         ParamType::Deck => parse_deck(v).map(|_| ()).ok_or_else(bad),
         ParamType::FxTarget => {
@@ -257,16 +275,64 @@ fn check_value(p: &ParamSpec, v: &Value) -> Result<(), String> {
         ParamType::Bool => v.is_boolean().then_some(()).ok_or_else(bad),
         ParamType::Text => match v.as_str() {
             Some(s) if s.len() <= MAX_STRING => Ok(()),
-            _ => Err(format!("`{name}` must be text of at most {MAX_STRING} bytes")),
+            _ => Err(en!(
+                "`{name}` must be text of at most {MAX_STRING} bytes",
+                name = name,
+                MAX_STRING = MAX_STRING
+            )),
         },
         ParamType::Path => match v.as_str() {
             Some(s) if !s.is_empty() && s.len() <= MAX_STRING && !s.contains('\0') => Ok(()),
-            _ => Err(format!("`{name}` must be a non-empty path of at most {MAX_STRING} bytes")),
+            _ => Err(en!(
+                "`{name}` must be a non-empty path of at most {MAX_STRING} bytes",
+                name = name,
+                MAX_STRING = MAX_STRING
+            )),
         },
         ParamType::Choice(c) => match v.as_str() {
             Some(s) if c.contains(&s) => Ok(()),
             _ => Err(bad()),
         },
+        ParamType::Json => {
+            if json_size(v) <= MAX_JSON {
+                Ok(())
+            } else {
+                Err(en!(
+                    "`{name}` must be at most {MAX_JSON} bytes of JSON",
+                    name = name,
+                    MAX_JSON = MAX_JSON
+                ))
+            }
+        }
+    }
+}
+
+/// Rough size of a JSON value's text form, without allocating it (stops counting early).
+fn json_size(v: &Value) -> usize {
+    match v {
+        Value::Null | Value::Bool(_) => 5,
+        Value::Number(_) => 24,
+        Value::String(s) => s.len() + 2,
+        Value::Array(a) => {
+            let mut n = 2;
+            for x in a {
+                n += json_size(x) + 1;
+                if n > MAX_JSON {
+                    break;
+                }
+            }
+            n
+        }
+        Value::Object(o) => {
+            let mut n = 2;
+            for (k, x) in o {
+                n += k.len() + 3 + json_size(x);
+                if n > MAX_JSON {
+                    break;
+                }
+            }
+            n
+        }
     }
 }
 
@@ -276,14 +342,18 @@ impl Args {
         let values = match params {
             Value::Null => Map::new(),
             Value::Object(o) => o.clone(),
-            _ => return Err("parameters must be a JSON object".into()),
+            _ => return Err(en!("parameters must be a JSON object")),
         };
         for (k, v) in &values {
             let Some(p) = specs.iter().find(|p| p.name == k) else {
                 let k: String = k.chars().take(64).collect();
                 let known: Vec<&str> = specs.iter().map(|p| p.name).collect();
                 let known = if known.is_empty() { "none".to_string() } else { known.join(", ") };
-                return Err(format!("unknown parameter `{k}`; its parameters are: {known}"));
+                return Err(en!(
+                    "unknown parameter `{name}`; its parameters are: {known}",
+                    name = k,
+                    known = known
+                ));
             };
             if !v.is_null() {
                 check_value(p, v)?;
@@ -291,7 +361,11 @@ impl Args {
         }
         for p in specs.iter().filter(|p| p.required) {
             if values.get(p.name).is_none_or(Value::is_null) {
-                return Err(format!("missing required parameter `{}` ({})", p.name, p.ty.describe()));
+                return Err(en!(
+                    "missing required parameter `{name}` ({describe})",
+                    name = p.name,
+                    describe = p.ty.describe()
+                ));
             }
         }
         Ok(Args { values: values.into_iter().filter(|(_, v)| !v.is_null()).collect() })
@@ -302,7 +376,7 @@ impl Args {
     }
 
     fn missing(name: &str) -> String {
-        format!("missing parameter `{name}`")
+        en!("missing parameter `{name}`", name = name)
     }
 
     /// Whether a parameter was given.
@@ -338,7 +412,7 @@ impl Args {
     /// A 1-based index parameter as a 0-based index.
     pub fn index(&self, name: &str) -> Result<usize, String> {
         let i = self.int(name)?;
-        usize::try_from(i - 1).map_err(|_| format!("`{name}` must be 1 or more"))
+        usize::try_from(i - 1).map_err(|_| en!("`{name}` must be 1 or more", name = name))
     }
 
     pub fn number(&self, name: &str) -> Result<f64, String> {
@@ -372,6 +446,15 @@ impl Args {
     pub fn opt_path(&self, name: &str) -> Option<PathBuf> {
         self.opt_text(name).map(PathBuf::from)
     }
+
+    /// A parameter of any JSON type ([`ParamType::Json`]).
+    pub fn json(&self, name: &str) -> Result<&Value, String> {
+        self.get(name).ok_or_else(|| Self::missing(name))
+    }
+
+    pub fn opt_json(&self, name: &str) -> Option<&Value> {
+        self.get(name)
+    }
 }
 
 /// Find a command by id.
@@ -387,10 +470,54 @@ pub fn execute<C>(
     params: &Value,
 ) -> Result<Value, CommandError> {
     let spec = find(specs, id).ok_or_else(|| CommandError::Unknown(id.chars().take(128).collect()))?;
+    execute_spec(spec, ctx, params)
+}
+
+/// Check the parameters, check `enabled`, then run one command.
+pub fn execute_spec<C>(spec: &CommandSpec<C>, ctx: &mut C, params: &Value) -> Result<Value, CommandError> {
     let args = Args::check(spec.params, params)
         .map_err(|message| CommandError::BadParams { id: spec.id.into(), message })?;
     (spec.enabled)(ctx).map_err(|reason| CommandError::Disabled { id: spec.id.into(), reason })?;
     (spec.run)(ctx, &args).map_err(|message| CommandError::Failed { id: spec.id.into(), message })
+}
+
+/// The commands as a Markdown table (id, what it does, parameters, effect), for
+/// `docs/automation.md`; a test keeps the document equal to the registry.
+pub fn markdown_table<'a, C: 'static>(specs: impl Iterator<Item = &'a CommandSpec<C>>) -> String {
+    let mut out = String::from("| Id | What it does | Parameters | Effect |\n|---|---|---|---|\n");
+    for c in specs {
+        let params: Vec<String> = c
+            .params
+            .iter()
+            .map(|p| {
+                let one = format!("`{}` {}", p.name, p.ty.describe());
+                if p.required {
+                    one
+                } else {
+                    format!("[{one}]")
+                }
+            })
+            .collect();
+        let params = if params.is_empty() { "—".to_string() } else { params.join("; ") };
+        out.push_str(&format!(
+            "| `{}` | {} | {} | {} |\n",
+            c.id,
+            c.help.replace('|', "\\|"),
+            params.replace('|', "\\|"),
+            c.effect.name()
+        ));
+    }
+    out
+}
+
+/// `doc` with the text between `<!-- {name}:begin -->` and `<!-- {name}:end -->` replaced by
+/// `body`; `None` when the document has no such pair of markers.
+pub fn replace_block(doc: &str, name: &str, body: &str) -> Option<String> {
+    let begin = format!("<!-- {name}:begin -->");
+    let end = format!("<!-- {name}:end -->");
+    let from = doc.find(&begin)? + begin.len();
+    let to = from + doc.get(from..)?.find(&end)?;
+    Some(format!("{}\n\n{}\n{}", &doc[..from], body.trim_end(), &doc[to..]))
 }
 
 /// Parse a command line `id {json}` (or `id` alone, or `id={json}`) into the id and params.
@@ -400,12 +527,12 @@ pub fn parse_invocation(text: &str) -> Result<(String, Value), String> {
     let (id, rest) = text.split_at(split);
     let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '=').trim();
     if id.is_empty() {
-        return Err("empty command".into());
+        return Err(en!("empty command"));
     }
     let params = if rest.is_empty() {
         Value::Null
     } else {
-        serde_json::from_str(rest).map_err(|e| format!("`{id}`: parameters are not JSON: {e}"))?
+        serde_json::from_str(rest).map_err(|e| en!("`{id}`: parameters are not JSON: {e}", id = id, e = e))?
     };
     Ok((id.to_string(), params))
 }

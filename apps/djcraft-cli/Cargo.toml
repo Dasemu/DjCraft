@@ -20,6 +20,8 @@ path = "tests/it/main.rs"
 workspace = true
 
 [dependencies]
+# Interface text and translations.
+djcraft-i18n.workspace = true
 djcraft-analysis.workspace = true
 djcraft-library.workspace = true
 djcraft-session.workspace = true
@@ -34,3 +36,4 @@ hound.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+djcraft-dsp.workspace = true

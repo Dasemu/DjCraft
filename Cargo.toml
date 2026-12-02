@@ -18,7 +18,16 @@ djcraft-engine = { path = "crates/engine" }
 djcraft-library = { path = "crates/library" }
 djcraft-midi = { path = "crates/midi" }
 djcraft-broadcast = { path = "crates/broadcast" }
+djcraft-hid = { path = "crates/hid" }
 djcraft-session = { path = "crates/session" }
+# Translations: begin
+# Interface text through the suite's translation system (rule 16): the lookup, fallback and plural
+# rules (craft-i18n) and the build-time embedding of the optional catalogs (craft-i18n-build), from
+# storytold/craft-libs at the workspace's one rev.
+djcraft-i18n = { path = "crates/i18n" }
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+craft-i18n-build = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377" }
+# Translations: end
 # ---- hosted plugins (CLAP) ----
 djcraft-clap-host = { path = "crates/clap-host" }
 clap-sys = "0.5"
@@ -49,13 +58,23 @@ lofty = "0.21"
 walkdir = "2"
 roxmltree = "0.21"
 directories = "5"
-eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "persistence"] }
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "persistence", "accesskit"] }
 egui = "0.31"
 rfd = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
-vorbis-enc = "0.1"
+# Live streaming: begin
+# Encoders (Vorbis, Opus, MP3) and the Ogg page writer from storytold/craft-libs (rule 9).
+# craft-audio: each crate turns on the features it needs (djcraft-analysis: `decode-native`, the
+# native decoders for files Symphonia cannot decode, without craft-audio's own Symphonia fallback;
+# djcraft-broadcast: the Vorbis, Opus and MP3 encoders).
+craft-audio = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false }
+# TLS for https mounts: rustls on the ring provider (C and assembly built by `cc`; no NASM, CMake
+# or OpenSSL), with the Mozilla root certificates.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+# Live streaming: end
 # Video decks: clean-room pure-Rust demuxers (MP4/MOV, Matroska/WebM) and video decoders from
 # storytold/craft-libs, at one rev on its main (rule 10).
 craft-media = { git = "https://github.com/storytold/craft-libs", rev = "aefb39847582b2515a995fb2300ddcb8dba0c377", default-features = false, features = ["isobmff", "matroska"] }
