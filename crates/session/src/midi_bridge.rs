@@ -160,6 +160,7 @@ pub fn translate(ev: &ControlEvent) -> Option<(&'static str, Value)> {
         Action::VideoTransition => press("video.transition.next", json!({})),
         Action::VideoOutput => press("video.output.show", json!({})),
         Action::VideoLink => press("video.link", json!({})),
+        Action::VideoOverlay => press("video.overlay.show", json!({})),
         Action::Shift | Action::None => None,
     }
 }
@@ -252,6 +253,7 @@ pub fn all_actions() -> Vec<Action> {
         Action::VideoTransition,
         Action::VideoOutput,
         Action::VideoLink,
+        Action::VideoOverlay,
         Action::Shift,
     ]
 }

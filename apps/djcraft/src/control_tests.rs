@@ -118,6 +118,7 @@ fn without_roots_the_channel_reads_and_writes_no_files() {
         ("deck.load", json!({"deck": 1, "path": s(&file)})),
         ("sampler.pad.load", json!({"pad": 1, "path": s(&file)})),
         ("library.scan", json!({"path": s(&r.read)})),
+        ("video.lyrics.load", json!({"deck": 1, "path": s(&file)})),
         ("library.import", json!({"kind": "m3u", "path": s(&file)})),
         ("record.toggle", json!({"path": s(&r.write.join("rec.wav"))})),
         ("render.start", json!({"path": s(&r.write.join("render.wav"))})),
@@ -168,6 +169,8 @@ fn with_roots_the_channel_stays_inside_them() {
         let why = r.refused("library.scan", json!({"path": path}));
         assert!(why.contains("outside the read roots"), "{path}: {why}");
         let why = r.refused("hid.mapping.load", json!({"path": path}));
+        assert!(why.contains("outside the read roots"), "{path}: {why}");
+        let why = r.refused("video.lyrics.load", json!({"deck": 1, "path": path}));
         assert!(why.contains("outside the read roots"), "{path}: {why}");
     }
     assert!(r.app.decks[1].path.is_none(), "deck B must not have taken a path outside the roots");

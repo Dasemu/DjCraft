@@ -38,6 +38,7 @@ pub mod settings;
 pub mod state;
 pub mod stems;
 pub mod video;
+pub mod video_fx;
 
 pub use access::FileAccess;
 pub use config::{AppConfig, Paths, TEMPO_RANGES};
