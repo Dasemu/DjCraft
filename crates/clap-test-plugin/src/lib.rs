@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! A tiny CLAP plugin library for DjCraft's plugin host tests. Never shipped.
 //!
 //! It exports the CLAP entry point (`clap_entry`) with three plugins:
@@ -10,8 +18,6 @@
 //!   samples. `clap.state` saves the gain.
 //! - `org.djcraft.test.surround` (an `audio-effect` with 6-channel ports, which the host rejects).
 //! - `org.djcraft.test.synth` (an `instrument` without audio input, which the host rejects).
-
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[allow(unsafe_code)]
 mod ffi;

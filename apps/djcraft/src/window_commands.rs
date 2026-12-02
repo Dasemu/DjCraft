@@ -69,6 +69,7 @@ pub static LEARNABLES: &[Learnable] = &[
     learnable("video_transition", "Video transition", |_, _| Action::VideoTransition),
     learnable("video_output", "Video output", |_, _| Action::VideoOutput),
     learnable("video_link", "Video link", |_, _| Action::VideoLink),
+    learnable("video_overlay", "Video text overlay", |_, _| Action::VideoOverlay),
     learnable("shift", "Shift", |_, _| Action::Shift),
     indexed("hot_cue", "Hot cue", |deck, index| Action::HotCue { deck, index }),
     indexed("sampler_pad", "Pad", |_, index| Action::SamplerPad { index }),
@@ -373,6 +374,8 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
             req("y", ParamType::Number { min: -100_000.0, max: 100_000.0 }, "top edge"),
             req("width", ParamType::Number { min: 1.0, max: 100_000.0 }, "width"),
             req("height", ParamType::Number { min: 1.0, max: 100_000.0 }, "height"),
+            opt("monitor_width", ParamType::Number { min: 1.0, max: 100_000.0 }, "width of the screen the window is on"),
+            opt("monitor_height", ParamType::Number { min: 1.0, max: 100_000.0 }, "height of the screen the window is on"),
         ],
         effect: Effect::Changes,
         enabled: always,
@@ -381,6 +384,9 @@ pub static COMMANDS: &[CommandSpec<DjCraftApp>] = &[
             let (w, h) = (a.number("width")? as f32, a.number("height")? as f32);
             app.session.config.video.output_pos = Some([x, y]);
             app.session.config.video.output_size = Some([w, h]);
+            if let (Some(mw), Some(mh)) = (a.opt_number("monitor_width"), a.opt_number("monitor_height")) {
+                app.session.video.fx.output_monitor = Some([mw as f32, mh as f32]);
+            }
             ok()
         },
     },

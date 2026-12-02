@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! Offline track analysis for DjCraft.
 //!
 //! Given an audio file this crate produces everything a DJ deck needs to know before

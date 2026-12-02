@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! HID controller support: device access behind a small trait, a declarative TOML mapping
 //! format, a pure report decoder, LED/feedback report assembly and the analysis used by the
 //! "HID learn" flow.

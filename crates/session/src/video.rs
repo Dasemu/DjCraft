@@ -36,6 +36,19 @@ pub struct VideoSettings {
     pub fullscreen: bool,
     /// Pictures are decoded at most this many lines high (720 or 1080).
     pub max_height: u32,
+    // ---- pattern transitions, keys, text overlay, karaoke, screens (crate::video_fx) ----
+    /// The pattern of the pattern transition.
+    pub luma_pattern: djcraft_video::composite::LumaPattern,
+    /// Key on side A's picture.
+    pub key_a: crate::video_fx::KeySettings,
+    /// Key on side B's picture.
+    pub key_b: crate::video_fx::KeySettings,
+    /// The text overlay.
+    pub overlay: crate::video_fx::OverlaySettings,
+    /// Show the lyrics line of the playing track on the output, when it has timed lyrics.
+    pub karaoke: bool,
+    /// Window placements the user remembered: left, top, width, height in points.
+    pub screens: Vec<[f32; 4]>,
 }
 
 impl Default for VideoSettings {
@@ -49,6 +62,12 @@ impl Default for VideoSettings {
             output_size: None,
             fullscreen: false,
             max_height: 1080,
+            luma_pattern: Default::default(),
+            key_a: Default::default(),
+            key_b: Default::default(),
+            overlay: Default::default(),
+            karaoke: true,
+            screens: Vec::new(),
         }
     }
 }
@@ -61,7 +80,8 @@ impl VideoSettings {
 }
 
 /// Transition names in commands, in the order of [`Transition::ALL`].
-pub const TRANSITION_NAMES: [&str; 4] = ["cut", "fade", "wipe_left", "wipe_right"];
+pub const TRANSITION_NAMES: [&str; 7] =
+    ["cut", "fade", "wipe_left", "wipe_right", "add", "beat_cut", "pattern"];
 /// Decode sizes the mixer offers.
 pub const DECODE_SIZES: [&str; 2] = ["720", "1080"];
 
@@ -117,6 +137,8 @@ pub struct VideoState {
     /// The output window is wanted full screen.
     pub output_fullscreen: bool,
     next_id: u64,
+    /// Compositor, beat cut, lyrics and output placement (see [`crate::video_fx`]).
+    pub fx: crate::video_fx::FxState,
 }
 
 impl Default for VideoState {
@@ -127,6 +149,7 @@ impl Default for VideoState {
             output_open: false,
             output_fullscreen: false,
             next_id: 0,
+            fx: Default::default(),
         }
     }
 }
@@ -172,6 +195,7 @@ pub fn tick(s: &mut Session) {
             v.has_frame = v.player.latest().is_some();
         }
     }
+    crate::video_fx::tick(s);
 }
 
 /// Close every movie, so the next tick opens them again with the current settings.
@@ -190,8 +214,8 @@ pub fn mix_position(s: &Session) -> f32 {
     }
 }
 
-/// The layers the output draws now.
-pub fn current_plan(s: &Session) -> MixPlan {
+/// The decks that feed side A and side B of the mix now.
+pub fn sides(s: &Session) -> (Option<usize>, Option<usize>) {
     let shared = s.engine.shared();
     let feeds: Vec<DeckFeed> = (0..s.visible_decks().min(NUM_DECKS))
         .filter_map(|d| {
@@ -205,8 +229,22 @@ pub fn current_plan(s: &Session) -> MixPlan {
             })
         })
         .collect();
-    let (a, b) = mix::pick_sides(&feeds);
-    mix::plan(s.config.video.transition, mix_position(s), a, b)
+    mix::pick_sides(&feeds)
+}
+
+/// The layers the output draws now.
+pub fn current_plan(s: &Session) -> MixPlan {
+    let (a, b) = sides(s);
+    let c = &s.config.video;
+    let keyed = c.key_a.active() || c.key_b.active();
+    match c.transition {
+        // A cut on the beat shows the side the beat logic chose, not the fader's side.
+        Transition::BeatCut => {
+            let b_side = s.video.fx.beat.shown_b().unwrap_or(mix_position(s) >= 0.5);
+            mix::plan_with(Transition::BeatCut, if b_side { 1.0 } else { 0.0 }, a, b, keyed)
+        }
+        t => mix::plan_with(t, mix_position(s), a, b, keyed),
+    }
 }
 
 /// The video mixer and every deck's movie, for `session.state` and `video.state`.
@@ -237,7 +275,7 @@ pub fn inspect(s: &Session) -> Value {
         .map(|l| json!({"deck": l.deck + 1, "opacity": l.opacity, "x0": l.x0, "x1": l.x1}))
         .collect();
     let c = &s.config.video;
-    json!({
+    let mut state = json!({
         "transition": transition_name(c.transition),
         "link": c.link,
         "fader": s.video.fader,
@@ -250,7 +288,9 @@ pub fn inspect(s: &Session) -> Value {
         "on_screen": layers,
         "dominant_deck": plan.dominant().map(|d| d + 1),
         "decks": decks,
-    })
+    });
+    crate::video_fx::inspect_into(s, &mut state);
+    state
 }
 
 #[cfg(test)]
@@ -263,6 +303,38 @@ mod tests {
             assert_eq!(transition_from_name(transition_name(t)), Some(t));
         }
         assert_eq!(transition_from_name("spin"), None);
+    }
+
+    #[test]
+    fn the_new_settings_round_trip_and_old_video_tables_get_defaults() {
+        use crate::video_fx::{KeySettings, OverlayColor, OverlayPosition, OverlaySettings, OverlaySize};
+        use djcraft_video::composite::{KeyMode, LumaPattern};
+        let s = VideoSettings {
+            transition: Transition::Luma,
+            luma_pattern: LumaPattern::Clock,
+            key_b: KeySettings { mode: KeyMode::Chroma, color: [1, 2, 3], tolerance: 0.7 },
+            overlay: OverlaySettings {
+                text: "Hello, \"world\"".into(),
+                visible: true,
+                position: OverlayPosition::Top,
+                size: OverlaySize::Large,
+                color: OverlayColor::Warn,
+                ticker: true,
+            },
+            karaoke: false,
+            screens: vec![[1920.0, 0.0, 1280.0, 720.0]],
+            ..Default::default()
+        };
+        let back: VideoSettings = toml::from_str(&toml::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
+        // A [video] table from before these settings keeps working.
+        let old: VideoSettings = toml::from_str("transition = \"WipeLeft\"\nlink = false\n").unwrap();
+        assert_eq!(old.transition, Transition::WipeLeft);
+        assert!(!old.link);
+        assert_eq!(
+            (old.luma_pattern, old.key_a, old.overlay, old.karaoke),
+            (LumaPattern::default(), KeySettings::default(), OverlaySettings::default(), true)
+        );
     }
 
     #[test]

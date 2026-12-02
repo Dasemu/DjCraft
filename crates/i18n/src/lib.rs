@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! DjCraft's interface text, through the suite's translation system (suite rule 16).
 //!
 //! Text in code is English, and the English is the key: the catalogs of

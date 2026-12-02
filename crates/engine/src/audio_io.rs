@@ -250,8 +250,9 @@ impl AudioStream {
 
     /// Start a silent driver that clocks the engine in real time without any audio
     /// device. Decks, analysis, MIDI and the UI all keep working; nothing is heard.
-    /// Used when no output device can be opened (servers, CI, containers).
-    pub fn open_null(sample_rate: u32, mut engine: Engine) -> AudioStream {
+    /// Used when no output device can be opened (servers, CI, containers). Fails only when the
+    /// operating system cannot start the driver thread.
+    pub fn open_null(sample_rate: u32, mut engine: Engine) -> Result<AudioStream, AudioError> {
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop2 = stop.clone();
         let block = 512usize;
@@ -272,15 +273,15 @@ impl AudioStream {
                     }
                 }
             })
-            .expect("spawn null audio thread");
-        AudioStream {
+            .map_err(|e| AudioError::Stream(format!("could not start the silent audio driver: {e}")))?;
+        Ok(AudioStream {
             _stream: Backend::Null { stop, thread: Some(thread) },
             is_null: true,
             sample_rate,
             channels: 2,
             device_name: "No audio device (silent)".into(),
             errors: Arc::new(AtomicU64::new(0)),
-        }
+        })
     }
 
     fn build(neg: &Negotiated, engine: Engine, errors: Arc<AtomicU64>) -> Result<cpal::Stream, AudioError> {

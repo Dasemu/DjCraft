@@ -146,7 +146,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 <!-- commands:session:begin -->
 
-175 session commands (`djcraft-cli commands` prints the current list). This table is
+187 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -249,8 +249,8 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `broadcast.configure` | Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect. | [`host` text]; [`port` integer 1–65535]; [`tls` boolean]; [`mount` text]; [`user` text]; [`password` text]; [`name` text]; [`description` text]; [`genre` text]; [`url` text]; [`format` one of vorbis, opus, mp3]; [`bitrate` integer 32–512]; [`public` boolean]; [`send_metadata` boolean] | changes |
 | `broadcast.now_playing` | Set the "now playing" title sent to listeners instead of the on-air deck's; leave `text` out or empty to follow the decks again. | [`text` text] | changes |
 | `video.state` | The video mixer settings, what is on screen (layers per deck) and every deck's movie: codec, size, whether its pictures decode and why not. | — | query |
-| `video.transition.set` | How the picture changes from side A to side B: cut, fade, wipe_left or wipe_right. | `transition` one of cut, fade, wipe_left, wipe_right | changes |
-| `video.transition.next` | Select the next video transition (cut, fade, wipe left, wipe right, then cut again). | — | changes |
+| `video.transition.set` | How the picture changes from side A to side B: cut, fade, wipe_left, wipe_right, add (additive dissolve), beat_cut (cut on the next beat of the incoming deck) or pattern (a greyscale pattern sweeps, see video.pattern.set). | `transition` one of cut, fade, wipe_left, wipe_right, add, beat_cut, pattern | changes |
+| `video.transition.next` | Select the next video transition (cut, fade, wipe left, wipe right, add, cut on the beat, pattern, then cut again). | — | changes |
 | `video.link` | Whether the video mix follows the audio crossfader (on) or the video fader (off). | [`on` boolean] | changes |
 | `video.fader.set` | The video fader, 0 (side A) to 1 (side B); it sets the mix when video.link is off. | `value` number 0–1 | changes |
 | `video.caption` | Show the artist and title of the deck on screen as a caption on the output. | [`on` boolean] | changes |
@@ -324,6 +324,18 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `stems.cache.clear` | Delete the separated tracks kept on disk (they are separated again when needed). | — | files |
 | `settings.get` | One setting by its dotted name in the settings file (`audio.sample_rate`), or all of them; the broadcast password is hidden. | [`key` text] | query |
 | `settings.set` | Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `automix.length`, …). Theme, MIDI, plugin folders, broadcast and timecode (deck.dvs.configure) have their own commands. | `key` text; `value` JSON value | changes |
+| `video.pattern.set` | The greyscale pattern the pattern transition sweeps: linear (diagonal), radial (circle), blinds, clock, diamond or noise (fixed-seed blocks). | `pattern` one of linear, radial, blinds, clock, diamond, noise | changes |
+| `video.key.set` | Make the colour or brightness of side a or b's picture transparent, so the other side shows through: mode off, luma (as bright as the colour, e.g. black) or chroma (the colour's hue, e.g. a green screen); colour as #rrggbb; tolerance 0 to 1. Leave out what should stay as it is. | `side` one of a, b; [`mode` one of off, luma, chroma]; [`color` text]; [`tolerance` number 0–1] | changes |
+| `video.overlay.text` | Set the text shown on the video output (at most 200 characters; line breaks become spaces). It shows once the overlay is shown (video.overlay.show). | `text` text | changes |
+| `video.overlay.show` | Show or hide the overlay text on the video output. Showing an empty text shows nothing and says so. | [`on` boolean] | changes |
+| `video.overlay.style` | Where the overlay text sits (top, middle, bottom), how large (small, medium, large), its colour (caption, accent, good, warn: theme colours) and whether it scrolls like a ticker. Leave out what should stay as it is. | [`position` one of top, middle, bottom]; [`size` one of small, medium, large]; [`color` one of caption, accent, good, warn]; [`ticker` boolean] | changes |
+| `video.karaoke` | Show the current and next line of the playing track's timed lyrics (an .lrc file beside the track, or one loaded with video.lyrics.load) on the video output. | [`on` boolean] | changes |
+| `video.lyrics.load` | Use a timed lyrics file (LRC: lines such as [01:23.45] words) for the track on a deck, instead of the .lrc beside the track. Read through the session's file access; it lasts until another track loads on the deck. | `deck` deck 1–4 or A–D; `path` path | changes |
+| `video.lyrics.clear` | Forget a deck's lyrics (they are looked for again beside the next track that loads). | `deck` deck 1–4 or A–D | changes |
+| `video.output.place` | Move the video output window so that its top left corner is at x, y (points, in the desktop's coordinates; the second screen is usually at the first one's width). Opens the window and keeps it full screen if it was. The window system may refuse (Wayland does): video.state shows where the window actually is. | `x` number -100000–100000; `y` number -100000–100000 | changes |
+| `video.output.remember` | Save where the video output window is now (position and size) as a placement that video.output.next_screen can return to. At most eight are kept; the oldest is dropped. | — | changes |
+| `video.output.forget` | Remove remembered output window placement number `index` (1 is the oldest). | `index` integer 1–8 | changes |
+| `video.output.next_screen` | Move the video output window to the next remembered placement (video.output.remember). Without any, move it right by the width of the screen it reports, a guess that suits screens side by side: DjCraft cannot list the monitors, so it does not know whether a screen is there. A full screen window leaves and re-enters full screen around the move. | — | changes |
 | `language.set` | Show the interface in another language, or follow the system language (auto). Takes effect at once. | `language` text | changes |
 | `language.list` | The languages the interface can be shown in, the setting and the language in use. | — | query |
 <!-- commands:session:end -->
@@ -364,6 +376,6 @@ Generated like the table above: `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft com
 | `midi.outputs.clear` | Remove every feedback output from the mapping. | — | changes |
 | `ui.theme.export` | Write the selected theme, in full, as a TOML file to edit (see docs/THEMES.md). | `path` path | files |
 | `ui.theme.open_folder` | Open the folder of theme files in the system's file manager. | — | changes |
-| `ui.video_output.geometry` | Remember where the video output window is and how big (a window event, saved when the window closes or settings are next saved). | `x` number -100000–100000; `y` number -100000–100000; `width` number 1–100000; `height` number 1–100000 | changes |
+| `ui.video_output.geometry` | Remember where the video output window is and how big (a window event, saved when the window closes or settings are next saved). | `x` number -100000–100000; `y` number -100000–100000; `width` number 1–100000; `height` number 1–100000; [`monitor_width` number 1–100000]; [`monitor_height` number 1–100000] | changes |
 | `ui.video_mixer.toggle` | Show or hide the video mixer window. | [`show` boolean] | changes |
 <!-- commands:window:end -->

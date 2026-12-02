@@ -159,7 +159,12 @@ fn feedback_reaches_the_device_only_when_it_changes_and_again_after_reconnect() 
     for r in fb.update(&snap, 0.0) {
         assert!(mgr.send(r));
     }
-    wait_for("first writes", || bus.take_writes(PATH).len() >= 2);
+    // `take_writes` drains: count across polls, since the I/O thread may write them one at a time.
+    let mut first = Vec::new();
+    wait_for("first writes", || {
+        first.extend(bus.take_writes(PATH));
+        first.len() >= 2
+    });
     assert!(fb.update(&snap, 0.1).is_empty());
 
     snap.decks[1].playing = true;

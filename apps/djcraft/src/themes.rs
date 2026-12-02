@@ -22,6 +22,8 @@ const MAX_DIR_ENTRIES: usize = 1024;
 /// Id of the default theme.
 pub const DEFAULT_THEME: &str = "dark";
 const USER_PREFIX: &str = "user:";
+/// Between the theme messages joined into one status line; the status bar translates each part.
+pub const MESSAGE_SEPARATOR: &str = " | ";
 
 /// A theme in the picker.
 #[derive(Debug, Clone)]
@@ -144,7 +146,7 @@ impl ThemeManager {
         if self.pending.is_empty() {
             None
         } else {
-            Some(std::mem::take(&mut self.pending).join(" | "))
+            Some(std::mem::take(&mut self.pending).join(MESSAGE_SEPARATOR))
         }
     }
 

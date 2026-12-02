@@ -530,6 +530,7 @@ pub(crate) fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usiz
         Action::VideoTransition => ("video_transition".into(), None, None, None),
         Action::VideoOutput => ("video_output".into(), None, None, None),
         Action::VideoLink => ("video_link".into(), None, None, None),
+        Action::VideoOverlay => ("video_overlay".into(), None, None, None),
         Action::None => ("none".into(), None, None, None),
     }
 }

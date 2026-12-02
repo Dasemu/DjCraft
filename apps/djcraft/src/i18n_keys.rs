@@ -50,6 +50,8 @@ fn data_keys(out: &mut BTreeSet<Key>) {
     SortBy::ALL.iter().for_each(|s| add(s.label()));
     djcraft_midi::OutputState::ALL.iter().for_each(|s| add(s.label()));
     djcraft_video::mix::Transition::ALL.iter().for_each(|t| add(t.name()));
+    djcraft_video::composite::KeyMode::ALL.iter().for_each(|m| add(m.name()));
+    djcraft_video::composite::LumaPattern::ALL.iter().for_each(|p| add(p.name()));
     use djcraft_library::import::ImportKind;
     for k in [ImportKind::RekordboxXml, ImportKind::ItunesXml, ImportKind::SeratoFolder, ImportKind::M3u] {
         add(k.label());
@@ -113,6 +115,10 @@ fn a_catalog_reaches_the_panels_and_the_status_line() {
     let status = djcraft_i18n::en!("Loaded to deck {deck}", deck = "B");
     assert_eq!(status, "Loaded to deck B", "the session keeps English for automation");
     assert_eq!(djcraft_i18n::msg(&status), "Cargada en el plato B");
+    // Messages joined into one status line are translated one by one.
+    let joined = [status.clone(), djcraft_i18n::en!("Loaded to deck {deck}", deck = "A")]
+        .join(crate::themes::MESSAGE_SEPARATOR);
+    assert_eq!(crate::ui::status_text(&joined), "Cargada en el plato B | Cargada en el plato A");
     assert_eq!(djcraft_i18n::tr("Mixer"), "Mixer");
     // The deck heading the panels draw goes through the lookup too.
     assert!(crate::ui::deck_name(1).ends_with('B'));

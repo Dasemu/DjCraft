@@ -21,7 +21,11 @@ use std::time::Duration;
 
 /// Every session command: this table and the panel commands ([`crate::panel_commands`]).
 pub fn all() -> impl Iterator<Item = &'static CommandSpec<Session>> {
-    COMMANDS.iter().chain(crate::panel_commands::COMMANDS.iter()).chain(crate::language::COMMANDS.iter())
+    COMMANDS
+        .iter()
+        .chain(crate::panel_commands::COMMANDS.iter())
+        .chain(crate::video_fx::COMMANDS.iter())
+        .chain(crate::language::COMMANDS.iter())
 }
 
 /// A session command by id.
@@ -1470,7 +1474,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     CommandSpec {
         id: "video.transition.set",
         label: "Video transition",
-        help: "How the picture changes from side A to side B: cut, fade, wipe_left or wipe_right.",
+        help: "How the picture changes from side A to side B: cut, fade, wipe_left, wipe_right, add (additive dissolve), beat_cut (cut on the next beat of the incoming deck) or pattern (a greyscale pattern sweeps, see video.pattern.set).",
         params: &[req("transition", ParamType::Choice(&crate::video::TRANSITION_NAMES), "the transition")],
         effect: Effect::Changes,
         enabled: always,
@@ -1484,7 +1488,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     CommandSpec {
         id: "video.transition.next",
         label: "Next video transition",
-        help: "Select the next video transition (cut, fade, wipe left, wipe right, then cut again).",
+        help: "Select the next video transition (cut, fade, wipe left, wipe right, add, cut on the beat, pattern, then cut again).",
         params: &[],
         effect: Effect::Changes,
         enabled: always,

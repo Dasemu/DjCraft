@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! MIDI controller support: device I/O, TOML mappings and MIDI learn.
 //!
 //! The crate is engine-agnostic: incoming MIDI bytes are translated into

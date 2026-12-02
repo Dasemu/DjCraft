@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! A DjCraft session without a window.
 //!
 //! [`Session`] owns everything an automation client needs: the engine and its audio stream (a
@@ -31,6 +39,7 @@ pub mod settings;
 pub mod state;
 pub mod stems;
 pub mod video;
+pub mod video_fx;
 
 pub use access::FileAccess;
 pub use config::{AppConfig, Paths, TEMPO_RANGES};
@@ -250,7 +259,10 @@ impl Session {
             }
             AudioMode::Silent => {
                 let (engine, h) = Engine::new(rate);
-                (Some(AudioStream::open_null(rate, engine)), h, None, None)
+                match AudioStream::open_null(rate, engine) {
+                    Ok(stream) => (Some(stream), h, None, None),
+                    Err(e) => (None, h, None, Some(e.to_string())),
+                }
             }
             AudioMode::Device => {
                 let mut handle: Option<EngineHandle> = None;
@@ -276,8 +288,10 @@ impl Session {
                         };
                         log::error!("audio open failed: {e}; running the silent fallback driver");
                         let (engine, h) = Engine::new(rate);
-                        let stream = AudioStream::open_null(rate, engine);
-                        (Some(stream), h, None, Some(e))
+                        match AudioStream::open_null(rate, engine) {
+                            Ok(stream) => (Some(stream), h, None, Some(e)),
+                            Err(fallback) => (None, h, None, Some(format!("{e}; {fallback}"))),
+                        }
                     }
                 }
             }
@@ -847,16 +861,23 @@ impl Session {
             s.cancel();
         }
         self.browser.scan_status = en!("Scanning…");
-        self.browser.scanner =
-            Some(Scanner::start(roots, self.library.clone(), self.browser.scan_tx.clone()));
+        match Scanner::start(roots, self.library.clone(), self.browser.scan_tx.clone()) {
+            Ok(scanner) => self.browser.scanner = Some(scanner),
+            Err(e) => {
+                self.browser.scanner = None;
+                self.browser.scan_status = en!("Could not start the scan: {e}", e = e);
+            }
+        }
     }
 
     pub fn start_analysis_only(&mut self) {
         let pending = self.library.lock().unanalyzed().map(|v| v.len()).unwrap_or(0);
         if pending > 0 && self.browser.scanner.is_none() {
             self.browser.scan_status = enn!(pending, "Analysing {n} track…", "Analysing {n} tracks…");
-            self.browser.scanner =
-                Some(Scanner::analyze_pending(self.library.clone(), self.browser.scan_tx.clone()));
+            match Scanner::analyze_pending(self.library.clone(), self.browser.scan_tx.clone()) {
+                Ok(scanner) => self.browser.scanner = Some(scanner),
+                Err(e) => self.browser.scan_status = en!("Could not start the analysis: {e}", e = e),
+            }
         }
     }
 

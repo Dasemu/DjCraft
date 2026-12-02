@@ -214,7 +214,7 @@ fn status_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 let show = app.status_time.elapsed().as_secs() < 8;
-                let text = if show { msg(&app.status) } else { String::new() };
+                let text = if show { status_text(&app.status) } else { String::new() };
                 ui.label(RichText::new(text).small().color(theme::tokens().dim));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if !app.browser.scan_status.is_empty() {
@@ -264,6 +264,13 @@ fn decks_area(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             }
         });
     });
+}
+
+/// The status line in the interface language: each message of a joined line (theme reloads put
+/// several in one) is translated on its own, since a translation matches one whole message.
+pub fn status_text(status: &str) -> String {
+    let sep = crate::themes::MESSAGE_SEPARATOR;
+    status.split(sep).map(msg).collect::<Vec<_>>().join(sep)
 }
 
 pub fn fmt_time(secs: f64) -> String {
