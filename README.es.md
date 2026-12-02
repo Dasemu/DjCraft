@@ -44,7 +44,8 @@ arrastrar y soltar en los decks, los cues se guardan por pista
 
 **Grabación** — bus master a WAV de 32 bits flotante, sin afectar nunca a la salida
 
-**Directo** — editor de rejilla con tap tempo, memory cues y loops guardados con etiquetas y colores,
+**Directo** — editor de rejilla con tap tempo, **rejillas de tempo variable** para directos y pistas que
+derivan (sync, loops y cuantización siguen los beats reales), memory cues y loops guardados con etiquetas y colores,
 modos de pad (hot cue, roll, slice, keys, loops guardados)
 
 **Cola y automix** — lista de preparación y automix con transiciones suave, corte, fundido e intercambio de graves
@@ -52,12 +53,19 @@ modos de pad (hot cue, roll, slice, keys, loops guardados)
 **Herramientas de biblioteca** — smart playlists, importación de Rekordbox XML, iTunes XML, crates de Serato
 y M3U, y exportación a M3U8
 
-**Streaming en directo** — el bus master a un servidor Icecast en Ogg Vorbis, con reconexión y metadatos
+**Streaming en directo** — el bus master a un servidor Icecast en Ogg Vorbis, Ogg Opus o MP3, por TLS si el
+servidor lo ofrece, con reconexión y metadatos
 
 **Control por timecode (DVS)** — controla un deck con un vinilo de timecode (modo relativo) o pasa un plato
-por el mezclador
+por el mezclador. El modo absoluto (posición de la aguja) funciona con la señal de timecode propia de DjCraft,
+de especificación abierta, que `djcraft-cli timecode generate` escribe para grabarla o cortarla; la entrada
+puede ir a otra frecuencia de muestreo y con el reloj de otro dispositivo
 
 **Feedback de controladora** — LEDs y vúmetros siguen al software por salida MIDI
+
+**Controladoras HID** — controladoras que hablan HID en vez de MIDI, con mapeos TOML, aprendizaje y salida
+de LEDs. De momento solo en Linux; en Windows y macOS la app lo dice en lugar de mostrar una lista vacía.
+Ver [docs/HID.md](docs/HID.md)
 
 **Stems** — voz, batería, bajo y resto separados al cargar la pista, con ganancia, mute y solo por stem y
 acapella / instrumental con una pulsación. La separación es procesado de señal, no un modelo neuronal, así

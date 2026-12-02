@@ -31,18 +31,22 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
 - **Video decks**: music videos on any deck, video mixer with cut, fade and wipe transitions, output
   window (`docs/VIDEO.md`)
 - **Themes** from tokens, four built in, user themes in TOML (`docs/THEMES.md`)
+- **Variable-tempo beat grids** for live recordings (`docs/PERFORMANCE.md`)
+- **Timecode**: input resampling, and absolute mode with DjCraft's own timecode signal (`docs/DVS.md`)
+- **HID controllers** on Linux (`docs/HID.md`)
+- **Streaming**: Ogg Opus, MP3 and TLS, in a clean-room rewrite of the client (`docs/BROADCAST.md`)
+- **Opus and AC-3 decoding** through `craft-audio`
+- **Panels through commands**, and a confined control channel (`docs/automation.md`)
 
 ## Next
 
-- **Variable-tempo beat grids** for live recordings
+- **Beat grids**: downbeat and bar detection (bars are counted from the first beat today)
 - **Stems**: a neural separation backend behind the existing `StemSeparator` trait; per-stem FX
-- **Video**: Opus audio in WebM files (they do not load today), luma-key transitions, karaoke text,
-  choosing the output monitor from a list
-- **Streaming**: MP3/AAC needs an encoder under an allowed licence; TLS; real Shoutcast servers
-- **Controller feedback** for HID devices (screens, jog displays)
+- **Video**: luma-key transitions, karaoke text, choosing the output monitor from a list
+- **Streaming**: AAC (the suite ships no AAC encoder yet)
+- **HID**: Windows and macOS backends; feature reports; screens and jog displays
 - **Resizable layouts**
-- **Timecode**: absolute (needle position) mode; input resampling
-- **Serato** track metadata import (only crate membership is imported today)
+- **Timecode**: generating the DjCraft timecode file from the desktop app
 - **Plugins**: plugin windows (GUIs), instruments, and formats other than CLAP
 
 ## ArtCraft suite integration
@@ -51,17 +55,18 @@ DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, i
 
 - **Never-crash lints**: deny `clippy::unwrap_used`, `expect_used`, `panic`, `todo`, `unreachable`
   in every production crate root and fix what they report
-- **Panels through commands**: panels still call session setters directly; route them through the
-  registry, and confine the app's `--control` channel to file roots as `djcraft-cli mcp` is
-- **Shared libraries**: move audio decoding and waveform peaks onto `craft-audio`, and reuse
-  craft-libs UI components where they exist, instead of app-local copies
+- **Shared libraries**: `craft-audio` decodes Opus and AC-3 and encodes the streams; the other
+  formats stay on Symphonia, and loudness and resampling stay local, until the shared versions are
+  as fast (measurements in `docs/ARCHITECTURE.md`). Reuse craft-libs UI components where they exist
 - **Translations** through craft-i18n with English keys
-- **Theme tokens**: colours come from tokens; sizes and fonts still to move, and the default dark
-  theme has four text pairs below the contrast minimum
+- **Theme tokens**: colours come from tokens; sizes and fonts still to move
 - **Accessibility**: keyboard reach, roles and names for every control, contrast
 - **Web build** (`apps/djcraft-web`) once the engine has a Web Audio backend
 
 ## Non-goals
 
+- Formats and signals with no public specification: the cue and loop metadata some DJ programs
+  write into files, the position codes of commercial timecode records, and the legacy Shoutcast
+  source protocol. The suite's clean-room rules do not allow implementing them from memory.
 - Proprietary content delivery or subscriptions. Streaming-service catalogues depend on the services'
   terms and are not planned unless an open API exists.

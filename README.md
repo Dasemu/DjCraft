@@ -45,7 +45,7 @@ Echo (tempo-synced), Flanger, Phaser, Reverb, BitCrusher, Gate (tempo-synced), L
 **Analysis** — automatic BPM + beat grid, musical key with **Camelot** notation, loudness-based auto gain,
 colour waveform; runs multi-threaded in the background while you play
 
-**Library** — SQLite database, folder scanning with tag reading (MP3/AAC/FLAC/OGG/WAV/AIFF/Opus),
+**Library** — SQLite database, folder scanning with tag reading (MP3/AAC/FLAC/OGG/WAV/AIFF/Opus/AC-3),
 playlists, history, ratings, instant search, **key-compatible** and **±BPM** filters, drag & drop to decks,
 cue points persist per track
 
@@ -54,7 +54,8 @@ generic 2-deck mapping included
 
 **Recording** — master bus to 32-bit float WAV, lock-free tap, never glitches the output
 
-**Performance** — beat grid editor with tap tempo, memory cues and saved loops with labels and colours,
+**Performance** — beat grid editor with tap tempo, **variable-tempo grids** for live recordings and tracks
+that drift (sync, loops and quantise follow the real beats), memory cues and saved loops with labels and colours,
 pad modes (hot cue, roll, slice, keys, saved loops). See [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
 **Queue and automix** — a prepare list, and automix with smooth, cut, fade and bass-swap transitions.
@@ -63,13 +64,19 @@ See [docs/AUTOMIX.md](docs/AUTOMIX.md)
 **Library tools** — smart playlists, import from Rekordbox XML, iTunes XML, Serato crates and M3U, M3U8
 export. See [docs/LIBRARY.md](docs/LIBRARY.md)
 
-**Live streaming** — the master bus to an Icecast server as Ogg Vorbis, with reconnect and now-playing
-metadata. See [docs/BROADCAST.md](docs/BROADCAST.md)
+**Live streaming** — the master bus to an Icecast server as Ogg Vorbis, Ogg Opus or MP3, over TLS if the
+server offers it, with reconnect and now-playing metadata. See [docs/BROADCAST.md](docs/BROADCAST.md)
 
 **Timecode control (DVS)** — drive a deck from a timecode record (relative mode), or pass a turntable
-through the mixer. See [docs/DVS.md](docs/DVS.md)
+through the mixer. Absolute mode (needle position) works with DjCraft's own openly specified timecode
+signal, which `djcraft-cli timecode generate` writes for burning or cutting; the input may run at another
+sample rate and on another device's clock. See [docs/DVS.md](docs/DVS.md)
 
 **Controller feedback** — LEDs and meters follow the software over MIDI output
+
+**HID controllers** — controllers that speak HID instead of MIDI, with TOML mappings, learn and LED
+output. Linux only for now; Windows and macOS say so instead of showing an empty list. See
+[docs/HID.md](docs/HID.md)
 
 **Stems** — vocals, drums, bass and other separated on load, with per-stem gain, mute and solo and
 one-press acapella / instrumental. The separation is signal processing, not a neural model, so expect

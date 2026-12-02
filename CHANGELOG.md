@@ -24,6 +24,17 @@
 - Video decks: music videos on any deck, a video mixer with cut, fade and wipe transitions, and an
   output window. Decoding uses the suite's `craft-media` and `craft-video`.
 - Theme tokens; dark, club, light and colour-blind themes; user themes as TOML files.
+- Variable-tempo beat grids: analysis, sync, loops, quantise and the grid editor follow a tempo map.
+- Timecode: input resampling with drift compensation; absolute mode with DjCraft's own timecode
+  signal and `djcraft-cli timecode generate`.
+- HID controllers on Linux, with our own hidraw backend.
+- Live streaming rewritten: Ogg Opus and MP3 besides Ogg Vorbis, and TLS. The Shoutcast server type
+  is gone.
+- Opus and AC-3 files load on a deck, also inside WebM/Matroska and MP4.
+- Every panel acts through the command registry; `djcraft --control` takes
+  `--automation-read-root` / `--automation-write-root` and refuses file commands without them.
+- The default dark theme meets the contrast minimum: borders, the red status text and one pad
+  colour are brighter.
 
 ## 0.1.0 — initial release
 
