@@ -507,6 +507,20 @@ pub fn readable_on_with(t: &Tokens, fill: Color32) -> Color32 {
     }
 }
 
+/// Lets the interface font fall back to egui's bundled monospace font, which has the arrows
+/// and other symbols the proportional font lacks, so text such as "Settings → Audio" never
+/// draws a box. Font families named by themes keep their own order.
+pub fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    let mono = fonts.families.get(&egui::FontFamily::Monospace).and_then(|list| list.first().cloned());
+    if let (Some(mono), Some(list)) = (mono, fonts.families.get_mut(&egui::FontFamily::Proportional)) {
+        if !list.contains(&mono) {
+            list.push(mono);
+        }
+    }
+    ctx.set_fonts(fonts);
+}
+
 /// Styles `ctx` from the active tokens and sets the zoom factor.
 pub fn apply(ctx: &egui::Context, scale: f32) {
     let t = tokens();
@@ -576,6 +590,23 @@ pub fn panel_frame() -> egui::Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every character in the English interface text has a glyph in the interface font, so
+    /// no label draws a box.
+    #[test]
+    fn interface_font_draws_every_character_of_the_interface_text() {
+        let keys = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../i18n/en/djcraft.tsv"))
+            .expect("English key list");
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let font = egui::FontId::proportional(14.0);
+        let mut missing: Vec<char> =
+            keys.chars().filter(|c| !c.is_control() && !ctx.fonts(|f| f.has_glyph(&font, *c))).collect();
+        missing.sort_unstable();
+        missing.dedup();
+        assert!(missing.is_empty(), "characters without a glyph: {missing:?}");
+    }
 
     #[test]
     fn default_tokens_have_no_placeholder() {

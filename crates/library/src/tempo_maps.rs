@@ -184,6 +184,7 @@ mod tests {
             waveform: Default::default(),
             tempo_map: Some(map.clone()),
             bars: None,
+            mix_points: None,
         };
         lib.set_analysis(id, &a).unwrap();
         assert_eq!(lib.tempo_map(id).unwrap(), None);

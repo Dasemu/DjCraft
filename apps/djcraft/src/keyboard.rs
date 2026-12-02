@@ -88,6 +88,8 @@ fn close_window(app: &mut DjCraftApp, w: a11y::Window) {
         a11y::Window::VideoOutput => app.run("video.output.show", hide),
         // The smart playlist editor is window state with nothing to save: closing it cancels.
         a11y::Window::SmartPlaylist => app.browser_ui.smart.close_editor(),
+        // Library folders: closing the confirmation does nothing.
+        a11y::Window::LibraryFolders => app.browser_ui.folders.close_confirm(),
     }
 }
 

@@ -29,6 +29,8 @@ pub struct LoadResult {
     /// Fresh analysis to store in the library (only when it wasn't analysed yet).
     pub analysis: Option<TrackAnalysis>,
     pub error: Option<String>,
+    /// Automix: where the track's music starts and ends (deck loads; see `crate::queue`).
+    pub mix_points: Option<djcraft_analysis::MixPoints>,
 }
 
 pub struct Loader {
@@ -95,13 +97,17 @@ fn load_inner(req: LoadRequest) -> LoadResult {
                 track: None,
                 analysis: None,
                 error: Some(format!("{}: {e}", req.path.display())),
+                mix_points: None,
             }
         }
     };
 
-    // Reuse stored analysis when available; otherwise analyse now.
+    // Reuse stored analysis when available; otherwise analyse now. Library folders: a file whose
+    // size or modification time differs from the library's was changed since it was analysed.
+    let unchanged =
+        |row: &TrackRow| djcraft_library::scanner::file_stamp(&req.path) == Some((row.file_size, row.mtime));
     let (analysis, fresh) = match (&req.row, &req.waveform) {
-        (Some(row), Some(wave)) if row.analyzed => (
+        (Some(row), Some(wave)) if row.analyzed && unchanged(row) => (
             TrackAnalysis {
                 duration_secs: audio.duration_secs(),
                 sample_rate: audio.sample_rate,
@@ -117,6 +123,8 @@ fn load_inner(req: LoadRequest) -> LoadResult {
                 // A stored variable grid is applied by the session after the load.
                 tempo_map: None,
                 bars: None,
+                // Automix: measured below from the decoded audio when the library has none.
+                mix_points: None,
             },
             false,
         ),
@@ -139,6 +147,7 @@ fn load_inner(req: LoadRequest) -> LoadResult {
                     track: None,
                     analysis: None,
                     error: Some(e.to_string()),
+                    mix_points: None,
                 }
             }
         },
@@ -163,10 +172,21 @@ fn load_inner(req: LoadRequest) -> LoadResult {
     if !req.auto_gain {
         track.gain_db = 0.0;
     }
+    // Automix: a fresh analysis measured the mix points; a stored one may be from before they
+    // existed, so measure them from the decoded audio (one pass over the samples, no copy). The
+    // session aligns them to the deck's grid and stores them.
+    let mix_points = match (req.target, fresh) {
+        (LoadTarget::Deck(_), true) => analysis.mix_points,
+        (LoadTarget::Deck(_), false) => {
+            djcraft_analysis::mix_points::detect_interleaved(&audio.samples, 2, audio.sample_rate, None)
+        }
+        (LoadTarget::SamplerPad(_), _) => None,
+    };
     LoadResult {
         target: req.target,
         track: Some(Arc::new(track)),
         analysis: if fresh { Some(analysis) } else { None },
         error: None,
+        mix_points,
     }
 }

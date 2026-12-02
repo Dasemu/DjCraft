@@ -13,6 +13,7 @@ pub mod hid;
 pub mod import;
 pub mod language; // Translations: the language picker in Settings
 pub mod layout; // Layout: size tokens, adaptive panels
+pub mod library_folders; // Library folders: Folders tab, confirmations, empty library
 pub mod mixer;
 pub mod pads;
 pub mod plugins;

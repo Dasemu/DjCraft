@@ -54,6 +54,19 @@
   cancel.
 - The default dark theme meets the contrast minimum: borders, the red status text and one pad
   colour are brighter.
+- Library folders: rescans read only new or changed files and write in batches; folders are checked
+  at start-up and every 15 minutes (settings); a file that disappears is marked missing and keeps its
+  cues, playlists and history instead of being deleted, an unavailable folder changes nothing, and
+  removing missing tracks or a folder's tracks is an explicit command; moved or renamed files keep
+  their track when the match is unambiguous; the Folders tab shows counts, status and a subfolder
+  tree; the table lists up to 100,000 tracks (was 5,000) and says when it shows fewer; tags are
+  merged from every tag a file carries, including ID3 and MP4 tempo.
+- Automix: mix points from the analysis (audible start and end, fade-out, bar-aligned mix-in and
+  mix-out; measured on load for tracks analysed before); tempo sync only within a range (±8 % by
+  default, half and double tempo included); a "pick matching tracks" refill by key, tempo and
+  loudness from the list in view or the whole library; "Automix this list"; one press starts from
+  silence; the panel and `automix.state` say what automix plans and why; missing files are skipped.
+- Arrows and other symbols in interface text no longer draw as boxes.
 
 ## 0.1.0 — initial release
 

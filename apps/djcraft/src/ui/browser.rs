@@ -9,10 +9,12 @@ use djcraft_library::{SortBy, TrackRow};
 use djcraft_session::panel_commands::sort_id;
 use egui::{Align, Color32, Layout, RichText, Sense};
 use serde_json::json;
-use std::path::PathBuf;
 
 pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
     super::smart_playlists::editor_window(app, ctx);
+    // Library folders: the confirmation before tracks are deleted, the typed search.
+    super::library_folders::confirm_window(app, ctx);
+    super::library_folders::run_pending_search(app, ctx);
     let region = a11y::Region::Browser;
     let a11y_ctx = ctx.clone();
     let panel = a11y::group(&a11y_ctx, region.id(), egui::accesskit::Role::Region, &region.name(), || {
@@ -144,7 +146,7 @@ fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
     });
     ui.separator();
-    egui::ScrollArea::vertical().id_salt("sidebar").show(ui, |ui| match app.browser.tab {
+    let out = egui::ScrollArea::vertical().id_salt("sidebar").show(ui, |ui| match app.browser.tab {
         SidebarTab::Playlists => playlists(app, ui),
         SidebarTab::Folders => folders(app, ui),
         SidebarTab::History => history(app, ui),
@@ -155,6 +157,7 @@ fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
         SidebarTab::Queue => super::queue::sidebar(app, ui),
     });
+    a11y::scroll_area(ui.ctx(), &out, tr("Library sidebar"));
 }
 
 fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
@@ -196,6 +199,11 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 super::import::export_dialog(app, &pl.name, json!({"playlist": pl.id}));
                 ui.close_menu();
             }
+            // Automix this list
+            if ui.button(tr("Automix this playlist")).clicked() {
+                app.run("automix.start_list", json!({"playlist": pl.id}));
+                ui.close_menu();
+            }
             if ui.button(tr("Delete")).clicked() {
                 app.run("library.playlist.delete", json!({"playlist": pl.id}));
                 ui.close_menu();
@@ -222,45 +230,9 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     });
 }
 
+/// Library folders: the Folders tab (`ui/library_folders.rs`).
 fn folders(app: &mut DjCraftApp, ui: &mut egui::Ui) {
-    if ui.selectable_label(app.browser.query.folder.is_none(), tr("All folders")).clicked() {
-        app.run("library.filter", json!({"folder": ""}));
-    }
-    let roots = app.browser.roots.clone();
-    for root in roots {
-        let selected = app.browser.query.folder.as_deref() == Some(root.as_str());
-        let name = PathBuf::from(&root)
-            .file_name()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| root.clone());
-        let r = ui.selectable_label(selected, format!("📁 {name}")).on_hover_text(&root);
-        if r.clicked() {
-            app.run("library.filter", json!({"folder": root}));
-        }
-        a11y::context_menu(ui, &r, &mut |ui| {
-            if ui.button(tr("Rescan")).clicked() {
-                app.run("library.scan", json!({}));
-                ui.close_menu();
-            }
-            if ui.button(tr("Remove from library")).clicked() {
-                app.run("library.root.remove", json!({"path": root}));
-                ui.close_menu();
-            }
-        });
-    }
-    ui.separator();
-    if ui.button(tr("➕ Add music folder…")).clicked() {
-        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-            app.run("library.scan", json!({"path": super::dispatch::path_arg(&dir)}));
-        }
-    }
-    if ui.button(tr("⟳ Rescan all")).clicked() {
-        app.run("library.scan", json!({}));
-    }
-    super::import::menu(app, ui);
-    if app.browser.scanner.is_some() && ui.button(tr("Cancel scan")).clicked() {
-        app.run("library.scan.cancel", json!({}));
-    }
+    super::library_folders::sidebar(app, ui);
 }
 
 fn history(app: &mut DjCraftApp, ui: &mut egui::Ui) {
@@ -300,7 +272,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 
 /// Search, sort and the key and tempo filters.
 fn toolbar_left(app: &mut DjCraftApp, ui: &mut egui::Ui) {
-    let mut text = app.browser.query.text.clone();
+    let mut text = super::library_folders::search_text(app);
     let r = ui.add(
         egui::TextEdit::singleline(&mut text)
             .hint_text(tr("🔍 Search title, artist, album, genre…"))
@@ -310,9 +282,11 @@ fn toolbar_left(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     a11y::name(&r, tr("Search title, artist, album, genre"));
     app.view.a11y.region_entry(a11y::Region::Browser, r.id);
     if r.changed() {
-        app.run("library.search", json!({"text": text, "limit": 1}));
+        // Library folders: the search runs when typing pauses.
+        super::library_folders::search_typed(app, text.clone());
     }
-    if !app.browser.query.text.is_empty() && ui.small_button("✕").named(tr("Clear the search")).clicked() {
+    if !text.is_empty() && ui.small_button("✕").named(tr("Clear the search")).clicked() {
+        super::library_folders::clear_search(app);
         app.run("library.search", json!({"text": "", "limit": 1}));
     }
     ui.label(RichText::new(tr("Sort")).small().color(theme::tokens().dim));
@@ -339,7 +313,7 @@ fn toolbar_left(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     // Key-compatible filter against the focused deck.
     let active = app.browser.query.compatible_key.is_some();
     let r = ui
-        .selectable_label(active, RichText::new(tr("♯ Key match")).small())
+        .selectable_label(active, RichText::new(tr("Key match")).small())
         .on_hover_text(tr("Only show tracks harmonically compatible with the focused deck"));
     a11y::toggle(&r, tr("Key match: only tracks in a key compatible with the focused deck"), active);
     if r.clicked() {
@@ -355,17 +329,10 @@ fn toolbar_left(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Add a folder, open a file, the count (right-aligned); returns its width.
+/// Open a file, the count (right-aligned); returns its width. (An empty library offers its
+/// "Add a music folder" button in the table, `library_folders::empty_table`.)
 fn toolbar_right(app: &mut DjCraftApp, ui: &mut egui::Ui) -> f32 {
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if app.browser.roots.is_empty()
-            && app.browser.track_count == 0
-            && ui.button(tr("➕ Add music folder…")).clicked()
-        {
-            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                app.run("library.scan", json!({"path": super::dispatch::path_arg(&dir)}));
-            }
-        }
         if ui.button(tr("Open file…")).on_hover_text(tr("Load a file directly to the focused deck")).clicked()
         {
             if let Some(p) = rfd::FileDialog::new()
@@ -377,11 +344,8 @@ fn toolbar_right(app: &mut DjCraftApp, ui: &mut egui::Ui) -> f32 {
                 app.run("deck.load", json!({"deck": d + 1, "path": super::dispatch::path_arg(&p)}));
             }
         }
-        ui.label(
-            RichText::new(trf!("{count} shown", count = app.browser.rows.len()))
-                .small()
-                .color(theme::tokens().dim),
-        );
+        // Library folders: "Showing N of M" when the list is capped.
+        ui.label(RichText::new(super::library_folders::count_text(app)).small().color(theme::tokens().dim));
         ui.min_rect().width()
     })
     .inner
@@ -433,8 +397,14 @@ fn track_rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
     });
 
+    // Library folders: an empty library or an empty result says so (with what to do).
+    if super::library_folders::empty_table(app, ui) {
+        return;
+    }
     let row_h = t.list_row;
-    let rows = app.browser.rows.clone();
+    // The rows are read in place: a big library is not copied every frame.
+    let app_ro: &DjCraftApp = app;
+    let rows: &[TrackRow] = &app_ro.browser.rows;
     let selected = app.browser.selected;
     let mut load_to: Option<(usize, TrackRow)> = None;
     let mut add_to_playlist: Option<(i64, i64)> = None;
@@ -460,7 +430,7 @@ fn track_rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let table_top = ui.cursor().min;
     let mut focus_row: Option<usize> = None;
     let mut key_load = false;
-    scroll.show_rows(ui, row_h, rows.len(), |ui, range| {
+    let out = scroll.show_rows(ui, row_h, rows.len(), |ui, range| {
         for i in range {
             let row = &rows[i];
             let is_sel = selected == Some(i);
@@ -469,6 +439,8 @@ fn track_rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             let resp = ui.interact(rect, egui::Id::new(("track-row", row.id)), Sense::click());
             let painter = ui.painter();
             let deck_idx = loaded_ids.iter().position(|id| *id == Some(row.id));
+            let resp =
+                if row.missing { super::library_folders::missing_hover(resp, &row.path) } else { resp };
             let bg = if is_sel {
                 theme::tokens().accent.gamma_multiply(0.35)
             } else if i % 2 == 0 {
@@ -495,6 +467,10 @@ fn track_rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     theme::font(t.font_body),
                     theme::readable_on(deck_colors()[d]),
                 );
+            } else if row.missing {
+                // Library folders: the file is missing (a mark and the row's name say so).
+                let cell = egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(t.col_xs, row_h));
+                super::library_folders::missing_mark(painter, cell);
             } else if row.color != 0 {
                 painter.circle_filled(
                     egui::pos2(x + t.col_xs / 2.0 - t.space_xs / 2.0, rect.center().y),
@@ -503,7 +479,8 @@ fn track_rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 );
             }
             x += widths[0] + col_gap;
-            let text_color = if row.analyzed { theme::tokens().text } else { theme::tokens().dim };
+            let text_color =
+                if row.analyzed && !row.missing { theme::tokens().text } else { theme::tokens().dim };
             let key_ok = match (focused_key, row.key) {
                 (Some(a), Some(b)) => a.is_compatible(&b),
                 _ => false,
@@ -607,6 +584,8 @@ fn track_rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             });
         }
     });
+    // Library folders: a long list scrolls, and its scroll nodes are named too.
+    a11y::scroll_area(ui.ctx(), &out, tr("Tracks"));
 
     a11y::table::frame(
         ui.ctx(),
@@ -620,7 +599,8 @@ fn track_rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     if let Some(i) = focus_row {
         new_selected = Some(i);
         if let Some(row) = rows.get(i) {
-            ui.memory_mut(|m| m.request_focus(egui::Id::new(("track-row", row.id))));
+            let id = egui::Id::new(("track-row", row.id));
+            ui.memory_mut(|m| m.request_focus(id));
         }
     }
     if new_selected != selected {
@@ -676,7 +656,9 @@ fn row_node(
     for (c, w) in widths.iter().enumerate() {
         let r = egui::Rect::from_min_size(egui::pos2(x, resp.rect.top()), egui::vec2(*w, resp.rect.height()));
         x += w + 2.0 * theme::tokens().space_sm;
-        let value = if c == 0 {
+        let value = if c == 0 && deck_text.is_empty() && row.missing {
+            tr("file missing").to_string()
+        } else if c == 0 {
             deck_text.clone()
         } else {
             cells.get(c - 1).map(|(t, _)| t.clone()).unwrap_or_default()
@@ -686,6 +668,9 @@ fn row_node(
     let mut name = trf!("{title}, {artist}", title = row.title, artist = row.artist);
     if !deck_text.is_empty() {
         name = trf!("{track}, {deck}", track = name, deck = deck_text);
+    }
+    if row.missing {
+        name = trf!("{track}, file missing", track = name);
     }
     if key_ok {
         name = trf!("{track}, key compatible", track = name);

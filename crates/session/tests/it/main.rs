@@ -1,6 +1,7 @@
 //! Integration tests of the headless session and its command registry.
 
 mod access;
+mod automix;
 mod broadcast;
 mod commands;
 mod control;
@@ -10,6 +11,7 @@ mod grid;
 mod hid;
 mod hostile;
 mod language; // Translations
+mod library_folders;
 mod midi;
 mod opus;
 mod panels;

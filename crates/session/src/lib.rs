@@ -17,6 +17,7 @@
 
 pub mod access;
 pub mod automix;
+pub mod automix_commands; // Automix: state and "automix this list"
 pub mod broadcast;
 pub mod commands;
 pub mod config;
@@ -27,6 +28,7 @@ pub mod hid;
 pub mod import;
 pub mod inspect;
 pub mod language; // Translations
+pub mod library_folders; // Library folders: status, checks, missing tracks
 pub mod loader;
 pub mod midi_bridge;
 pub mod panel_commands;
@@ -246,9 +248,8 @@ impl Session {
         if let Some(e) = session.audio_error.clone() {
             session.set_status(en!("No audio device ({e}). Running silently; check Settings → Audio", e = e));
         }
-        if analyse_pending {
-            session.start_analysis_only();
-        }
+        // Library folders: the desktop app checks its folders on its own (start-up, every few minutes).
+        library_folders::on_open(&mut session, analyse_pending);
         Ok(session)
     }
 
@@ -440,6 +441,7 @@ impl Session {
             self.handle_load_result(res);
         }
         self.poll_scanner();
+        library_folders::tick(self); // Library folders: automatic checks
         import::poll(self);
         stems::poll(self);
         timecode_job::poll(self);
@@ -481,6 +483,8 @@ impl Session {
             }
             self.render.write(out)?;
             done += n as u64;
+            // Automix: the offline session's clock.
+            self.queue.offline_secs += n as f64 / sr;
             // Background work at roughly UI frame rate in audio time.
             if (done / block as u64).is_multiple_of(16) {
                 self.tick();
@@ -528,6 +532,7 @@ impl Session {
 
     /// Persist cues and settings and stop recording and streaming (on exit).
     pub fn shutdown(&mut self) {
+        library_folders::shutdown(self); // Library folders: cancel a running scan
         stems::shutdown(self);
         self.save_all_cues();
         if self.engine.is_recording() {
@@ -553,6 +558,7 @@ impl Session {
                 track: None,
                 analysis: None,
                 error: Some(e),
+                mix_points: None,
             });
             return;
         }
@@ -571,6 +577,11 @@ impl Session {
         // Re-read the row so an edited beat grid (BPM / first beat) is used.
         let fresh = self.library.lock().track(row.id).ok().flatten();
         let row = fresh.as_ref().unwrap_or(row);
+        // Library folders: a track whose file is missing is not loaded (the deck keeps its track).
+        if let Err(e) = library_folders::check_present(self, row) {
+            self.set_status(e);
+            return;
+        }
         let waveform = if row.analyzed { self.library.lock().waveform(row.id).ok().flatten() } else { None };
         self.save_deck_cues(deck);
         self.decks[deck].perf.clear_track();
@@ -687,6 +698,8 @@ impl Session {
                         deck.library_id = track.library_id;
                         let lib_id = track.library_id;
                         stems::on_track_loaded(self, d, &track);
+                        // Automix: the track's mix points.
+                        queue::on_deck_loaded(self, d, lib_id, res.mix_points);
                         // Variable-tempo beat grids: the session's copy of the grid, after the load.
                         let loaded = track.clone();
                         self.send(Command::LoadTrack(d, track));
@@ -827,6 +840,7 @@ impl Session {
             }
         }
         drop(lib);
+        library_folders::after_refresh(self); // Library folders: counts, status, subfolders
         if let Some(sel) = self.browser.selected {
             if sel >= self.browser.rows.len() {
                 self.browser.selected =
@@ -851,21 +865,21 @@ impl Session {
         self.start_scan(vec![folder]);
     }
 
+    /// Scan every library folder again (incremental: unchanged files are skipped; files that are
+    /// gone are marked missing, never removed).
     pub fn rescan_all(&mut self) {
         let roots: Vec<PathBuf> = self.browser.roots.iter().map(PathBuf::from).collect();
-        let removed = self.library.lock().remove_missing().unwrap_or(0);
-        if removed > 0 {
-            self.set_status(enn!(removed, "Removed {n} missing track", "Removed {n} missing tracks"));
-        }
         self.start_scan(roots);
     }
 
-    fn start_scan(&mut self, roots: Vec<PathBuf>) {
+    pub(crate) fn start_scan(&mut self, roots: Vec<PathBuf>) {
         // Under confinement only the roots inside the read roots are scanned.
         let roots: Vec<PathBuf> = roots.into_iter().filter_map(|r| self.access.read(&r).ok()).collect();
         if let Some(s) = &self.browser.scanner {
             s.cancel();
         }
+        self.new_scan_channel();
+        library_folders::scan_started(self, &roots);
         self.browser.scan_status = en!("Scanning…");
         match Scanner::start(roots, self.library.clone(), self.browser.scan_tx.clone()) {
             Ok(scanner) => self.browser.scanner = Some(scanner),
@@ -879,6 +893,7 @@ impl Session {
     pub fn start_analysis_only(&mut self) {
         let pending = self.library.lock().unanalyzed().map(|v| v.len()).unwrap_or(0);
         if pending > 0 && self.browser.scanner.is_none() {
+            self.new_scan_channel();
             self.browser.scan_status = enn!(pending, "Analysing {n} track…", "Analysing {n} tracks…");
             match Scanner::analyze_pending(self.library.clone(), self.browser.scan_tx.clone()) {
                 Ok(scanner) => self.browser.scanner = Some(scanner),
@@ -887,28 +902,28 @@ impl Session {
         }
     }
 
+    /// A fresh event channel per scan, so a cancelled scan's late events are not taken for the new
+    /// one's.
+    fn new_scan_channel(&mut self) {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        self.browser.scan_tx = tx;
+        self.browser.scan_rx = rx;
+    }
+
     fn poll_scanner(&mut self) {
         let events: Vec<ScanEvent> = self.browser.scan_rx.try_iter().collect();
         for ev in events {
             match ev {
-                ScanEvent::Indexed { count } => {
-                    self.browser.scan_status = enn!(count, "Indexed {n} file…", "Indexed {n} files…");
-                    if count % 200 == 0 {
-                        self.browser.dirty = true;
-                    }
-                }
-                ScanEvent::IndexDone { total, to_analyze } => {
-                    self.browser.scan_status = en!(
-                        "Indexed {total}, analysing {to_analyze}…",
-                        total = total,
-                        to_analyze = to_analyze
-                    );
-                    self.browser.dirty = true;
+                // Library folders: progress, folder status and the report.
+                ScanEvent::Progress(p) => library_folders::on_progress(self, p),
+                ScanEvent::Root { path, online } => library_folders::on_root(self, path, online),
+                ScanEvent::IndexDone { to_analyze, progress, .. } => {
+                    library_folders::on_index_done(self, progress, to_analyze);
                 }
                 ScanEvent::Analyzed { done, total, .. } => {
                     self.browser.scan_status = en!("Analysing {done}/{total}", done = done, total = total);
                     self.browser.analyzed_since_refresh += 1;
-                    if self.browser.analyzed_since_refresh >= 10 {
+                    if self.browser.analyzed_since_refresh >= 10 && library_folders::refresh_due(self) {
                         self.browser.dirty = true;
                     }
                 }
@@ -919,6 +934,7 @@ impl Session {
                     self.browser.scan_status = if cancelled { en!("Scan cancelled") } else { String::new() };
                     self.browser.scanner = None;
                     self.browser.dirty = true;
+                    library_folders::on_finished(self);
                 }
             }
         }

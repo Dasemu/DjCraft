@@ -354,13 +354,14 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
     CommandSpec {
         id: "library.filter",
         label: "Filter the browser",
-        help: "Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder (empty = all), and the key and tempo matches against the focused deck.",
+        help: "Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder or one of its subfolders (empty = all), only missing tracks, and the key and tempo matches against the focused deck.",
         params: &[
             opt("playlist", ROW_ID, "playlist id; 0 for all tracks"),
             opt("smart", ROW_ID, "smart playlist id; 0 for none"),
             opt("folder", ParamType::Text, "library folder; empty for all"),
             opt("key_match", ParamType::Bool, "only keys that mix with the focused deck's"),
             opt("bpm_match", ParamType::Bool, "only tempos within 8% of the focused deck's"),
+            opt("missing", ParamType::Bool, "only tracks whose file is missing"),
         ],
         effect: Effect::Changes,
         enabled: always,
@@ -379,6 +380,10 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             }
             if let Some(f) = a.opt_text("folder") {
                 s.browser.query.folder = (!f.is_empty()).then(|| f.to_string());
+            }
+            // Library folders: the tracks whose file is missing.
+            if let Some(m) = a.opt_bool("missing") {
+                s.browser.query.only_missing = m;
             }
             let focused = s.focused_deck;
             if let Some(on) = a.opt_bool("key_match") {
@@ -428,6 +433,10 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             }
             if tab == SidebarTab::Playlists {
                 // A smart playlist only feeds the table while this tab is shown.
+                s.browser.dirty = true;
+            }
+            if tab == SidebarTab::Folders {
+                // Library folders: the subfolder lists are read while this tab is shown.
                 s.browser.dirty = true;
             }
             Ok(json!({"tab": tab_id(tab)}))
@@ -524,19 +533,6 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             db(s.library.lock().set_rating(a.int("track_id")?, a.int("rating")? as u8))?;
-            s.browser.dirty = true;
-            ok()
-        },
-    },
-    CommandSpec {
-        id: "library.root.remove",
-        label: "Remove library folder",
-        help: "Remove a folder from the library (its files stay on disk); `path` is the folder as library.state lists it.",
-        params: &[req("path", ParamType::Text, "library folder")],
-        effect: Effect::Changes,
-        enabled: always,
-        run: |s, a| {
-            db(s.library.lock().remove_root(&std::path::PathBuf::from(a.text("path")?)))?;
             s.browser.dirty = true;
             ok()
         },

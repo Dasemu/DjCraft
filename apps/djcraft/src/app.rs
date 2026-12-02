@@ -24,6 +24,8 @@ pub use djcraft_session::{deck_letter, eq_to_knob, knob_to_eq, SidebarTab, AUTO_
 #[derive(Default)]
 pub struct BrowserView {
     pub smart: crate::ui::smart_playlists::SmartUi,
+    /// Library folders: expanded folders, the open confirmation, the typed search.
+    pub folders: crate::ui::library_folders::FoldersUi,
 }
 
 /// File access of the control channel from the command line: the `--automation-*-root` folders,
@@ -110,6 +112,8 @@ impl DjCraftApp {
         // Themes: tokens, user theme files and hot reload (see themes.rs).
         let mut themes = crate::themes::ThemeManager::new(session.paths.themes_dir(), &session.config.theme);
         themes.activate(ctx, session.config.ui_scale);
+        // Fonts: symbols the interface font lacks fall back to the bundled monospace font.
+        crate::ui::theme::install_fonts(ctx);
         // Layout: Ctrl+plus/minus/0 are the registered `ui.scale.step` (keyboard.rs), not egui's
         // own zoom keys, so the scale is saved and goes through the same range.
         ctx.options_mut(|o| o.zoom_with_keyboard = false);

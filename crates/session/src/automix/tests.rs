@@ -17,6 +17,8 @@ struct World {
     gen: u64,
     log: Vec<(f64, Action)>,
     am: Automix,
+    /// id -> mix points and grid given to the deck on load.
+    extras: HashMap<i64, (Option<MixPoints>, Option<std::sync::Arc<djcraft_analysis::TempoMap>>)>,
 }
 
 impl World {
@@ -35,6 +37,7 @@ impl World {
             gen: 0,
             log: vec![],
             am: Automix::new(AutomixConfig { enabled: true, ..cfg }),
+            extras: HashMap::new(),
         }
     }
 
@@ -74,6 +77,10 @@ impl World {
                         s.pos_secs = 0.0;
                         s.ended = false;
                         s.since_load_secs = 0.0;
+                        if let Some((mix, grid)) = self.extras.get(&id) {
+                            s.mix = *mix;
+                            s.grid = grid.clone();
+                        }
                     }
                 }
             }
@@ -146,6 +153,11 @@ impl World {
             Action::Eject(d) => {
                 let assign = self.decks[d].xfader_assign;
                 self.decks[d] = DeckSnap { xfader_assign: assign, ..Default::default() };
+            }
+            Action::Seek(d, secs) => {
+                if self.decks[d].loaded {
+                    self.decks[d].pos_secs = secs.clamp(0.0, self.decks[d].dur_secs);
+                }
             }
         }
     }
@@ -804,4 +816,210 @@ fn transitions_prefer_a_confident_phrase_boundary() {
     // A 16-bar phrase boundary (0.3 s) is more than 8 bars back, so the 8-bar one is used.
     let long = start_of_transition(barred(BarSource::Detected, 16));
     assert!((long - phrase).abs() < 0.15, "long {long} phrase {phrase}");
+}
+
+// ----------------------------------------------------------------------------------------------
+// Mix points, tempo sanity, one-press start
+// ----------------------------------------------------------------------------------------------
+
+/// Mix points without a grid: music from `start` to `end`.
+fn points(start: f64, end: f64) -> MixPoints {
+    MixPoints { audible_start: start, audible_end: end, fade_out_start: None, mix_in: start, mix_out: end }
+}
+
+/// When deck A started playing, and the track time of deck A when it was ejected.
+fn out_times(w: &World) -> (f64, f64) {
+    let t0 = w.first_time(|a| matches!(a, Action::Play(0))).unwrap();
+    let eject = w.first_time(|a| matches!(a, Action::Eject(0))).unwrap();
+    (t0, eject - t0)
+}
+
+/// Deck A: track 1 (40 s file, music until 30 s); deck B: track 2 (music from 3 s).
+fn silent_tails(cfg: AutomixConfig) -> World {
+    let mut w = World::new(cfg);
+    w.track(1, 40.0, 120.0);
+    w.track(2, 40.0, 120.0);
+    w.extras.insert(1, (Some(points(0.0, 30.0)), None));
+    w.extras.insert(2, (Some(points(3.0, 37.0)), None));
+    w.queue = vec![1, 2];
+    w.xf = 0.0;
+    w
+}
+
+#[test]
+fn the_transition_is_over_by_the_outgoing_audible_end() {
+    let mut w = silent_tails(cfg(TransitionStyle::Smooth));
+    assert!(w.run_until(60.0, |w| w.count(|a| matches!(a, Action::Eject(0))) == 1));
+    let (_, out_at_eject) = out_times(&w);
+    assert!(out_at_eject <= 30.0 + 2.0 * DT, "over after the music ended: {out_at_eject}");
+    assert!(out_at_eject > 30.0 - 1.0, "not needlessly early: {out_at_eject}");
+    // Without mix points the same tracks mix during the silent tail.
+    let mut plain = silent_tails(cfg(TransitionStyle::Smooth));
+    plain.extras.clear();
+    assert!(plain.run_until(60.0, |w| w.count(|a| matches!(a, Action::Eject(0))) == 1));
+    assert!(out_times(&plain).1 > 30.0 + 1.0, "fallback: the end of the file");
+}
+
+#[test]
+fn the_incoming_track_starts_at_its_mix_in_point() {
+    let mut w = silent_tails(cfg(TransitionStyle::Smooth));
+    assert!(w.run_until(60.0, |w| w.count(|a| matches!(a, Action::Play(1))) == 1));
+    let i = w.log.iter().position(|(_, a)| matches!(a, Action::Play(1))).unwrap();
+    let seek =
+        w.log[..i].iter().rev().find_map(|(_, a)| if let Action::Seek(1, p) = a { Some(*p) } else { None });
+    assert_eq!(seek, Some(3.0), "seek to the mix-in point before playing");
+    w.step();
+    assert!(w.decks[1].pos_secs >= 3.0);
+    // The first track of a set skips its leading silence too.
+    let mut first = World::new(cfg(TransitionStyle::Smooth));
+    first.track(2, 40.0, 120.0);
+    first.extras.insert(2, (Some(points(3.0, 37.0)), None));
+    first.queue = vec![2];
+    assert!(first.run_until(5.0, |w| w.decks[0].playing));
+    assert!(first.decks[0].pos_secs >= 3.0);
+}
+
+#[test]
+fn an_in_cue_wins_over_the_mix_in_point_when_switched_on() {
+    let mut c = cfg(TransitionStyle::Smooth);
+    c.in_cue = true;
+    let mut w = silent_tails(c);
+    assert!(w.run_until(5.0, |w| w.decks[1].loaded));
+    w.decks[1].in_cue_secs = Some(8.0);
+    assert!(w.run_until(60.0, |w| w.count(|a| matches!(a, Action::Play(1))) == 1));
+    assert_eq!(w.count(|a| matches!(a, Action::Seek(1, p) if (*p - 8.0).abs() < 1e-9)), 1);
+    assert_eq!(w.am.info().plan.map(|p| p.in_point), Some(InPoint::InCue));
+}
+
+#[test]
+fn a_short_track_shortens_the_transition_to_end_in_time() {
+    let mut c = cfg(TransitionStyle::Smooth);
+    c.length = 20.0;
+    let mut w = World::new(c);
+    w.track(1, 60.0, 120.0);
+    w.track(2, 60.0, 120.0);
+    w.extras.insert(1, (Some(points(0.0, 12.0)), None));
+    w.queue = vec![1, 2];
+    w.xf = 0.0;
+    assert!(w.run_until(60.0, |w| w.count(|a| matches!(a, Action::Eject(0))) == 1));
+    let (_, out_at_eject) = out_times(&w);
+    assert!(out_at_eject <= 12.0 + 2.0 * DT, "{out_at_eject}");
+    assert!(w.decks[1].playing);
+}
+
+#[test]
+fn out_of_range_tempos_are_not_synced() {
+    let mut c = cfg(TransitionStyle::BassSwap);
+    c.unit = LengthUnit::Beats;
+    c.length = 32.0;
+    let mut w = World::new(c);
+    w.track(1, 60.0, 92.0);
+    w.track(2, 60.0, 128.0);
+    w.queue = vec![1, 2];
+    w.xf = 0.0;
+    assert!(w.run_until(60.0, |w| w.am.info().plan.is_some()));
+    assert!(matches!(w.am.info().plan.unwrap().sync, SyncPlan::OutOfRange { .. }));
+    assert!(w.run_until(80.0, |w| w.count(|a| matches!(a, Action::Eject(0))) == 1));
+    assert_eq!(
+        w.count(|a| matches!(a, Action::Sync { .. } | Action::SetTempo(..) | Action::SetEqLow(..))),
+        0
+    );
+    assert!((w.decks[1].tempo - 1.0).abs() < 1e-9, "the incoming track keeps its tempo");
+    let start = w.first_time(|a| matches!(a, Action::Play(1))).unwrap();
+    let end = w.first_time(|a| matches!(a, Action::Eject(0))).unwrap();
+    assert!(end - start < 32.0 * 60.0 / 92.0 / 2.0, "a short crossfade, not 32 beats: {}", end - start);
+}
+
+#[test]
+fn double_and_half_tempo_are_matched_without_pitching_an_octave() {
+    let mut w = World::new(cfg(TransitionStyle::Smooth));
+    w.track(1, 30.0, 140.0);
+    w.track(2, 60.0, 72.0);
+    w.queue = vec![1, 2];
+    w.xf = 0.0;
+    assert!(w.run_until(40.0, |w| w.count(|a| matches!(a, Action::Eject(0))) == 1));
+    assert_eq!(w.count(|a| matches!(a, Action::Sync { .. })), 0, "the engine sync would double the tempo");
+    let tempo =
+        w.log.iter().find_map(|(_, a)| if let Action::SetTempo(1, r) = a { Some(*r) } else { None }).unwrap();
+    assert!((tempo - 140.0 / 144.0).abs() < 1e-9, "{tempo}");
+    assert_eq!(tempo_match(140.0, 72.0, 8.0).map(|m| m.0), Some(2.0));
+    assert_eq!(tempo_match(70.0, 140.0, 8.0).map(|m| m.0), Some(0.5));
+    assert_eq!(tempo_match(92.0, 128.0, 8.0), None);
+    assert_eq!(tempo_match(124.0, 128.0, 8.0).map(|m| m.0), Some(1.0));
+    assert_eq!(tempo_match(124.0, 0.0, 8.0), None);
+}
+
+#[test]
+fn the_incoming_track_keeps_the_outgoing_place_in_the_bar() {
+    use djcraft_analysis::{BarInfo, BarSource, TempoMap};
+    let grid = || {
+        TempoMap::constant(120.0, 0.0).map(|m| {
+            std::sync::Arc::new(m.with_bars(BarInfo { source: BarSource::Detected, ..Default::default() }))
+        })
+    };
+    let mut w = World::new(cfg(TransitionStyle::Smooth));
+    w.track(1, 300.0, 120.0);
+    w.track(2, 300.0, 120.0);
+    w.extras.insert(1, (None, grid()));
+    w.extras.insert(2, (Some(MixPoints { mix_in: 4.0, ..points(3.5, 290.0) }), grid()));
+    w.queue = vec![1, 2];
+    w.xf = 0.0;
+    // Skip when deck A is two beats (1 s) past its bar line at 10 s.
+    assert!(w.run_until(20.0, |w| w.decks[0].pos_secs >= 11.0 - 1e-9));
+    w.am.request_skip();
+    assert!(w.run_until(1.0, |w| w.count(|a| matches!(a, Action::Play(1))) == 1));
+    let seek =
+        w.log.iter().find_map(|(_, a)| if let Action::Seek(1, p) = a { Some(*p) } else { None }).unwrap();
+    let into_bar = w.decks[0].pos_secs - DT - 10.0;
+    assert!((seek - 4.0 - into_bar).abs() < 0.06, "seek {seek}, deck A {into_bar} s into its bar");
+}
+
+#[test]
+fn switching_on_starts_a_loaded_deck_or_the_queue_with_one_press() {
+    let mut w = World::new(cfg(TransitionStyle::Smooth));
+    w.am.set_config(AutomixConfig { enabled: false, ..cfg(TransitionStyle::Smooth) });
+    w.track(9, 60.0, 120.0);
+    w.track(1, 60.0, 120.0);
+    w.apply(&Action::Load { deck: 0, id: 9 });
+    w.run(1.0);
+    w.queue = vec![1];
+    w.am.set_config(AutomixConfig { enabled: true, ..cfg(TransitionStyle::Smooth) });
+    assert!(w.run_until(2.0, |w| w.decks[0].playing), "the loaded track plays");
+    // Stopped half-way through a track, with the queue waiting: the queue starts on the free deck.
+    let mut w = World::new(cfg(TransitionStyle::Smooth));
+    w.am.set_config(AutomixConfig { enabled: false, ..cfg(TransitionStyle::Smooth) });
+    w.track(9, 60.0, 120.0);
+    w.track(1, 60.0, 120.0);
+    w.apply(&Action::Load { deck: 0, id: 9 });
+    w.run(1.0);
+    w.decks[0].pos_secs = 45.0;
+    w.queue = vec![1];
+    w.am.set_config(AutomixConfig { enabled: true, ..cfg(TransitionStyle::Smooth) });
+    assert!(w.run_until(3.0, |w| w.decks[1].playing));
+    assert_eq!(w.decks[1].library_id, Some(1));
+}
+
+#[test]
+fn the_plan_says_when_there_are_no_mix_points() {
+    let mut w = World::playing_a(cfg(TransitionStyle::Smooth), 100.0, 120.0);
+    assert!(w.run_until(5.0, |w| w.am.info().plan.is_some()));
+    let plan = w.am.info().plan.unwrap();
+    assert_eq!(
+        (plan.out_point, plan.in_point, plan.sync),
+        (OutPoint::FileEnd, InPoint::FileStart, SyncPlan::Synced)
+    );
+    let left = w.decks[0].dur_secs - w.decks[0].pos_secs;
+    assert!((plan.before_end_secs - 4.0).abs() < 0.5 && plan.before_end_secs < left, "{plan:?}");
+}
+
+#[test]
+fn a_track_loaded_later_is_not_started_by_switching_on() {
+    // Automix on with an empty queue; the DJ loads a track a few seconds later.
+    let mut w = World::new(cfg(TransitionStyle::Smooth));
+    w.track(9, 60.0, 120.0);
+    w.run(3.0);
+    w.apply(&Action::Load { deck: 0, id: 9 });
+    w.run(3.0);
+    assert!(w.decks[0].loaded && !w.decks[0].playing);
+    assert_eq!(w.count(|a| matches!(a, Action::Play(_))), 0);
 }

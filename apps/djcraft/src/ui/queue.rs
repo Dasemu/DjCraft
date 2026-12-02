@@ -2,7 +2,7 @@
 
 use super::{fmt_time_short, theme};
 use crate::app::{deck_letter, DjCraftApp};
-use crate::automix::{LengthUnit, Refill, StartMode, TransitionStyle};
+use crate::automix::{LengthUnit, Refill, RefillSource, StartMode, TransitionStyle};
 use djcraft_i18n::{msg, tr, trf, trn, trnf};
 use egui::{RichText, Sense};
 use serde_json::json;
@@ -20,6 +20,29 @@ const LENGTHS: [(LengthUnit, f64); 7] = [
     (LengthUnit::Seconds, 10.0),
     (LengthUnit::Seconds, 20.0),
 ];
+
+/// Sync ranges offered (percent of tempo change).
+const SYNC_RANGES: [f64; 5] = [4.0, 6.0, 8.0, 10.0, 16.0];
+
+fn sync_range_label(v: f64) -> String {
+    trf!("Sync within ±{percent} %", percent = format!("{v:.0}"))
+}
+
+fn refill_label(r: Refill) -> &'static str {
+    match r {
+        Refill::Off => tr("When empty: stop"),
+        Refill::Repeat => tr("When empty: repeat list"),
+        Refill::Shuffle => tr("When empty: shuffle list"),
+        Refill::Smart => tr("When empty: pick matching tracks"),
+    }
+}
+
+fn source_label(s: RefillSource) -> &'static str {
+    match s {
+        RefillSource::View => tr("From the list in view"),
+        RefillSource::Library => tr("From the whole library"),
+    }
+}
 
 fn length_label(unit: LengthUnit, v: f64) -> String {
     match unit {
@@ -61,7 +84,7 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         if ui.selectable_label(cfg.enabled, RichText::new(label).strong()).clicked() {
             cfg.enabled = !cfg.enabled;
         }
-        egui::ComboBox::from_id_salt("am_style")
+        let style = egui::ComboBox::from_id_salt("am_style")
             .selected_text(tr(cfg.style.label()))
             .width(theme::tokens().field_sm + theme::tokens().space_lg)
             .show_ui(ui, |ui| {
@@ -69,7 +92,8 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     ui.selectable_value(&mut cfg.style, s, tr(s.label()));
                 }
             });
-        egui::ComboBox::from_id_salt("am_len")
+        super::a11y::combo(&style.response, tr("Transition style"), tr(before.style.label()));
+        let length = egui::ComboBox::from_id_salt("am_len")
             .selected_text(length_label(cfg.unit, cfg.length))
             .width(theme::tokens().fx_select_w)
             .show_ui(ui, |ui| {
@@ -81,8 +105,30 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     }
                 }
             });
+        super::a11y::combo(
+            &length.response,
+            tr("Transition length"),
+            &length_label(before.unit, before.length),
+        );
         ui.checkbox(&mut cfg.sync, tr("Sync"))
             .on_hover_text(tr("Tempo-sync the incoming track (key lock on)"));
+        // Automix: tempo sanity, only within this range (double and half tempo count).
+        let range = ui
+            .add_enabled_ui(cfg.sync, |ui| {
+                egui::ComboBox::from_id_salt("am_sync_range")
+                    .selected_text(sync_range_label(cfg.sync_range))
+                    .width(theme::tokens().field_sm)
+                    .show_ui(ui, |ui| {
+                        for v in SYNC_RANGES {
+                            ui.selectable_value(&mut cfg.sync_range, v, sync_range_label(v));
+                        }
+                    })
+            })
+            .inner;
+        super::a11y::combo(&range.response, tr("Sync range"), &sync_range_label(before.sync_range));
+        range.response.on_hover_text(tr(
+            "Tracks further apart in tempo are not synced: they are joined by a short crossfade",
+        ));
         ui.add_enabled(cfg.sync, egui::Checkbox::new(&mut cfg.restore_tempo, tr("Restore tempo")))
             .on_hover_text(tr("Ease the new track back to its own tempo after the transition"));
         let start_text = match cfg.start {
@@ -92,29 +138,45 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 trf!("Start: {seconds} s before end", seconds = format!("{:.0}", cfg.start_secs))
             }
         };
-        egui::ComboBox::from_id_salt("am_start")
-            .selected_text(start_text)
+        let start = egui::ComboBox::from_id_salt("am_start")
+            .selected_text(start_text.clone())
             .width(1.25 * theme::tokens().field_sm)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut cfg.start, StartMode::Auto, tr("At end − length"));
                 ui.selectable_value(&mut cfg.start, StartMode::OutCue, tr("At OUT cue (hot cue 8)"));
                 ui.selectable_value(&mut cfg.start, StartMode::SecsBeforeEnd, tr("N seconds before end"));
             });
+        super::a11y::combo(&start.response, tr("Transition start"), &start_text);
+        ui.checkbox(&mut cfg.in_cue, tr("IN cue (hot cue 7)"))
+            .on_hover_text(tr("Start the next track at its hot cue 7 instead of its mix-in point"));
         if cfg.start == StartMode::SecsBeforeEnd {
             ui.add(egui::DragValue::new(&mut cfg.start_secs).range(2.0..=120.0).suffix(" s"));
         }
-        egui::ComboBox::from_id_salt("am_refill")
-            .selected_text(match cfg.refill {
-                Refill::Off => tr("When empty: stop"),
-                Refill::Repeat => tr("When empty: repeat list"),
-                Refill::Shuffle => tr("When empty: shuffle list"),
-            })
+        let refill = egui::ComboBox::from_id_salt("am_refill")
+            .selected_text(refill_label(cfg.refill))
             .width(1.25 * theme::tokens().field_sm)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut cfg.refill, Refill::Off, tr("Stop after the last track"));
-                ui.selectable_value(&mut cfg.refill, Refill::Repeat, tr("Repeat the track list in view"));
-                ui.selectable_value(&mut cfg.refill, Refill::Shuffle, tr("Shuffle the track list in view"));
+                ui.selectable_value(&mut cfg.refill, Refill::Repeat, tr("Repeat the track list"));
+                ui.selectable_value(&mut cfg.refill, Refill::Shuffle, tr("Shuffle the track list"));
+                ui.selectable_value(
+                    &mut cfg.refill,
+                    Refill::Smart,
+                    tr("Pick matching tracks (key, tempo, energy, not played lately)"),
+                );
             });
+        super::a11y::combo(&refill.response, tr("When the queue is empty"), refill_label(before.refill));
+        if cfg.refill != Refill::Off {
+            let source = egui::ComboBox::from_id_salt("am_source")
+                .selected_text(source_label(cfg.source))
+                .width(1.25 * theme::tokens().field_sm)
+                .show_ui(ui, |ui| {
+                    for s in [RefillSource::View, RefillSource::Library] {
+                        ui.selectable_value(&mut cfg.source, s, source_label(s));
+                    }
+                });
+            super::a11y::combo(&source.response, tr("Refill source"), source_label(before.source));
+        }
         if ui
             .add_enabled(cfg.enabled, egui::Button::new(tr("⏭ Skip now")))
             .on_hover_text(tr("Start the transition to the next track right away"))
@@ -134,6 +196,10 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     } else {
         theme::tokens().dim
     }));
+    // Why: sync decisions, mix points, refill (rule 15).
+    for line in app.automix_details() {
+        ui.label(RichText::new(msg(&line)).small().color(theme::tokens().dim));
+    }
 }
 
 /// Right pane while the Queue tab is selected.
@@ -165,6 +231,24 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
         if ui.add_enabled(has, egui::Button::new(tr("Clear")).small()).clicked() {
             app.run("queue.clear", json!({}));
+        }
+        // Automix this list: the tracks the browser shows, in order or shuffled.
+        let view = !app.browser.rows.is_empty();
+        if ui
+            .add_enabled(view, egui::Button::new(tr("▶ Automix the list in view")).small())
+            .on_hover_text(tr("Replace the queue with the tracks the library shows and start automix"))
+            .clicked()
+        {
+            app.run("automix.start_list", json!({}));
+        }
+        if ui
+            .add_enabled(view, egui::Button::new(tr("🔀 Shuffle and automix")).small())
+            .on_hover_text(tr(
+                "Replace the queue with the tracks the library shows, shuffled, and start automix",
+            ))
+            .clicked()
+        {
+            app.run("automix.start_list", json!({"shuffle": true}));
         }
     });
 

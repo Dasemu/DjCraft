@@ -47,7 +47,9 @@ colour waveform; runs multi-threaded in the background while you play
 
 **Library** — SQLite database, folder scanning with tag reading (MP3/AAC/FLAC/OGG/WAV/AIFF/Opus/AC-3),
 playlists, history, ratings, instant search, **key-compatible** and **±BPM** filters, drag & drop to decks,
-cue points persist per track
+cue points persist per track. Library folders are checked again at start-up and every 15 minutes, only
+changed files are read, files that disappear are kept and marked missing (an unplugged drive loses nothing),
+and moved files keep their cues and playlists. See [docs/LIBRARY.md](docs/LIBRARY.md)
 
 **Control** — comprehensive keyboard shortcuts, **MIDI learn**, human-readable TOML mappings,
 generic 2-deck mapping included
@@ -60,6 +62,9 @@ snap to bar lines when the downbeat is known), memory cues and saved loops with 
 pad modes (hot cue, roll, slice, keys, saved loops). See [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
 **Queue and automix** — a prepare list, and automix with smooth, cut, fade and bass-swap transitions.
+Automix finds each track's mix points (skips silent heads and tails, finds fade-outs, starts on a bar),
+syncs tempo only within a set range (half and double tempo included), picks matching tracks by key, tempo
+and loudness when the queue runs dry, and plays a whole playlist with one click.
 See [docs/AUTOMIX.md](docs/AUTOMIX.md)
 
 **Library tools** — smart playlists, import from Rekordbox XML, iTunes XML, Serato crates and M3U, M3U8

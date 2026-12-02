@@ -17,6 +17,7 @@
 //! * musical key in standard and Camelot notation ([`key`])
 //! * a colour waveform overview with low/mid/high energy per bin ([`waveform`])
 //! * a loudness-based auto-gain value ([`loudness`])
+//! * where the music starts and ends and where to mix in and out ([`mix_points`])
 //!
 //! All analysis runs off the audio thread, typically in a `rayon` pool.
 
@@ -30,6 +31,7 @@ pub mod decode;
 pub mod downbeat;
 pub mod key;
 pub mod loudness;
+pub mod mix_points;
 pub mod stems;
 pub mod stft;
 pub mod tempo_map;
@@ -43,6 +45,7 @@ pub use bars::{BarInfo, BarSource};
 pub use bpm::BpmResult;
 pub use decode::DecodedAudio;
 pub use key::Key;
+pub use mix_points::MixPoints;
 pub use tempo_map::{TempoAnchor, TempoMap};
 pub use waveform::WaveformSummary;
 
@@ -82,6 +85,10 @@ pub struct TrackAnalysis {
     /// analyses from before bars were analysed; those read as "first beat, 4/4, guessed".
     #[serde(default)]
     pub bars: Option<BarInfo>,
+    /// Audible start and end, fade-out and suggested mix points (automix). Absent in analyses
+    /// from before mix points were measured.
+    #[serde(default)]
+    pub mix_points: Option<MixPoints>,
 }
 
 impl TrackAnalysis {
@@ -146,6 +153,13 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
         (Some(m), Some(b)) => Some(m.with_bars(*b)),
         (m, _) => m,
     };
+    // Automix: where the track starts and ends, aligned to the grid with its bars.
+    let mix_grid = match (&variable, grid, &bars) {
+        (Some(m), _, _) => Some(m.clone()),
+        (None, Some(g), Some(b)) => Some(g.with_bars(*b)),
+        (None, g, _) => g,
+    };
+    let mix_points = mix_points::detect(&mono, sr, mix_grid.as_ref());
     Ok(TrackAnalysis {
         duration_secs: audio.duration_secs(),
         sample_rate: sr,
@@ -160,6 +174,7 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
         waveform: wave,
         tempo_map: variable,
         bars,
+        mix_points,
     })
 }
 
