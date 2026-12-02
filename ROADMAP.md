@@ -41,13 +41,16 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
   from `.lrc` files (`docs/VIDEO.md`)
 - **Translations**: every interface string goes through craft-i18n with English keys; the key list
   for translators is `i18n/en/djcraft.tsv` (`docs/development.md`)
+- **Accessibility**: names, roles, values, keyboard operation, focus and announcements for every
+  control (`docs/ACCESSIBILITY.md`)
+- **Per-stem effects**: FX slots routed to chosen stems, a filter per stem (`docs/STEMS.md`)
 - **Never-crash lints**: `unwrap`, `expect`, `panic`, `todo`, `unimplemented` and `unreachable` are
   denied outside tests in every crate
 
 ## Next
 
 - **Beat grids**: downbeat and bar detection (bars are counted from the first beat today)
-- **Stems**: a neural separation backend behind the existing `StemSeparator` trait; per-stem FX
+- **Stems**: a neural separation backend behind the existing `StemSeparator` trait
 - **Video**: a real monitor list for the output window (egui exposes none today; placements are
   saved by position), word-level lyric timing
 - **Streaming**: AAC (the suite ships no AAC encoder yet)
@@ -66,7 +69,8 @@ DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, i
 - **Translations**: a DjCraft catalog in storytold/craft-i18n (the interface is English until one
   exists); error details from the lower crates are not translated yet
 - **Theme tokens**: colours come from tokens; sizes and fonts still to move
-- **Accessibility**: keyboard reach, roles and names for every control, contrast
+- **Accessibility**: a test with real screen readers on each system; remappable single-key
+  shortcuts; following the system's high-contrast, text-size and reduced-motion settings
 - **Web build** (`apps/djcraft-web`) once the engine has a Web Audio backend
 
 ## Non-goals

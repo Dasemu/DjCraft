@@ -39,6 +39,11 @@
   system language by default. No DjCraft translations exist yet, so the interface is English.
 - `unwrap`, `expect` and `panic` are compile errors outside tests; a failed thread start in the
   scanner or the silent audio driver is reported instead of aborting.
+- Accessibility: the window publishes an accessibility tree (names, roles, values, states), drawn
+  controls work from the keyboard, focus is visible and returns when a window closes, changes are
+  announced. Tab now moves focus between controls; F6 moves between decks and regions. Lit toggles
+  and pads show a bar besides their colour.
+- Per-stem effects: each deck FX slot can process chosen stems only, and each stem has a filter.
 - The default dark theme meets the contrast minimum: borders, the red status text and one pad
   colour are brighter.
 

@@ -68,7 +68,8 @@ de LEDs. De momento solo en Linux; en Windows y macOS la app lo dice en lugar de
 Ver [docs/HID.md](docs/HID.md)
 
 **Stems** — voz, batería, bajo y resto separados al cargar la pista, con ganancia, mute y solo por stem y
-acapella / instrumental con una pulsación. La separación es procesado de señal, no un modelo neuronal, así
+acapella / instrumental con una pulsación, y **efectos por stem**: cada ranura de FX puede actuar solo sobre
+los stems elegidos, con un filtro por stem. La separación es procesado de señal, no un modelo neuronal, así
 que hay algo de mezcla entre stems. Ver [docs/STEMS.md](docs/STEMS.md)
 
 **Efectos por plugin** — plugins de efecto CLAP en cualquier ranura de FX; si un plugin falla se puentea,
@@ -82,6 +83,10 @@ Ver [docs/VIDEO.md](docs/VIDEO.md)
 
 **Temas** — oscuro, club, claro y para daltonismo incluidos, y los tuyos como ficheros TOML con recarga en
 caliente. Ver [docs/THEMES.md](docs/THEMES.md)
+
+**Accesibilidad** — cada control tiene nombre, rol y valor para lectores de pantalla, se maneja con el
+teclado y muestra el foco; los cambios se anuncian. Aún sin probar con un lector de pantalla real. Ver
+[docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
 
 **Automatización** — cada acción es un comando registrado: mezclas guionizadas sin interfaz con
 `djcraft-cli run`, control de la app por un canal local, o un agente conectado con `djcraft-cli mcp` con

@@ -79,7 +79,8 @@ output. Linux only for now; Windows and macOS say so instead of showing an empty
 [docs/HID.md](docs/HID.md)
 
 **Stems** — vocals, drums, bass and other separated on load, with per-stem gain, mute and solo and
-one-press acapella / instrumental. The separation is signal processing, not a neural model, so expect
+one-press acapella / instrumental, and **per-stem effects**: route any FX slot to chosen stems only and
+filter each stem. The separation is signal processing, not a neural model, so expect
 bleed between stems. See [docs/STEMS.md](docs/STEMS.md)
 
 **Plugin effects** — CLAP effect plugins in any FX slot; a plugin that fails is bypassed, not fatal.
@@ -92,6 +93,10 @@ mixer with cut, fade, wipe, pattern and on-the-beat transitions, keys, overlay t
 
 **Themes** — dark, club, light and colour-blind themes built in, and your own as TOML files with live
 reload. See [docs/THEMES.md](docs/THEMES.md)
+
+**Accessibility** — every control has a name, role and value for screen readers, works from the keyboard
+and shows a focus ring; changes are announced. Not yet tested with a real screen reader. See
+[docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
 
 **Automation** — every action is a registered command: run scripted mixes headless with
 `djcraft-cli run`, drive the app over a local control channel, or connect an agent through
