@@ -20,6 +20,11 @@ const AUTOMATION_ONLY: &[(&str, &str)] = &[
     ("fx.plugin.list", "a query: Settings lists the plugins"),
     ("fx.plugin.state", "a query: the slot panel draws the plugin's state"),
     ("video.state", "a query: the video mixer window draws the same state"),
+    (
+        "video.lyrics.load",
+        "no panel control: lyrics load by themselves from the .lrc beside a track; this names another file",
+    ),
+    ("video.lyrics.clear", "no panel control: the karaoke switch hides lyrics; this forgets a deck's file"),
     ("deck.stem.state", "a query: the stem strip draws the same state"),
     ("deck.grid.get", "a query: the grid editor and the waveform draw the same grid"),
     ("hid.state", "a query: the HID tab draws the same state"),

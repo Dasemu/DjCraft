@@ -140,6 +140,8 @@ pub enum Action {
     VideoOutput,
     /// Link the video mix to the audio crossfader, or give it its own fader.
     VideoLink,
+    /// Show or hide the text overlay on the video output.
+    VideoOverlay,
     /// Mapping has no action (placeholder).
     None,
 }
@@ -273,6 +275,7 @@ impl Action {
             "video_transition" => Action::VideoTransition,
             "video_output" => Action::VideoOutput,
             "video_link" => Action::VideoLink,
+            "video_overlay" => Action::VideoOverlay,
             "none" => Action::None,
             _ => return None,
         })
@@ -325,6 +328,7 @@ mod tests {
             ("video_transition", Action::VideoTransition),
             ("video_output", Action::VideoOutput),
             ("video_link", Action::VideoLink),
+            ("video_overlay", Action::VideoOverlay),
         ] {
             assert_eq!(Action::parse(name, None, None, None), Some(a));
             assert!(!a.is_continuous());
