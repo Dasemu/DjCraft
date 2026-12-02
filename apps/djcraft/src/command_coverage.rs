@@ -14,6 +14,7 @@ const AUTOMATION_ONLY: &[(&str, &str)] = &[
     ("mixer.state", "a query: the panels draw the same state"),
     ("library.track", "a query: the browser draws the rows"),
     ("library.state", "a query: the browser draws the same state"),
+    ("library.folders", "a query: the Folders tab draws the same state"),
     ("queue.list", "a query: the Queue tab draws the list"),
     ("session.state", "a query for the whole session"),
     ("engine.stats", "a query: the top bar shows the load"),

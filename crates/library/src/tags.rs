@@ -31,6 +31,11 @@ pub struct FileTags {
 
 /// Read tags from a file. Never fails hard: missing tags yield defaults and the
 /// title falls back to the file stem.
+///
+/// A file can carry more than one tag (ID3v2 and ID3v1 in an MP3, RIFF INFO and ID3 in a WAV,
+/// ID3 and Vorbis comments in a FLAC): each field comes from the file's primary tag and, where
+/// that one leaves it empty, from the others. Duration and bitrate come from the audio
+/// properties, so they are known before analysis.
 pub fn read_tags(path: &Path) -> FileTags {
     let mut out = FileTags {
         title: path.file_stem().and_then(|s| s.to_str()).unwrap_or("Unknown").to_string(),
@@ -41,24 +46,31 @@ pub fn read_tags(path: &Path) -> FileTags {
     };
     let props = tagged.properties();
     out.duration_secs = props.duration().as_secs_f64();
-    out.bitrate_kbps = props.audio_bitrate();
-    let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
-    if let Some(tag) = tag {
-        if let Some(t) = tag.title() {
-            if !t.trim().is_empty() {
-                out.title = t.to_string();
-            }
-        }
-        out.artist = tag.artist().map(|s| s.to_string()).unwrap_or_default();
-        out.album = tag.album().map(|s| s.to_string()).unwrap_or_default();
-        out.genre = tag.genre().map(|s| s.to_string()).unwrap_or_default();
-        out.year = tag.year().map(|y| y as i32);
-        out.comment = tag.comment().map(|s| s.to_string()).unwrap_or_default();
-        out.bpm =
-            tag.get_string(&ItemKey::Bpm).and_then(|s| s.trim().parse::<f32>().ok()).filter(|b| *b > 0.0);
-        out.key =
-            tag.get_string(&ItemKey::InitialKey).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    out.bitrate_kbps = props.audio_bitrate().or(props.overall_bitrate()).filter(|b| *b > 0);
+    // The primary tag first, then the others.
+    let primary = tagged.primary_tag();
+    let mut tags: Vec<&lofty::tag::Tag> = primary.into_iter().collect();
+    tags.extend(tagged.tags().iter().filter(|t| Some(t.tag_type()) != primary.map(|p| p.tag_type())));
+    let text = |get: &dyn Fn(&lofty::tag::Tag) -> Option<String>| {
+        tags.iter().filter_map(|t| get(t)).map(|s| s.trim().to_string()).find(|s| !s.is_empty())
+    };
+    if let Some(t) = text(&|t| t.title().map(|s| s.to_string())) {
+        out.title = t;
     }
+    out.artist = text(&|t| t.artist().map(|s| s.to_string()))
+        .or_else(|| text(&|t| t.get_string(&ItemKey::AlbumArtist).map(str::to_string)))
+        .unwrap_or_default();
+    out.album = text(&|t| t.album().map(|s| s.to_string())).unwrap_or_default();
+    out.genre = text(&|t| t.genre().map(|s| s.to_string())).unwrap_or_default();
+    out.comment = text(&|t| t.comment().map(|s| s.to_string())).unwrap_or_default();
+    out.year = tags.iter().find_map(|t| t.year()).and_then(|y| i32::try_from(y).ok()).filter(|y| *y > 0);
+    // ID3v2 `TBPM` and MP4 `tmpo` are read as the integer BPM; Vorbis comments and iTunes
+    // freeform atoms as `Bpm`.
+    out.bpm = text(&|t| t.get_string(&ItemKey::Bpm).map(str::to_string))
+        .or_else(|| text(&|t| t.get_string(&ItemKey::IntegerBpm).map(str::to_string)))
+        .and_then(|s| s.parse::<f32>().ok())
+        .filter(|b| b.is_finite() && *b > 0.0);
+    out.key = text(&|t| t.get_string(&ItemKey::InitialKey).map(str::to_string));
     out
 }
 

@@ -27,6 +27,7 @@ pub fn all() -> impl Iterator<Item = &'static CommandSpec<Session>> {
         .chain(crate::video_fx::COMMANDS.iter())
         .chain(crate::language::COMMANDS.iter())
         .chain(crate::stem_fx::COMMANDS.iter())
+        .chain(crate::library_folders::COMMANDS.iter()) // Library folders
 }
 
 /// A session command by id.
@@ -693,6 +694,7 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
                 (Some(id), None) => {
                     let row = s.library.lock().track(id).map_err(|e| e.to_string())?;
                     let row = row.ok_or_else(|| en!("no track with id {id} in the library", id = id))?;
+                    crate::library_folders::check_present(s, &row)?; // Library folders
                     s.load_row_to_deck(d, &row);
                 }
                 (None, Some(path)) => s.load_path_to_deck(d, &path),
@@ -710,9 +712,10 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
         enabled: always,
         run: |s, a| {
             let d = a.deck("deck")?;
-            if s.browser.selected.and_then(|i| s.browser.rows.get(i)).is_none() {
+            let Some(row) = s.browser.selected.and_then(|i| s.browser.rows.get(i)).cloned() else {
                 return Err(en!("no track is selected in the library"));
-            }
+            };
+            crate::library_folders::check_present(s, &row)?; // Library folders
             s.load_selected_to_deck(d);
             load_outcome(s, d)
         },
@@ -1182,6 +1185,13 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             match a.opt_path("path") {
                 Some(p) => {
                     let p = s.access.read(&p)?;
+                    // Library folders: a known folder that is not there is offline, not wrong.
+                    if !p.is_dir() && s.browser.roots.iter().any(|r| std::path::Path::new(r) == p) {
+                        return Err(en!(
+                            "the library folder {path} is not available: is its drive connected? Its tracks are kept",
+                            path = p.display()
+                        ));
+                    }
                     if !p.is_dir() {
                         return Err(en!("{path} is not a folder", path = p.display()));
                     }

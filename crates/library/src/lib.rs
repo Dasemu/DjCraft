@@ -14,6 +14,7 @@
 
 pub mod build_info;
 pub mod db;
+pub mod folders; // Library folders: missing tracks, relinking, folder tree
 pub mod import;
 pub mod model;
 pub mod paths;
@@ -25,6 +26,7 @@ pub mod tempo_maps;
 pub mod video;
 
 pub use db::Library;
+pub use folders::{FolderNode, FolderStats};
 pub use model::{Playlist, SortBy, TrackQuery, TrackRow};
-pub use scanner::{ScanEvent, Scanner};
+pub use scanner::{ScanEvent, ScanProgress, Scanner};
 pub use smart::{Field, Operator, Rule, SmartPlaylist};

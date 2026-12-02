@@ -151,6 +151,7 @@ pub fn track(r: &TrackRow) -> Value {
         "rating": r.rating,
         "play_count": r.play_count,
         "analyzed": r.analyzed,
+        "missing": r.missing, // Library folders
     })
 }
 
@@ -165,6 +166,12 @@ pub fn library(s: &Session) -> Value {
         "selected": s.browser.selected.map(|i| i + 1),
         "rows": s.browser.rows.iter().take(200).map(track).collect::<Vec<_>>(),
         "row_count": s.browser.rows.len(),
+        // Library folders: rows matching the query in all (more than `row_count` when capped),
+        // missing tracks, the folders and the last scan.
+        "matching": s.browser.folders.matching,
+        "missing": s.browser.folders.missing_total,
+        "folders": crate::library_folders::folders_json(s, false),
+        "last_scan": s.browser.folders.progress,
         "playlists": s.browser.playlists.iter().map(|p| json!({"id": p.id, "name": p.name})).collect::<Vec<_>>(),
         "queue": s.queue.rows.iter().map(track).collect::<Vec<_>>(),
         "automix": {"enabled": s.config.automix.enabled, "status": s.automix_status()},

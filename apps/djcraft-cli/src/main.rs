@@ -265,16 +265,24 @@ fn scan(folders: &[PathBuf], db: Option<&Path>, quiet: bool) -> Result<(), Strin
     let mut failures = 0usize;
     for event in rx.iter() {
         match event {
-            ScanEvent::Indexed { count } if !quiet => {
-                println!("{}", trn(count as u64, "indexed {n} file", "indexed {n} files"))
+            ScanEvent::Progress(p) if !quiet => {
+                println!("{}", trn(p.seen as u64, "found {n} file", "found {n} files"))
             }
-            ScanEvent::IndexDone { total, to_analyze } if !quiet => {
+            ScanEvent::Root { path, online: false } => {
+                eprintln!("{}", trf!("{path}: not available; its tracks are kept as they were", path = path));
+            }
+            ScanEvent::IndexDone { total, to_analyze, progress: p } if !quiet => {
                 println!(
                     "{}",
                     trnf!(
                         total,
-                        "indexed {n} file, analysing {analyse}",
-                        "indexed {n} files, analysing {analyse}",
+                        "indexed {n} file ({new} new, {updated} changed, {unchanged} unchanged, {missing} missing, {relinked} moved), analysing {analyse}",
+                        "indexed {n} files ({new} new, {updated} changed, {unchanged} unchanged, {missing} missing, {relinked} moved), analysing {analyse}",
+                        new = p.new,
+                        updated = p.updated,
+                        unchanged = p.unchanged,
+                        missing = p.missing,
+                        relinked = p.relinked,
                         analyse = to_analyze
                     )
                 );

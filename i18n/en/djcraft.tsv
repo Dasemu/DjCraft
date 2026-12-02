@@ -70,12 +70,14 @@
 #@msg	`{key}` must be a number from 0 to 1024	
 #@msg	`{key}` must be a number from 0 to 600	
 #@msg	`{key}` must be a number from {min} to {max}	
+#@msg	`{key}` must be a whole number from {min} to {max}	
 #@msg	`{key}` must be one of {values}	
 #@msg	`{name}` must be 1 or more	
 #@msg	`{name}` must be a non-empty path of at most {MAX_STRING} bytes	
 #@msg	`{name}` must be at most {MAX_JSON} bytes of JSON	
 #@msg	`{name}` must be text of at most {MAX_STRING} bytes	
 #@msg	`{name}` must be {kind}	
+#	A check finds new, changed, moved and missing files. Unchanged files are skipped, so it is quick.	
 #	a deck's FX unit or the master FX unit	
 #@msg	a grid keeps at least one anchor	
 #	A hot cue pad: sets the cue if empty, otherwise jumps to it (previews while held when stopped).	
@@ -113,8 +115,10 @@
 #	Add	
 #	add (true) or remove (false) `stem`; leave out to toggle	
 #	Add a folder to the library and scan it (all library folders when `path` is left out). Offline sessions wait for the scan unless `wait` is false.	
+#	Add a folder with music: DjCraft lists every track in it, keeps the list in its library database and checks the folder for new music.	
 #	Add a library track to a playlist.	
 #	Add a library track to the end of the queue (`next`: to the front).	
+#	Add a music folder	
 #	Add an anchor: pin the nearest beat to the playhead (put the playhead on a beat first)	
 #	Add folder…	
 #	Add grid anchor	
@@ -134,7 +138,7 @@
 #	Album	
 #	All	
 #	all	
-#	All folders	
+#	All folders ({count})	
 #	All plugin parameters	
 #	All tracks ({count})	
 #	All: effect {slot} processes every stem, deck {deck}	
@@ -175,6 +179,7 @@
 #	auto, or a language code from language.list	
 #	auto, steady or variable	
 #	Automatic (system: {language})	
+#	Automatic checks	
 #@msg	automation path rejected: {describe}	
 #@msg	automation path rejected: {e}	
 #@msg	automation path rejected: {why}	
@@ -186,6 +191,7 @@
 #	Automix: next track	
 #@msg	Automix: skipping to the next track	
 #@msg	Automix: track not found in the library, skipped	
+#	available	
 #	B: crossfader side B, deck {deck}	
 #	back to 100 %	
 #	Back to the original tempo.	
@@ -272,6 +278,7 @@
 #@msg	cannot create {dir}: {e}	
 #@msg	Cannot go live: {e}	
 #@msg	cannot list HID devices: {e}	
+#@msg	Cannot load {title}: its file is missing ({path}). Connect its drive or rescan its folder.	
 #@msg	cannot move the grid	
 #@msg	cannot read the lyrics file: {e}	
 #@msg	Cannot record: {e}	
@@ -297,13 +304,16 @@
 #	Channel filter	
 #	Channel VU	
 #	Channels	
+#	Check every	
+#	Check the folders when DjCraft starts	
+#@msg	Checking library folders…	
 #	Choose effect	
 #	Choose how the crossfader blends: equal_power (smooth), linear or sharp (cut).	
 #	Choose how the deck uses its timecode input: internal (own transport), absolute (speed and needle position; needs the DjCraft timecode signal), relative (speed and direction) or through (the input audio replaces the track).	
 #	Choose the deck that MIDI learn and output learn bind next.	
 #	Choose the effect of a slot.	
 #	Choose what the performance pads do.	
-#	Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder (empty = all), and the key and tempo matches against the focused deck.	
+#	Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder or one of its subfolders (empty = all), only missing tracks, and the key and tempo matches against the focused deck.	
 #	Choose which stems an FX slot of a deck processes: `stems` is `all` or a list such as `vocals,drums`; or give one `stem` to add it to (`on` true) or take it out of (`on` false) the slot's stems; without `on` it toggles, and from `all` it selects just that stem. The other stems pass the slot dry and tails ring out. Without stems (separation off, not ready or failed) the slot processes the whole deck signal. Routing resets when a track loads.	
 #	Circle	
 #	CLAP effect plugins can be loaded into deck and master effect slots. Plugins run inside DjCraft: a plugin that crashes takes DjCraft with it. Plugin windows are not shown; parameters are edited in the slot.	
@@ -443,6 +453,9 @@
 #	Delete smart playlist	
 #	Delete the anchor nearest the playhead	
 #	Delete the separated tracks kept on disk (they are separated again when needed).	
+#	Delete the tracks whose file is missing (all, or under `folder`) from the library, with their cues, playlist entries and history. Scans never do this on their own.	
+#@plural	Delete {n} track whose file is missing from the library?|Delete {n} tracks whose files are missing from the library?	
+#@plural	Delete {n} track|Delete {n} tracks	
 #	Depth	
 #	descending	
 #	Description	
@@ -539,6 +552,8 @@
 #	Fade out / fade in	
 #	fader position	
 #	Feedbk	
+#	file missing	
+#	File missing: {path}. Connect its drive or rescan its folder.	
 #	file or folder to import	
 #	File size	
 #	file to write	
@@ -666,10 +681,9 @@
 #@msg	Importing {label}…	
 #	IN	
 #	IN: loop in, deck {deck}	
+#	include the subfolders (from the paths in the library)	
 #	Incomplete rules are ignored. Days: Added/Last played use days ago; "never" works for Last played.	
 #	Index	
-#@msgplural	Indexed {n} file…|Indexed {n} files…	
-#@msg	Indexed {total}, analysing {to_analyze}…	
 #	Input	
 #	Input channels	
 #	Input device	
@@ -710,7 +724,9 @@
 #	Jump to the cue point and play.	
 #	Karaoke lyrics	
 #	kbit/s (moved to the nearest one the format offers)	
+#	keep (default) or remove its tracks	
 #	Keep a hidden playhead running under loops, scratches and reverse.	
+#	Keep its tracks	
 #	Keep the key when the tempo changes.	
 #	KEY	
 #	Key	
@@ -770,9 +786,13 @@
 #	level {level} dBFS	
 #	Level, deck {deck}	
 #	Library	
-#	library folder	
+#@msg	Library folder not available: {path}. Its tracks are kept as they were; connect the drive and rescan.	
+#	library folder, as library.folders lists it	
 #	library folder; empty for all	
+#	Library folders	
+#@msg	Library folders scanned: {new} new, {updated} changed, {missing} missing, {restored} back, {relinked} moved; analysing {to_analyze}	
 #	Library height	
+#	Library sidebar	
 #	Library state	
 #	library track id	
 #@msg	library: {e}	
@@ -906,6 +926,7 @@
 #	milliseconds	
 #	milliseconds to move by (negative: earlier)	
 #	Minimum input level accepted as timecode. Lower it for quiet phono-level inputs.	
+#	Minutes between two checks	
 #@msg	minutes must be between 0 and {MAX_MINUTES}	
 #@msg	missing parameter `{name}`	
 #@msg	missing required parameter `{name}` ({describe})	
@@ -922,6 +943,7 @@
 #@msg	mode device needs a `name`	
 #	Mode, signal, speed and (absolute mode) needle position with its confidence and the detected wiring of a deck, plus the audio input's rate, latency and xruns.	
 #	More	
+#	More subfolders than can be listed: search to narrow it down.	
 #	most rows returned (default 200)	
 #	Mount point	
 #	mount point, such as /live	
@@ -1009,6 +1031,7 @@
 #@msg	no LED search is running (hid.led.start)	
 #	No MIDI or HID controller (click to set up)	
 #@msg	no MIDI output is connected	
+#	No music folders yet. Add one and DjCraft lists every track in it.	
 #@msg	no permission to write {path}: choose a folder you can write to	
 #	No playlists yet	
 #@msg	no render is running	
@@ -1035,12 +1058,15 @@
 #	No track loaded — drag a track here or press Enter	
 #@msg	no track with id {id}	
 #@msg	no track with id {id} in the library	
+#	No tracks match	
 #	Noise blocks	
 #	None	
 #	none	
 #	None (no input)	
 #	not an effect: not supported	
+#	not available	
 #	Not available: {e}	
+#	not checked yet	
 #	Not connected	
 #	Not every row fits this deck: choose the one to show	
 #	Not ready: {e}	
@@ -1077,6 +1103,8 @@
 #	Only show tracks within ±8% of the focused deck's BPM	
 #	only tempos within 8% of the focused deck's	
 #	only the nodes that take focus	
+#	only tracks whose file is missing	
+#	only under this folder (as library.folders lists it)	
 #	Open file…	
 #	Open HID device	
 #	Open or close the video output window (desktop app only).	
@@ -1238,20 +1266,23 @@
 #	Remember where the video output window is and how big (a window event, saved when the window closes or settings are next saved).	
 #	Remove	
 #	Remove a control (`input`) or an LED (`output`) from the active mapping by its number in hid.state (counting from 1).	
-#	Remove a folder from the library (its files stay on disk); `path` is the folder as library.state lists it.	
+#	Remove a folder from the library (its files stay on disk). `tracks`: keep (default) leaves its tracks in the library; remove deletes them with their cues, playlist entries and history.	
 #	Remove a folder you added from the plugin search (1 = the first), then scan again.	
 #	Remove a HID binding	
 #	Remove binding {n}: {action}	
 #	Remove control binding `index` (1 = the first) from the mapping.	
 #	Remove every feedback output from the mapping.	
-#	Remove from library	
+#	Remove from library…	
 #	Remove from playlist	
 #	Remove from queue	
 #	Remove from the queue	
 #	Remove from this playlist	
 #	Remove input {n}: {action}	
+#@plural	Remove its {n} track|Remove its {n} tracks	
 #	Remove library folder	
 #	Remove MIDI binding	
+#	Remove missing tracks	
+#	Remove missing tracks…	
 #	Remove plugin folder	
 #	Remove queue entry `index` (1 = first).	
 #	Remove remembered output window placement number `index` (1 is the oldest).	
@@ -1259,6 +1290,7 @@
 #	Remove rule {n}	
 #	Remove the plugin from an effect slot; the slot returns to its built-in effect.	
 #	Remove this folder from the plugin search	
+#	Remove {folder} from the library?	
 #@msgplural	Removed {n} missing track|Removed {n} missing tracks	
 #	Rename	
 #	Rename playlist	
@@ -1274,6 +1306,7 @@
 #	Rescan & analyse	
 #	Rescan audio inputs	
 #	Rescan devices	
+#	Rescan this folder	
 #	Reset	
 #	Reset clip light	
 #	Reset MIDI mapping	
@@ -1344,6 +1377,9 @@
 #@msg	Scan cancelled	
 #	Scan folder	
 #	Scan for plugins	
+#	scanning	
+#@msg	Scanning library folders: {seen} files, {new} new, {updated} changed, {missing} missing	
+#	Scanning your music folders…	
 #@msg	Scanning…	
 #	SCRATCH	
 #	Scratch speed	
@@ -1417,8 +1453,10 @@
 #	Shift+F10: menu (load, stop, loop, volume)	
 #	Show a deck section	
 #	Show a tab of the library sidebar: playlists, folders, history, sampler or queue.	
+#	Show all tracks	
 #	Show artist and title on the output	
 #	Show effects	
+#	Show missing tracks	
 #	Show or hide the About window.	
 #	Show or hide the effects row and the beat grid editor row of a deck panel, and set how many seconds of waveform it shows.	
 #	Show or hide the MIDI window.	
@@ -1436,6 +1474,7 @@
 #	Show the lyrics line of the playing track	
 #	Show the text	
 #	Show the video output window full screen on the screen it is on (desktop app only; opens the window).	
+#	Showing {shown} of {total} tracks: search or pick a folder to see the rest	
 #	Shuffle the track list in view	
 #	Side A	
 #	side a (left of the crossfader) or b	
@@ -1532,6 +1571,7 @@
 #	stream name	
 #	Stream the master to {url}\nClick to go live. Configure in Settings → Broadcast.	
 #	Stream title	
+#	Subfolders of {folder}	
 #	Swap L/R	
 #	swap left and right	
 #	Switch an effect slot on or off.	
@@ -1589,6 +1629,7 @@
 #@msg	The description cannot contain line breaks or control characters.	
 #@msg	the disk is full: {path} needs about {size} of free space	
 #	The DjCraft timecode signal lets a record, CD or file control a deck. Save it to a WAV file, then burn it to a CD, play it from a media player, or have it cut to vinyl. Commercial timecode records work in relative mode only; absolute mode needs this signal.	
+#@plural	The files stay on disk. Its {n} track can stay in the library (with cues, ratings and playlists) or be removed with them.|The files stay on disk. Its {n} tracks can stay in the library (with cues, ratings and playlists) or be removed with them.	
 #	the first byte of every report is a report id	
 #@msg	the focused deck has no tempo to match	
 #@msg	the folder for {path} does not exist	
@@ -1599,6 +1640,8 @@
 #@msg	The host name cannot contain spaces.	
 #	The languages the interface can be shown in, the setting and the language in use.	
 #	The LED that is lit belongs to the state: bind it in the active mapping.	
+#@msg	the library folder {path} is not available: is its drive connected? Its tracks are kept	
+#	The library folders with their track and missing counts and status (online, offline, scanning, unknown); `tree` adds each folder's subfolders.	
 #@msg	the mapping has {n} bindings	
 #	The mapping is for another device; its controls are not active.	
 #@msg	The mount point may only contain letters, digits and - . _ ~ / (no spaces).	
@@ -1642,6 +1685,7 @@
 #	The window is smaller than {width} × {height} points: the decks scroll	
 #	The window's accessibility tree, as screen readers get it: each node's role, name, value, states (pressed, checked, disabled, expanded, selected, live), whether it is editable, adjustable and focusable, and its bounds in points. `flat` lists the nodes without nesting; `focusable` keeps only the nodes that take keyboard focus (and implies `flat`).	
 #	the words	
+#	Their cues, ratings, playlist entries and history are deleted too. Files are not touched. If a drive is only unplugged, connect it and rescan instead.	
 #	Theme	
 #@msg	Theme `{theme}` not found; using {default}	
 #@msg	Theme exported to {path}	
@@ -1834,6 +1878,7 @@
 #	yes / no	
 #	Yes, bind it	
 #	Your folders	
+#	Your library is empty	
 #	{action}: {title}	
 #	{bitrate} kbps	
 #	{codec} {bitrate} kbps · sending {rate} kbps\nSent: {sent} · buffered: {buffered}\n	
@@ -1847,7 +1892,10 @@
 #	{device} ({channels} ch)	
 #	{device} · {rate} Hz · {channels} ch · {state} · xruns {xruns}	
 #	{device} · {rate} Hz · {channels} channels	
+#	{folder} ({count})	
 #@msg	{folder} is not a folder	
+#	{folder}: {count} tracks	
+#	{folder}: {summary}	
 #	{frames} samples	
 #	{frames} samples ({ms} ms)	
 #	{h}p	
@@ -1857,6 +1905,9 @@
 #	{kind} ch{channel} #{number} {mode} [shift]	
 #	{label}: stem effects, deck {deck}	
 #	{label}: {mode} pad {n}, deck {deck}	
+#	{list} scroll bar	
+#	{mark}{tracks} tracks · {missing} missing · {status}	
+#	{mark}{tracks} tracks · {status}	
 #	{mode}\nClick to cycle internal → absolute (DjCraft timecode) → relative → through.\n{signal}	
 #	{mode}: timecode control, deck {deck}	
 #	{name} (file)	
@@ -1867,11 +1918,13 @@
 #@plural	{n} control|{n} controls	
 #@plural	{n} could not be used|{n} could not be used	
 #@plural	{n} mapped output|{n} mapped outputs	
+#@plural	{n} missing track: list it|{n} missing tracks: list them	
 #@plural	{n} plugin found ({loaded} loaded in the last scan, {cached} from the cache)|{n} plugins found ({loaded} loaded in the last scan, {cached} from the cache)	
 #@plural	{n} semitone down|{n} semitones down	
 #@plural	{n} semitone up|{n} semitones up	
 #@plural	{n} track matches|{n} tracks match	
 #@plural	{n} track queued|{n} tracks queued	
+#@msgplural	{n} track's file was not found: it is marked missing and kept (Folders → Remove missing tracks deletes it)|{n} tracks' files were not found: they are marked missing and kept (Folders → Remove missing tracks deletes them)	
 #@plural	{n} track, {time}|{n} tracks, {time}	
 #@plural	{n} track|{n} tracks	
 #	{n}. {title}, {artist}	
@@ -1880,6 +1933,7 @@
 #	{param}: effect {slot}	
 #	{param}: effect {slot}, {owner}	
 #@msg	{path} is not a folder	
+#@msg	{path} is not a library folder	
 #@msg	{path} is on a read-only disk	
 #	{percent} %	
 #	{percent} % played	
@@ -1917,6 +1971,9 @@
 #	{step}: raise the segment tempo, deck {deck}	
 #	{title}, deck {deck}	
 #	{title}, {artist}	
+#	{tracks} tracks, {missing} missing, {status}	
+#	{tracks} tracks, {status}	
+#	{track}, file missing	
 #	{track}, key compatible	
 #	{track}, {deck}	
 #	{value} %	
@@ -1931,6 +1988,8 @@
 #	♯ Key match	
 #	⚙ Settings	
 #	⚠ No video: {e}	
+#@plural	⚠ {n} missing track|⚠ {n} missing tracks	
+#	➕ Add a music folder…	
 #	➕ Add music folder…	
 #	⟳ Rescan all	
 #	⬇ Import…	
@@ -1958,8 +2017,8 @@
 #	Folder the server may read from (required, repeatable)	
 #	Folder the server may write to (required, repeatable)	
 #	Folders to scan recursively	
-#@plural	indexed {n} file, analysing {analyse}|indexed {n} files, analysing {analyse}	
-#@plural	indexed {n} file|indexed {n} files	
+#@plural	found {n} file|found {n} files	
+#@plural	indexed {n} file ({new} new, {updated} changed, {unchanged} unchanged, {missing} missing, {relinked} moved), analysing {analyse}|indexed {n} files ({new} new, {updated} changed, {unchanged} unchanged, {missing} missing, {relinked} moved), analysing {analyse}	
 #	Length in minutes (up to 120)	
 #	library  {path}	
 #	Library database (default: a fresh in-memory library)	
@@ -1993,6 +2052,7 @@
 #@msgplural	{n} command failed|{n} commands failed	
 #@plural	{n} command|{n} commands	
 #	{path}\n  duration {duration} s · {rate} Hz\n  tempo    {tempo}\n  bars     {bars}\n  key      {key}\n  gain     {gain} dB	
+#	{path}: not available; its tracks are kept as they were	
 #	{path}: {minutes} min of DjCraft timecode at {rate} Hz ({frames} frames; the first {lead_in} s are the lead-in)	
 #	{per} beats to the bar, first downbeat at {secs} s ({percent}% sure)	
 # ---- end djcraft-cli ----

@@ -243,6 +243,29 @@ fn windows() -> Vec<WindowCase> {
             |a| a.video.show_mixer,
         ),
         (
+            // Library folders: the confirmation before missing tracks are deleted.
+            "Remove missing tracks",
+            |r| {
+                {
+                    let mut lib = r.app.session.library.lock();
+                    let (id, _) = lib
+                        .upsert_track(std::path::Path::new("gone.wav"), &Default::default(), 1, 1)
+                        .expect("track");
+                    lib.set_missing(id, true).expect("mark missing");
+                }
+                r.app.run("library.tab", json!({"tab": "folders"}));
+                r.app.refresh_browser();
+                r.frame(vec![]);
+                let id = r.find("Remove missing tracks").and_then(|n| n["id"].as_u64()).expect("the button");
+                r.frame(vec![Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                    action: egui::accesskit::Action::Click,
+                    target: egui::accesskit::NodeId(id),
+                    data: None,
+                })]);
+            },
+            |a| a.browser_ui.folders.is_confirming(),
+        ),
+        (
             "Smart playlist",
             |r| {
                 let id = r.find("⚡").and_then(|n| n["id"].as_u64()).expect("the new smart playlist button");
@@ -398,6 +421,52 @@ fn track_rows_are_table_rows_with_named_cells_and_the_keyboard_moves_the_selecti
     let f = r.focused().expect("a row has focus");
     assert_eq!(f["role"], json!("Row"));
     assert_eq!(f["states"]["selected"], json!(true), "focus moved with the selection");
+}
+
+/// Library folders: an empty library offers its first step, a missing track says so in its row's
+/// name (not by colour alone), and the Folders tab names each folder with its counts and status.
+#[test]
+fn an_empty_library_a_missing_track_and_the_folders_tab_are_named() {
+    let mut r = rig(2);
+    let add =
+        r.find(djcraft_i18n::tr("Add a music folder")).expect("the empty library offers to add a folder");
+    assert_eq!(add["focusable"], json!(true), "keyboard reachable");
+
+    let root = std::path::PathBuf::from("music");
+    {
+        let mut lib = r.app.session.library.lock();
+        lib.add_root(&root).expect("root");
+        for name in ["alpha", "beta"] {
+            lib.upsert_track(&root.join(format!("{name}.wav")), &Default::default(), 1, 1).expect("track");
+        }
+        let gone = lib.track_by_path(&root.join("beta.wav")).expect("query").expect("track").id;
+        lib.set_missing(gone, true).expect("mark missing");
+    }
+    r.app.run("library.tab", json!({"tab": "folders"}));
+    r.app.refresh_browser();
+    for _ in 0..3 {
+        r.frame(vec![]);
+    }
+    let nodes = r.nodes();
+    let rows: Vec<String> = nodes.iter().filter(|n| n["role"] == json!("Row")).map(name_of).collect();
+    assert_eq!(rows.len(), 2);
+    let missing = djcraft_i18n::tr("file missing");
+    assert_eq!(rows.iter().filter(|n| n.contains(missing)).count(), 1, "{rows:?}");
+    let folder = r.find("music:").expect("the folder is named first");
+    assert!(name_of(&folder).contains("1 missing"), "{}", name_of(&folder));
+    // Still every focusable control named, and no name repeated.
+    let focusable = focusable(&nodes);
+    let unnamed: Vec<String> = focusable
+        .iter()
+        .filter(|n| n["role"] == json!("Unknown") || name_of(n).trim().is_empty())
+        .map(|n| format!("{} at {}", n["role"], n["bounds"]))
+        .collect();
+    assert!(unnamed.is_empty(), "controls without a role or a name: {unnamed:?}");
+    let mut seen = std::collections::BTreeMap::new();
+    for n in &focusable {
+        *seen.entry(name_of(n)).or_insert(0) += 1;
+    }
+    assert!(seen.values().all(|c| *c == 1), "{:?}", seen.iter().filter(|(_, c)| **c > 1).collect::<Vec<_>>());
 }
 
 /// Keyboard ways into what the mouse reaches by right-click: every context menu in the panels is

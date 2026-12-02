@@ -99,9 +99,12 @@ fn load_inner(req: LoadRequest) -> LoadResult {
         }
     };
 
-    // Reuse stored analysis when available; otherwise analyse now.
+    // Reuse stored analysis when available; otherwise analyse now. Library folders: a file whose
+    // size or modification time differs from the library's was changed since it was analysed.
+    let unchanged =
+        |row: &TrackRow| djcraft_library::scanner::file_stamp(&req.path) == Some((row.file_size, row.mtime));
     let (analysis, fresh) = match (&req.row, &req.waveform) {
-        (Some(row), Some(wave)) if row.analyzed => (
+        (Some(row), Some(wave)) if row.analyzed && unchanged(row) => (
             TrackAnalysis {
                 duration_secs: audio.duration_secs(),
                 sample_rate: audio.sample_rate,
