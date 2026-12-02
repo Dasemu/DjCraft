@@ -87,6 +87,12 @@ fn track(t: Node, path: PathBuf) -> ImportedTrack {
         key: Some(text(t, "Tonality")).filter(|k| !k.is_empty()),
         rating: num(t, "Rating").map(|r| (r / 51.0).round().clamp(0.0, 5.0) as u8),
         first_beat: tempo.and_then(|n| num(n, "Inizio")).filter(|s| *s >= 0.0),
+        // `Battito` is the beat of the bar the first marker sits on, `Metro` the metre ("4/4").
+        first_beat_in_bar: tempo.and_then(|n| {
+            let beat = num(n, "Battito")?;
+            let per = n.attribute("Metro").and_then(|m| m.split('/').next()?.trim().parse::<u32>().ok())?;
+            (beat >= 1.0 && beat <= f64::from(per)).then_some((beat as u32, per))
+        }),
         cues: marks_to_cues(&marks),
     }
 }
@@ -241,6 +247,7 @@ mod tests {
         assert_eq!(t.rating, Some(4));
         assert_eq!(t.comment, "nice");
         assert_eq!(t.first_beat, Some(0.123));
+        assert_eq!(t.first_beat_in_bar, Some((1, 4)));
         let c = t.cues.as_ref().unwrap();
         assert_eq!(c.cue_secs, Some(0.5));
         assert_eq!(c.hot_cues, vec![Some(10.0), None, Some(20.0)]);

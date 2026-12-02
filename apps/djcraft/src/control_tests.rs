@@ -191,8 +191,19 @@ fn with_roots_the_channel_stays_inside_them() {
         assert!(why.contains("outside the write roots"), "{path}: {why}");
     }
     assert!(!r.outside.join("rec.wav").exists());
+    // The file is written in the background (this session is live): wait for the job.
     r.allowed("dvs.timecode.generate", json!({"path": s(&r.write.join("tc.wav")), "minutes": 0.01}));
+    let start = Instant::now();
+    while r.control("dvs.timecode.state", json!({}))["result"]["state"] != json!("done") {
+        r.app.session.tick();
+        assert!(start.elapsed() < Duration::from_secs(20), "the timecode job did not finish");
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(r.write.join("tc.wav").exists(), "timecode inside the write root is written");
+    assert!(!r.write.join("tc.wav.djcraft-partial").exists(), "no temporary file is left");
+    // Nothing runs now, so there is nothing to cancel.
+    let why = r.refused("dvs.timecode.cancel", json!({}));
+    assert!(why.contains("no timecode file"), "{why}");
     assert!(!r.outside.join("rec.wav").exists() && !r.read.join("rec.wav").exists());
     r.allowed("record.toggle", json!({"path": s(&in_out)}));
     r.allowed("record.toggle", json!({}));

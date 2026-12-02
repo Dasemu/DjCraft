@@ -76,6 +76,45 @@ impl Deck {
         bpm
     }
 
+    /// Beats in a bar of the grid (4 without a grid).
+    #[inline]
+    pub fn beats_per_bar(&self) -> u32 {
+        self.grid.as_deref().map(|g| g.beats_per_bar()).unwrap_or(4)
+    }
+
+    /// Phase within the bar at beat position `beat` (0 without a grid): beat 1 of the bar is 0.
+    #[inline]
+    pub(super) fn bar_phase_of_beat(&self, beat: f64) -> f64 {
+        match self.grid.as_deref() {
+            Some(g) => g.beat_in_bar(beat) / f64::from(g.beats_per_bar()),
+            None => 0.0,
+        }
+    }
+
+    /// Beat position of the bar line at or before `beat` (`beat` itself without a grid).
+    #[inline]
+    pub(super) fn bar_start_beat(&self, beat: f64) -> f64 {
+        self.grid.as_deref().map(|g| g.bar_start_at_or_before(beat)).unwrap_or(beat)
+    }
+
+    /// The beat number that is beat 1 of a bar, reduced to `0..beats_per_bar` (0 without a grid):
+    /// the origin bars are counted from.
+    #[inline]
+    pub(super) fn bar_origin(&self) -> f64 {
+        self.grid.as_deref().map(|g| g.bar_offset() as f64).unwrap_or(0.0)
+    }
+
+    /// Whether `beats` is a whole number of bars (at least one) of a grid whose bar lines are
+    /// known (detected, imported or set); with a guessed bar position loops and jumps keep
+    /// snapping to beats only.
+    #[inline]
+    pub(super) fn is_whole_bars(&self, beats: f64) -> bool {
+        let n = f64::from(self.beats_per_bar());
+        self.grid.as_deref().is_some_and(|g| !g.bars().is_guessed())
+            && beats.abs() >= n - 1e-9
+            && ((beats.abs() / n) - (beats.abs() / n).round()).abs() < 1e-9
+    }
+
     /// Phase within the beat at `frame` (0 without a grid).
     #[inline]
     pub(super) fn phase_at_frame(&self, frame: f64) -> f64 {
@@ -159,6 +198,119 @@ mod tests {
         d.seek(7.4 * SR as f64);
         d.set_cue_here();
         assert!((d.cue() - 7.125 * SR as f64).abs() < 1.0, "cue {}", d.cue() / SR as f64);
+    }
+
+    /// 120 BPM, beat 0 at 0 s; the bar lines are on beat numbers 1, 5, 9 (offset 1) at 4 or 3
+    /// beats to the bar.
+    fn barred_deck(beats_per_bar: u8, offset: u8) -> Deck {
+        use djcraft_analysis::{BarInfo, BarSource};
+        let mut t = Track::silent(60 * SR as usize, SR);
+        t.beatgrid = TempoMap::constant(120.0, 0.0).map(|m| {
+            Arc::new(m.with_bars(BarInfo {
+                beats_per_bar,
+                offset,
+                source: BarSource::Detected,
+                ..Default::default()
+            }))
+        });
+        let mut d = Deck::new(SR, 480);
+        d.load(Arc::new(t));
+        d
+    }
+
+    const BEAT: f64 = 24_000.0;
+
+    #[test]
+    fn bar_phase_and_published_metre_follow_the_grid_bars() {
+        let mut d = barred_deck(3, 1);
+        d.seek(1.0 * BEAT); // beat number 1 is beat 1 of a bar
+        assert!(d.bar_phase() < 1e-9);
+        d.seek(2.0 * BEAT);
+        assert!((d.bar_phase() - 1.0 / 3.0).abs() < 1e-9);
+        d.seek(0.0);
+        assert!((d.bar_phase() - 2.0 / 3.0).abs() < 1e-9, "the beat before beat 1 is the last of the bar");
+        let st = crate::state::DeckState::new();
+        d.publish(&st);
+        assert_eq!(st.beats_per_bar.load(std::sync::atomic::Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn whole_bar_loops_start_on_a_bar_line_when_quantised() {
+        let mut d = barred_deck(4, 1);
+        d.seek(7.3 * BEAT); // beat 3 of the bar that starts on beat number 5
+        d.auto_loop(4.0);
+        let ls = d.loop_state();
+        assert!((ls.start - 5.0 * BEAT).abs() < 1.0, "start {}", ls.start / BEAT);
+        assert!((ls.end - 9.0 * BEAT).abs() < 1.0);
+        d.exit_loop();
+        // Two beats are not whole bars: they start on the beat.
+        d.auto_loop(2.0);
+        assert!((d.loop_state().start - 7.0 * BEAT).abs() < 1.0);
+        d.exit_loop();
+        // Quantise off: the loop starts where the playhead is.
+        d.set_quantize(false);
+        d.seek(7.3 * BEAT);
+        d.auto_loop(4.0);
+        assert!((d.loop_state().start - 7.3 * BEAT).abs() < 1.0);
+    }
+
+    #[test]
+    fn bar_jumps_land_on_bar_lines_when_stopped_and_keep_the_place_when_playing() {
+        let mut d = barred_deck(4, 1);
+        d.seek(7.3 * BEAT);
+        d.beat_jump(8);
+        // 15.3 is nearest the bar line on beat 17.
+        assert!((d.position() - 17.0 * BEAT).abs() < 1.0, "stopped: {}", d.position() / BEAT);
+        d.beat_jump(-4);
+        assert!((d.position() - 13.0 * BEAT).abs() < 1.0);
+        // Not a whole number of bars: the same beat count as always.
+        d.seek(7.3 * BEAT);
+        d.beat_jump(2);
+        assert!((d.position() - 9.3 * BEAT).abs() < 1.0);
+        // Playing: the place in the bar is kept.
+        d.seek(7.3 * BEAT);
+        d.play();
+        d.beat_jump(4);
+        assert!((d.position() - 11.3 * BEAT).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_guessed_bar_position_keeps_beat_snapping() {
+        let mut d = Deck::new(SR, 480);
+        let mut t = Track::silent(60 * SR as usize, SR);
+        t.beatgrid = TempoMap::constant(120.0, 0.0).map(Arc::new); // bars guessed
+        d.load(Arc::new(t));
+        d.seek(7.3 * BEAT);
+        d.auto_loop(4.0);
+        assert!(
+            (d.loop_state().start - 7.0 * BEAT).abs() < 1.0,
+            "the loop starts on the beat, not a guessed bar"
+        );
+        d.exit_loop();
+        d.seek(7.3 * BEAT);
+        d.beat_jump(8);
+        assert!((d.position() - 15.3 * BEAT).abs() < 1.0);
+    }
+
+    #[test]
+    fn slicer_windows_start_on_bar_lines() {
+        let mut d = barred_deck(4, 1);
+        d.seek(6.5 * BEAT); // bars start on 1, 5, 9, 13: the 8-beat window is [1, 9)
+        d.update_slicer();
+        assert_eq!(d.slicer_window(), 1.0);
+        assert_eq!(d.current_slice(), Some(5));
+        d.seek(9.2 * BEAT);
+        d.update_slicer();
+        assert_eq!(d.slicer_window(), 9.0);
+        assert_eq!(d.current_slice(), Some(0));
+        // Waltz time: the window is three bars and slice 0 is beat 1 of a bar.
+        let mut w = barred_deck(3, 2);
+        w.seek(3.5 * BEAT); // bar lines on 2, 5, 8, 11
+        w.update_slicer();
+        assert_eq!((w.slicer_window(), w.current_slice()), (2.0, Some(1)));
+        w.seek(11.2 * BEAT);
+        w.update_slicer();
+        assert_eq!((w.slicer_window(), w.current_slice()), (11.0, Some(0)));
     }
 
     #[test]

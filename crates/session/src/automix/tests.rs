@@ -759,3 +759,49 @@ fn config_roundtrips_through_toml_with_defaults() {
     assert!(partial.enabled);
     assert_eq!(partial.style, TransitionStyle::Smooth);
 }
+
+/// Deck A's grid: 120 BPM with beat 0 at 0.3 s (bars of 2 s from 0.3, 2.3, ...).
+fn barred(
+    source: djcraft_analysis::BarSource,
+    phrase_bars: u8,
+) -> Option<std::sync::Arc<djcraft_analysis::TempoMap>> {
+    djcraft_analysis::TempoMap::constant(120.0, 0.3).map(|m| {
+        std::sync::Arc::new(m.with_bars(djcraft_analysis::BarInfo {
+            source,
+            phrase_bars,
+            ..Default::default()
+        }))
+    })
+}
+
+fn start_of_transition(grid: Option<std::sync::Arc<djcraft_analysis::TempoMap>>) -> f64 {
+    let mut w = World::playing_a(cfg(TransitionStyle::Smooth), 30.0, 120.0);
+    w.decks[0].grid = grid;
+    assert!(w.run_until(40.0, |w| w.count(|a| matches!(a, Action::Play(1))) == 1));
+    w.first_time(|a| matches!(a, Action::Play(1))).unwrap()
+}
+
+#[test]
+fn transitions_start_on_a_bar_line_when_the_bars_are_known() {
+    use djcraft_analysis::BarSource;
+    // Without bars the transition starts 4 s before the end (26 s of the track, plus the
+    // moment the first track began to play).
+    let loose = start_of_transition(barred(BarSource::Guessed, 0));
+    let aligned = start_of_transition(barred(BarSource::Detected, 0));
+    let started = loose - 26.0;
+    // The bar line at or before 26 s of track time is 24.3 s.
+    assert!((aligned - started - 24.3).abs() < 0.15, "aligned {aligned} loose {loose}");
+    assert!(aligned < loose, "never later than the natural start");
+}
+
+#[test]
+fn transitions_prefer_a_confident_phrase_boundary() {
+    use djcraft_analysis::BarSource;
+    let plain = start_of_transition(barred(BarSource::Detected, 0));
+    let phrase = start_of_transition(barred(BarSource::Detected, 8));
+    // 8-bar phrases are 16 s long from 0.3 s: the boundary before 26 s is at 16.3 s.
+    assert!((plain - phrase - (24.3 - 16.3)).abs() < 0.15, "plain {plain} phrase {phrase}");
+    // A 16-bar phrase boundary (0.3 s) is more than 8 bars back, so the 8-bar one is used.
+    let long = start_of_transition(barred(BarSource::Detected, 16));
+    assert!((long - phrase).abs() < 0.15, "long {long} phrase {phrase}");
+}

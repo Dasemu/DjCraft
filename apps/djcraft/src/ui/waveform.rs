@@ -124,7 +124,7 @@ pub fn scrolling(
                 if x < rect.left() || x > rect.right() {
                     continue;
                 }
-                let downbeat = k.rem_euclid(4) == 0;
+                let downbeat = grid.is_downbeat(k);
                 let (c, h) = if downbeat {
                     (theme::with_alpha(theme::tokens().wave_beat, 140), rect.height())
                 } else {

@@ -88,7 +88,8 @@ fn plan(app: &DjCraftApp, d: usize, height: f32, width: f32) -> layout::DeckPlan
             }
         }
         Section::Loops => t.control_height,
-        Section::Grid => 2.0 * t.control_height + t.space_item_y,
+        // Tempo, anchor and bars rows.
+        Section::Grid => 3.0 * t.control_height + 2.0 * t.space_item_y,
         Section::Fx => t.knob_md + t.font_small + 2.0 * t.control_height,
         Section::Stems => super::stems::strip_height(),
     };
@@ -536,10 +537,12 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     // Beat phase indicator (inner ring fill by bar phase).
     let bar = st.bar_phase.get();
     if st.loaded.load(Ordering::Relaxed) && st.track_bpm.get() > 0.0 {
-        let n = 4;
+        // One dot per beat of the bar, the one under the playhead lit.
+        let n = st.beats_per_bar.load(Ordering::Relaxed).clamp(1, 12) as usize;
+        let n = if st.beats_per_bar.load(Ordering::Relaxed) == 0 { 4 } else { n };
         for i in 0..n {
             let a0 = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * i as f32 / n as f32;
-            let lit = (bar * n as f32) as usize == i;
+            let lit = ((bar * n as f32) as usize).min(n - 1) == i;
             let p = center + Vec2::new(a0.cos(), a0.sin()) * (radius * 0.5);
             painter.circle_filled(p, 1.75 * t.stroke_medium, if lit { accent } else { t.border });
         }

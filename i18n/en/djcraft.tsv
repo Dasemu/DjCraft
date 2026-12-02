@@ -26,6 +26,7 @@
 # ---- begin djcraft ----
 #	 dBFS	
 #	 GiB	
+#	 min	
 #	 tracks	
 #	((•)) CONNECTING	
 #	((•)) LIVE	
@@ -39,6 +40,7 @@
 #	1 kHz (Serato CV02 compatible)	
 #	1.3 kHz (MixVibes DVS compatible)	
 #	12 pads, mixed into the master bus.	
+#	16-bit stereo WAV	
 #	1ST	
 #	1ST: put a beat at the playhead, deck {deck}	
 #	2 (deck A)	
@@ -85,9 +87,12 @@
 #	A second window to move to a projector or TV and show full screen	
 #@msg	a smart playlist has at most 64 rules	
 #@msg	a smart playlist needs a name	
+#@msg	a timecode file is already being written; wait for it or cancel it first	
 #	A: crossfader side A, deck {deck}	
 #	About	
 #	About DjCraft	
+#	about {size}	
+#	about {size}: too big for a WAV file (4 GiB), shorten it or lower the rate	
 #	ABS	
 #	Absolute	
 #	Absolute mode needs the DjCraft timecode signal (set this deck's timecode to DjCraft). Commercial timecode records work in relative mode only.	
@@ -189,8 +194,16 @@
 #	Bad output silenced	
 #@msg	bad parameter id	
 #@msg	bad parameters for `{id}`: {message}	
+#	bar position guessed	
+#	BARS	
+#	bars detected ({percent}% sure)	
+#	bars imported	
+#	bars set by hand	
 #	Bass	
 #	Beat	
+#	BEAT 1	
+#	Beat 1 here	
+#	BEAT 1: make the nearest beat the first beat of a bar, deck {deck}	
 #	Beat at playhead	
 #	Beat grid	
 #	Beat grid at {bpm} BPM. {keys}	
@@ -203,9 +216,16 @@
 #	Beat jump forward 4, deck {deck}	
 #	Beat jump −4	
 #	Beat jump −4 / +4	
+#	Beat of the bar at the playhead, and beats per bar	
 #	beats for loops and jumps	
+#	Beats in a bar (4 unless the track is in 3/4 or another metre)	
+#	Beats per bar	
+#	beats per bar	
+#@msg	beats per bar must be 2 to 12	
+#	Beats per bar, deck {deck}	
 #	beats per minute	
 #	beats to jump	
+#	beats to move the bar lines by (negative: earlier)	
 #	Bend +	
 #	bend direction	
 #	Bend −	
@@ -245,7 +265,10 @@
 #	Cancel HID learn	
 #	Cancel MIDI learn	
 #	Cancel scan	
+#	Cancel timecode file	
+#	Cancel: stop writing the timecode file and delete the partial file	
 #@msg	cancelled	
+#	Cancelled: no file was kept.	
 #@msg	cannot create {dir}: {e}	
 #@msg	Cannot go live: {e}	
 #@msg	cannot list HID devices: {e}	
@@ -343,7 +366,9 @@
 #@msg	Could not start the analysis: {e}	
 #@msg	could not start the analysis: {e}	
 #@msg	Could not start the scan: {e}	
+#@msg	could not start writing the file: {e}	
 #@msg	could not start: {e}	
+#	Could not write the file: {error}	
 #	Create a playlist and show it.	
 #	Create a smart playlist (leave `id` out) or change one. `definition` is {match_all, rules: [{field, op, value, value2}], sort, descending, limit}.	
 #	Create the playlist	
@@ -515,6 +540,7 @@
 #	fader position	
 #	Feedbk	
 #	file or folder to import	
+#	File size	
 #	file to write	
 #	file to write (an export when outside the mappings folder)	
 #	Filter	
@@ -830,9 +856,11 @@
 #	M: mute {stem}, deck {deck}	
 #	Make a sampler pad loop (toggles unless `on` is given).	
 #	Make sync master	
+#	Make the beat nearest the playhead beat 1 of a bar	
 #	Make the colour or brightness of side a or b's picture transparent, so the other side shows through: mode off, luma (as bright as the colour, e.g. black) or chroma (the colour's hue, e.g. a green screen); colour as #rrggbb; tolerance 0 to 1. Leave out what should stay as it is.	
 #	Make the deck the one shortcuts without a deck act on.	
 #	Make the deck the tempo master other decks sync to.	
+#	Make the grid's beat nearest the playhead (or `seconds`) beat 1 of a bar. Loops, jumps of whole bars, the slicer, automix and the waveform's bar lines follow.	
 #	Make the whole interface larger (`steps` above 0) or smaller (below 0) in steps of 10 %, or back to 100 % with `reset`; the scale is saved (`ui_scale`, 80 % to 200 %, on top of the system's own scale).	
 #@msg	mapping export failed: {e}	
 #	mapping file	
@@ -906,6 +934,11 @@
 #	Move selection	
 #	Move the anchor nearest the playhead earlier (5 ms, shift: 1 ms)	
 #	Move the anchor nearest the playhead later (5 ms, shift: 1 ms)	
+#	Move the bar lines `beats` beats later (negative: earlier); the beats stay where they are. Use it when the detected downbeat is one beat off.	
+#	Move the bar lines one beat earlier	
+#	Move the bar lines one beat earlier, deck {deck}	
+#	Move the bar lines one beat later	
+#	Move the bar lines one beat later, deck {deck}	
 #	Move the browser selection by `delta` rows.	
 #	Move the fader or knob through its whole range.	
 #@msg	Move the fader or knob through its whole range.	
@@ -976,6 +1009,7 @@
 #@msg	no LED search is running (hid.led.start)	
 #	No MIDI or HID controller (click to set up)	
 #@msg	no MIDI output is connected	
+#@msg	no permission to write {path}: choose a folder you can write to	
 #	No playlists yet	
 #@msg	no render is running	
 #	No reports yet: move a control on the device.	
@@ -993,6 +1027,7 @@
 #@msg	no such remembered placement	
 #@msg	no such smart playlist	
 #@msg	no theme `{id}`; see ui.theme.list	
+#@msg	no timecode file is being written	
 #	No timecode signal	
 #	No timecode signal.	
 #@msg	no track is selected in the library	
@@ -1286,6 +1321,8 @@
 #	Sampler volume	
 #	Save	
 #	Save active loop here	
+#	Save as: choose where to write the timecode file, then start	
+#	Save as…	
 #	Save HID mapping	
 #	Save loop	
 #	Save MIDI mapping	
@@ -1303,6 +1340,7 @@
 #	Saved next to the MIDI mappings as *.hid.toml and loaded automatically when the device is found	
 #	Saved the mapping	
 #	Saved {path}	
+#	Saved {path} ({size}).	
 #@msg	Scan cancelled	
 #	Scan folder	
 #	Scan for plugins	
@@ -1357,6 +1395,7 @@
 #	Set the loop end at the playhead and start looping.	
 #	Set the loop start at the playhead.	
 #	Set the master volume (0–1).	
+#	Set the number of beats in a bar (2 to 12; 4 unless the track is in 3/4 or another metre). The first bar line stays where it is.	
 #	Set the sampler's volume (0–1).	
 #	Set the tempo of the grid segment at the playhead (the whole grid when it has one anchor). A segment between two anchors keeps a whole number of beats, so it gets the nearest possible tempo.	
 #	Set the tempo slider: −1 to 1 across the tempo range (0 = original tempo).	
@@ -1371,6 +1410,7 @@
 #@msg	settings cannot contain line breaks or control characters	
 #	Shift	
 #	Shift (4 decks): keys target decks C/D	
+#	Shift bar lines	
 #	Shift the key by semitones (with key lock).	
 #	Shift+F10: make this deck the master	
 #	Shift+F10: menu (eject)	
@@ -1485,6 +1525,7 @@
 #	Stop the LED search and switch its LED off.	
 #	Stop the running library scan or analysis.	
 #	Stop waiting for a control (input or output learn).	
+#	Stop writing the timecode file; the partial file is removed.	
 #	stopped	
 #	stream description	
 #	Stream name	
@@ -1521,6 +1562,8 @@
 #	text	
 #@msg	text	
 #	Text on the output	
+#@msg	that beat is already beat 1	
+#@msg	that file would be about {size}, more than a WAV file can hold (4 GiB): use fewer minutes or a lower sample rate	
 #@msg	that saved loop slot is empty	
 #@msg	that tempo does not change this segment (its anchors fix its beat count)	
 #	the .lrc file	
@@ -1529,6 +1572,8 @@
 #@msg	the audio device did not start the engine	
 #	The audio plays normally.	
 #	The available colour themes (built-in and user files) and the selected one.	
+#@msg	the bar already has {n} beats	
+#@msg	the bar lines would not move	
 #@msg	The beat grid analysis stopped unexpectedly	
 #@msg	the browser has {rows} rows	
 #	The CLAP plugins found by the last scan, the ones that could not be used (with the reason), and the plugin folders.	
@@ -1542,8 +1587,11 @@
 #	The deck's beat grid: its anchors (time, beat, tempo), the tempo at the playhead and the dominant tempo.	
 #	The deck's track, transport, loop, cues and channel settings.	
 #@msg	The description cannot contain line breaks or control characters.	
+#@msg	the disk is full: {path} needs about {size} of free space	
+#	The DjCraft timecode signal lets a record, CD or file control a deck. Save it to a WAV file, then burn it to a CD, play it from a media player, or have it cut to vinyl. Commercial timecode records work in relative mode only; absolute mode needs this signal.	
 #	the first byte of every report is a report id	
 #@msg	the focused deck has no tempo to match	
+#@msg	the folder for {path} does not exist	
 #@msg	The genre cannot contain line breaks or control characters.	
 #	The greyscale pattern the pattern transition sweeps: linear (diagonal), radial (circle), blinds, clock, diamond or noise (fixed-seed blocks).	
 #@msg	the grid has {map} anchor(s)	
@@ -1576,6 +1624,9 @@
 #	the stream's web site	
 #@msg	the system gave no random bytes for a token	
 #@msg	the tempo would leave 20–400 BPM	
+#@msg	The timecode file could not be written: {error}	
+#	The timecode file job: `state` (idle, running, done, failed or cancelled), `progress` 0..1, the file, its estimated size and, when it ended, the result or the error.	
+#@msg	the timecode file was not written	
 #	the title, such as "Artist - Title"	
 #@msg	the track has no beat grid	
 #@msg	the track has no beat grid: tap the tempo or re-analyse it first	
@@ -1623,6 +1674,11 @@
 #	Timecode control: input pass-through (the input audio replaces the track).	
 #	Timecode control: internal transport.	
 #	Timecode control: relative (the record sets speed and direction).	
+#	Timecode file	
+#	Timecode file length in minutes	
+#	Timecode file progress	
+#	Timecode file sample rate	
+#@msg	Timecode file written: {path}	
 #	Timecode format, deck {deck}	
 #	Timecode input device	
 #	Timecode input, deck {deck}	
@@ -1635,6 +1691,7 @@
 #	toggle (default), play or pause	
 #	Tolerance	
 #	Tone	
+#@msg	too many beats	
 #	Top	
 #	top edge	
 #	top, middle or bottom	
@@ -1738,6 +1795,7 @@
 #@msg	Waiting to start	
 #@msg	Waiting: the queue is empty	
 #	Warning	
+#	WAV audio	
 #	WAV file to record to	
 #	WAV file to write	
 #	Waveform: drag = scratch, wheel = nudge, Ctrl+wheel = zoom	
@@ -1764,10 +1822,14 @@
 #	Write a playlist (`playlist`) or smart playlist (`smart`) to an M3U8 file.	
 #	Write the active mapping to `path`; without it, to its own file in the mappings folder, where it is found again when its device is plugged in.	
 #	Write the controller mapping in use to a TOML file.	
-#	Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo WAV file to burn to CD, play from a media player or cut to vinyl. Writing takes a few seconds per ten minutes of signal; the session waits for it.	
+#	Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo WAV file to burn to CD, play from a media player or cut to vinyl. The file is written in the background under a temporary name and renamed when complete, one at a time: the window shows progress, and `dvs.timecode.state` and `dvs.timecode.cancel` do the same for automation. An offline session (djcraft-cli run or mcp) waits and answers with the finished file's summary.	
 #	Write the selected theme, in full, as a TOML file to edit	
 #	Write the selected theme, in full, as a TOML file to edit (see docs/THEMES.md).	
 #	Write what session.advance renders to a WAV file (offline sessions).	
+#@msg	Writing the timecode file was cancelled; nothing was saved	
+#	Writing the timecode file, {percent} percent	
+#@msg	Writing the timecode file…	
+#	writing {percent}%	
 #	Year	
 #	yes / no	
 #	Yes, bind it	
@@ -1818,6 +1880,7 @@
 #	{param}: effect {slot}	
 #	{param}: effect {slot}, {owner}	
 #@msg	{path} is not a folder	
+#@msg	{path} is on a read-only disk	
 #	{percent} %	
 #	{percent} % played	
 #	{percent} % towards B	
@@ -1827,6 +1890,8 @@
 #	{position}, {state}	
 #	{range}: tempo range	
 #	{range}: tempo range, deck {deck}	
+#	{rate} Hz	
+#	{rate} Hz (CD)	
 #	{rate} Hz · {frames} smp · DSP {load}%	
 #	{rate} Hz · {frames} smp · DSP {load}% · {xruns} xruns	
 #	{seconds} s	
@@ -1927,6 +1992,7 @@
 #@msg	{failed} of {total} files could not be analysed	
 #@msgplural	{n} command failed|{n} commands failed	
 #@plural	{n} command|{n} commands	
-#	{path}\n  duration {duration} s · {rate} Hz\n  tempo    {tempo}\n  key      {key}\n  gain     {gain} dB	
+#	{path}\n  duration {duration} s · {rate} Hz\n  tempo    {tempo}\n  bars     {bars}\n  key      {key}\n  gain     {gain} dB	
 #	{path}: {minutes} min of DjCraft timecode at {rate} Hz ({frames} frames; the first {lead_in} s are the lead-in)	
+#	{per} beats to the bar, first downbeat at {secs} s ({percent}% sure)	
 # ---- end djcraft-cli ----

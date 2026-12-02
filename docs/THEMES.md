@@ -92,7 +92,8 @@ the range is brought into it.
 width (each deck keeps `size.deck_min_w`, the mixer gives way first down to `size.mixer_strip_min` per
 channel), the library takes the height you give it with the handle at its top (drag it, or Tab to it
 and use the arrow keys; it is remembered as `library_height`), and in a deck the rows under the
-transport collapse when it is short, in this order: stems, effects, grid editor, loops, pads. A deck
+transport collapse when it is short, in this order: stems, effects, grid editor (its tempo, anchor
+and bars rows go together), loops, pads. A deck
 with collapsed rows shows tabs (Pads, Loops, Grid, Effects, Stems) that bring one back; turning FX or
 GRID on brings that row first. The waveform takes the height the rows leave. The supported window is
 1024 × 640 points with two decks and 1280 × 800 with four, up to 4K; in a smaller window (or at a

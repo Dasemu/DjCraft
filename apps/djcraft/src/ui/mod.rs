@@ -26,6 +26,7 @@ pub mod theme;
 pub mod theme_contrast;
 pub mod theme_format;
 pub mod theme_picker;
+pub mod timecode_file;
 pub mod video;
 pub mod view_state;
 pub mod waveform;

@@ -24,8 +24,10 @@
 #![allow(clippy::needless_range_loop)]
 #![warn(missing_docs)]
 
+pub mod bars;
 pub mod bpm;
 pub mod decode;
+pub mod downbeat;
 pub mod key;
 pub mod loudness;
 pub mod stems;
@@ -37,6 +39,7 @@ pub mod waveform;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+pub use bars::{BarInfo, BarSource};
 pub use bpm::BpmResult;
 pub use decode::DecodedAudio;
 pub use key::Key;
@@ -75,14 +78,23 @@ pub struct TrackAnalysis {
     /// `first_beat_secs` its first beat). `None`: the grid is `bpm` from `first_beat_secs`.
     #[serde(default)]
     pub tempo_map: Option<TempoMap>,
+    /// Bar structure of the grid (which beat is beat 1, beats per bar, phrase length). Absent in
+    /// analyses from before bars were analysed; those read as "first beat, 4/4, guessed".
+    #[serde(default)]
+    pub bars: Option<BarInfo>,
 }
 
 impl TrackAnalysis {
     /// The beat grid: the variable map, or the constant one from `bpm` and `first_beat_secs`.
     pub fn grid(&self) -> Option<TempoMap> {
+        let bars = self.bars.unwrap_or_default();
         match &self.tempo_map {
-            Some(m) => Some(m.clone()),
-            None => self.bpm.and_then(|b| TempoMap::constant(b as f64, self.first_beat_secs)),
+            Some(m) if self.bars.is_none() => Some(m.clone()),
+            Some(m) => Some(m.clone().with_bars(bars)),
+            None => self
+                .bpm
+                .and_then(|b| TempoMap::constant(b as f64, self.first_beat_secs))
+                .map(|m| m.with_bars(bars)),
         }
     }
 }
@@ -124,6 +136,16 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
         Some(m) => (Some(m.dominant_bpm(audio.duration_secs()) as f32), m.first_beat_secs()),
         None => (confident.then_some(bpm_res.bpm), bpm_res.first_beat_secs),
     };
+    // Which beat starts a bar: only with a tempo, and only reported as detected when sure.
+    let grid = match &variable {
+        Some(m) => Some(m.clone()),
+        None => bpm.and_then(|b| TempoMap::constant(f64::from(b), first_beat_secs)),
+    };
+    let bars = grid.as_ref().map(|g| downbeat::estimate(&mono, sr, g));
+    let variable = match (variable, &bars) {
+        (Some(m), Some(b)) => Some(m.with_bars(*b)),
+        (m, _) => m,
+    };
     Ok(TrackAnalysis {
         duration_secs: audio.duration_secs(),
         sample_rate: sr,
@@ -137,6 +159,7 @@ pub fn analyze_audio(audio: &DecodedAudio) -> Result<TrackAnalysis, AnalysisErro
         true_peak_dbtp: loud.true_peak_dbtp,
         waveform: wave,
         tempo_map: variable,
+        bars,
     })
 }
 

@@ -164,3 +164,52 @@ fn a_tempo_change_loads_as_a_variable_grid() {
     assert_eq!(run(&mut s, "deck.grid.reanalyze", json!({"deck": 1, "mode": "variable"}))["variable"], true);
     assert_eq!(run(&mut s, "deck.grid.reanalyze", json!({"deck": 1, "mode": "steady"}))["variable"], false);
 }
+
+#[test]
+fn bar_commands_edit_persist_and_report_the_bar_position() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("click.wav");
+    write_click_track(&file, 120.0, 20);
+    let mut s = library_session(dir.path(), &file);
+    // An unaccented click track: the bar position is a guess, and says so.
+    let g = grid(&mut s);
+    assert_eq!(g["bars"]["guessed"], true, "{g}");
+    assert_eq!(g["bars"]["beats_per_bar"], 4);
+
+    // "Beat 1 here": the beat nearest the playhead becomes the downbeat, by hand.
+    let first = s.deck_grid(0).unwrap().first_anchor_secs();
+    run(&mut s, "deck.seek", json!({"deck": 1, "seconds": first + 1.5 + 0.02})); // beat number 3
+    let g = run(&mut s, "deck.grid.downbeat", json!({"deck": 1}));
+    assert_eq!(g["bars"]["guessed"], false);
+    assert_eq!(g["bars"]["source"], "manual");
+    assert_eq!(g["bars"]["beat_in_bar"], 1, "{g}");
+    assert!(s.deck_grid(0).unwrap().is_downbeat(3));
+    // Doing it again changes nothing and says so.
+    let err = commands::execute(&mut s, "deck.grid.downbeat", &json!({"deck": 1})).unwrap_err();
+    assert!(err.to_string().contains("already"), "{err}");
+
+    // Shift the bar lines one beat later, and set three beats to the bar.
+    run(&mut s, "deck.grid.bar_shift", json!({"deck": 1, "beats": 1}));
+    assert!(s.deck_grid(0).unwrap().is_downbeat(4) && !s.deck_grid(0).unwrap().is_downbeat(3));
+    let g = run(&mut s, "deck.grid.beats_per_bar", json!({"deck": 1, "beats": 3}));
+    assert_eq!(g["bars"]["beats_per_bar"], 3);
+    // The engine plays the same bars: its bar phase follows the edited grid.
+    run(&mut s, "session.advance", json!({"seconds": 0.05}));
+    let published = s.engine.shared().decks[0].beats_per_bar.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(published, 3);
+    let st = run(&mut s, "deck.state", json!({"deck": 1}));
+    assert_eq!(st["grid"]["bars"]["beats_per_bar"], 3, "{st}");
+
+    // Ejecting saves them; loading the track again restores them.
+    run(&mut s, "deck.eject", json!({"deck": 1}));
+    let id = s.library.lock().track_by_path(&file).unwrap().unwrap().id;
+    let stored = s.library.lock().bar_info(id).unwrap().unwrap();
+    assert_eq!((stored.beats_per_bar, stored.source), (3, djcraft_analysis::BarSource::Manual));
+    run(&mut s, "deck.load", json!({"deck": 1, "path": file}));
+    assert_eq!(s.deck_grid(0).unwrap().bars(), &stored);
+
+    // Nothing loaded: refused, not faked.
+    let err = commands::execute(&mut s, "deck.grid.downbeat", &json!({"deck": 2})).unwrap_err();
+    assert!(err.to_string().contains("no track"), "{err}");
+    assert!(commands::execute(&mut s, "deck.grid.beats_per_bar", &json!({"deck": 1, "beats": 13})).is_err());
+}

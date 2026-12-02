@@ -53,3 +53,27 @@ fn timecode_generator_writes_inside_the_write_root_only() {
     let r = hound::WavReader::open(&inside).unwrap();
     assert_eq!(r.duration(), 48000 * 60 / 100);
 }
+
+#[test]
+fn timecode_job_commands_report_state_and_refuse_a_cancel_with_nothing_running() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = session(FileAccess::Unconfined);
+    assert_eq!(run(&mut s, "dvs.timecode.state", json!({}))["state"], "idle");
+    let err = commands::execute(&mut s, "dvs.timecode.cancel", &json!({})).unwrap_err();
+    assert!(err.to_string().contains("no timecode file"), "{err}");
+    // An offline session waits for the job and answers with the finished file.
+    let file = tmp.path().join("tc.wav");
+    let out = run(&mut s, "dvs.timecode.generate", json!({"path": file, "minutes": 0.01}));
+    assert_eq!(out["frames"], 44_100 * 60 / 100);
+    let st = run(&mut s, "dvs.timecode.state", json!({}));
+    assert_eq!((st["state"].as_str(), st["progress"].as_f64()), (Some("done"), Some(1.0)));
+    assert_eq!(st["result"]["frames"], out["frames"]);
+    // A file too big for a WAV is refused before anything is written.
+    let big = commands::execute(
+        &mut s,
+        "dvs.timecode.generate",
+        &json!({"path": tmp.path().join("big.wav"), "minutes": 120, "sample_rate": 192_000}),
+    );
+    assert!(big.unwrap_err().to_string().contains("4 GiB"));
+    assert!(!tmp.path().join("big.wav").exists());
+}

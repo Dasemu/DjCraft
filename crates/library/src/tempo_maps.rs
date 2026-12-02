@@ -8,7 +8,7 @@
 //! other software use.
 
 use crate::db::{Library, Result};
-use djcraft_analysis::TempoMap;
+use djcraft_analysis::{BarInfo, TempoMap};
 use rusqlite::{params, OptionalExtension};
 
 /// Longest stored map we read back (bytes of JSON); anything larger is ignored as corrupt.
@@ -33,7 +33,74 @@ impl Library {
             "UPDATE tracks SET bpm=?2, first_beat=?3 WHERE id=?1",
             params![track, bpm, map.first_beat_secs()],
         )?;
-        self.store_tempo_map(track, Some(map))
+        self.store_tempo_map(track, Some(map))?;
+        self.store_bars(track, Some(map.bars()))
+    }
+
+    /// The track's stored bar structure; a track without one (a library from before bars were
+    /// analysed, or an unanalysed track) reads as `None`, which means "first beat, 4/4, guessed".
+    pub fn bar_info(&self, track: i64) -> Result<Option<BarInfo>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT beats_per_bar, bar_offset, source, confidence, phrase_bars, phrase_offset
+                 FROM track_bars WHERE track_id=?1",
+                params![track],
+                |r| {
+                    let source: String = r.get(2)?;
+                    let clamp = |v: i64| v.clamp(0, 255) as u8;
+                    Ok(BarInfo {
+                        beats_per_bar: clamp(r.get(0)?),
+                        offset: clamp(r.get(1)?),
+                        source: serde_json::from_value(serde_json::Value::String(source)).unwrap_or_default(),
+                        confidence: r.get::<_, f64>(3)? as f32,
+                        phrase_bars: clamp(r.get(4)?),
+                        phrase_offset: clamp(r.get(5)?),
+                    }
+                    .sanitised())
+                },
+            )
+            .optional()?)
+    }
+
+    /// Write (or, for the default "first beat, 4/4, guessed" value or `None`, remove) the stored
+    /// bar structure.
+    pub(crate) fn store_bars(&mut self, track: i64, bars: Option<&BarInfo>) -> Result<()> {
+        match bars.copied().map(BarInfo::sanitised).filter(|b| *b != BarInfo::default()) {
+            Some(b) => {
+                let source = serde_json::to_value(b.source)?;
+                self.conn.execute(
+                    "INSERT INTO track_bars (track_id, beats_per_bar, bar_offset, source, confidence,
+                     phrase_bars, phrase_offset) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     ON CONFLICT(track_id) DO UPDATE SET beats_per_bar=excluded.beats_per_bar,
+                     bar_offset=excluded.bar_offset, source=excluded.source,
+                     confidence=excluded.confidence, phrase_bars=excluded.phrase_bars,
+                     phrase_offset=excluded.phrase_offset",
+                    params![
+                        track,
+                        b.beats_per_bar,
+                        b.offset,
+                        source.as_str().unwrap_or("guessed"),
+                        f64::from(b.confidence),
+                        b.phrase_bars,
+                        b.phrase_offset
+                    ],
+                )?;
+            }
+            None => {
+                self.conn.execute("DELETE FROM track_bars WHERE track_id=?1", params![track])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Another application's grid says where beat 1 is: store it, protected like the imported
+    /// grid itself. Fills a gap only, unless `overwrite` (a freshly added track).
+    pub fn apply_import_bars(&mut self, track: i64, bars: BarInfo, overwrite: bool) -> Result<()> {
+        if overwrite || self.bar_info(track)?.is_none_or(|b| b.is_guessed()) {
+            self.store_bars(track, Some(&bars))?;
+        }
+        Ok(())
     }
 
     /// Whether the track's grid came from another application and is protected.
@@ -116,6 +183,7 @@ mod tests {
             true_peak_dbtp: None,
             waveform: Default::default(),
             tempo_map: Some(map.clone()),
+            bars: None,
         };
         lib.set_analysis(id, &a).unwrap();
         assert_eq!(lib.tempo_map(id).unwrap(), None);
@@ -143,14 +211,48 @@ mod tests {
     }
 
     #[test]
+    fn bars_round_trip_and_old_rows_read_as_unknown() {
+        use djcraft_analysis::BarSource;
+        let (mut lib, id) = lib_with_track();
+        assert_eq!(lib.bar_info(id).unwrap(), None, "old rows: first beat, guessed");
+        let bars = BarInfo {
+            beats_per_bar: 3,
+            offset: 2,
+            source: BarSource::Detected,
+            confidence: 0.8,
+            phrase_bars: 8,
+            phrase_offset: 3,
+        };
+        let map = TempoMap::constant(125.0, 0.1).unwrap().with_bars(bars);
+        lib.set_grid(id, &map, 200.0).unwrap();
+        assert_eq!(lib.bar_info(id).unwrap(), Some(bars));
+        // A variable map keeps them in its own JSON as well.
+        let var = TempoMap::new(&[(0.5, 0.0), (20.5, 40.0)], 100.0).unwrap().with_bars(bars);
+        lib.set_grid(id, &var, 200.0).unwrap();
+        assert_eq!(lib.tempo_map(id).unwrap().unwrap().bars(), &bars);
+        // Back to the default: the row goes away.
+        lib.set_grid(id, &TempoMap::constant(125.0, 0.1).unwrap(), 200.0).unwrap();
+        assert_eq!(lib.bar_info(id).unwrap(), None);
+        // An imported marker fills a gap but never replaces what is there later.
+        let imported = BarInfo::imported(3, 4).unwrap();
+        lib.apply_import_bars(id, imported, false).unwrap();
+        assert_eq!(lib.bar_info(id).unwrap(), Some(imported));
+        lib.apply_import_bars(id, BarInfo::imported(1, 4).unwrap(), false).unwrap();
+        assert_eq!(lib.bar_info(id).unwrap(), Some(imported), "an earlier import is kept");
+        lib.apply_import_bars(id, BarInfo::imported(1, 4).unwrap(), true).unwrap();
+        assert_eq!(lib.bar_info(id).unwrap().unwrap().offset, 0);
+    }
+
+    #[test]
     fn library_without_the_table_upgrades_in_place() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("old.db");
         {
             let lib = Library::open(&path).unwrap();
-            lib.conn.execute_batch("DROP TABLE track_tempo_maps").unwrap();
+            lib.conn.execute_batch("DROP TABLE track_tempo_maps; DROP TABLE track_bars").unwrap();
         }
         let lib = Library::open(&path).unwrap();
         assert_eq!(lib.tempo_map(1).unwrap(), None);
+        assert_eq!(lib.bar_info(1).unwrap(), None);
     }
 }

@@ -97,7 +97,18 @@ follows speed and direction only. The MIDI actions `dvs_mode` (cycle) and `dvs_i
 
 ## Making a DjCraft timecode record or CD
 
-Write the signal to a WAV file:
+Write the signal to a WAV file, from the window or from the command line.
+
+**In the app**: Settings → Audio → Inputs / DVS → **Timecode file**. Choose the length (up to 120
+minutes) and the sample rate (44.1 kHz is a CD's); the panel shows the size the file will have (a WAV
+file cannot hold more than 4 GiB, so 120 minutes works up to 96 kHz); press **Save as…**, pick the
+file, and watch the progress bar. The window stays usable while the file is written, and **Cancel**
+stops it and deletes the partial file. The result (saved, failed with the reason, or cancelled) stays
+in the panel. A full disk, a folder you may not write to and a folder that does not exist are
+reported in those words. The generator writes one format, 16-bit stereo WAV, so there is no bit-depth
+choice.
+
+**From the command line**:
 
 ```
 djcraft-cli timecode generate --minutes 20 --rate 44100 djcraft-timecode.wav
@@ -106,6 +117,17 @@ djcraft-cli timecode generate --minutes 20 --rate 44100 djcraft-timecode.wav
 (or the automation command `dvs.timecode.generate {"path": …, "minutes": 20, "sample_rate": 44100}`
 in `djcraft-cli run` / `mcp` or the app's control channel). The file is 16-bit stereo, peaks at −6 dBFS, and starts with the
 2-second lead-in. Up to 120 minutes.
+
+**How the write works.** A file of that size takes a while, so in the app it is a background job of the
+session, one at a time: `dvs.timecode.generate` returns at once (`{"started": true, …}`),
+`dvs.timecode.state` reports `state` (`idle`, `running`, `done`, `failed`, `cancelled`) and `progress`
+from 0 to 1, and `dvs.timecode.cancel` stops it. The file is written next to its final place under the
+name `<file>.djcraft-partial` and renamed when it is complete, so a cancelled or failed job leaves
+nothing behind and an existing file of the same name is replaced only by a complete one. The path goes
+through the session's file access like every other path (the control channel only writes inside its
+write roots). An **offline session** (`djcraft-cli run`, `mcp`, tests) waits for the job and answers
+with the finished file's summary, so scripts stay deterministic, as stem separation and library imports
+do there; `djcraft-cli timecode generate` also waits.
 
 * **CD**: burn it as an audio CD (44.1 kHz). Turn off normalisation, crossfades, "sound check" and any
   EQ in the burning program. One track per side is enough; a 74-minute CD covers a 72-minute track.

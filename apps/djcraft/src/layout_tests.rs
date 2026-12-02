@@ -119,16 +119,14 @@ fn names(cs: &[Control]) -> BTreeSet<String> {
     cs.iter().map(|c| c.name.clone()).collect()
 }
 
-/// Names reachable by opening each section tab in turn (what is behind them).
+/// Names reachable by opening each section tab in turn (what is behind them). Tabs are found by
+/// name before each click: opening a tall row can make the decks area scroll, which gives its
+/// widgets new ids.
 fn behind_tabs(r: &mut Rig) -> BTreeSet<String> {
     let mut seen = names(&controls(&r.tree));
-    let tabs: Vec<u64> = r
-        .nodes()
-        .into_iter()
-        .filter(|n| n["name"].as_str().is_some_and(|s| s.contains(": show the")))
-        .filter_map(|n| n["id"].as_u64())
-        .collect();
-    for id in tabs {
+    let tabs: Vec<String> = seen.iter().filter(|s| s.contains(": show the")).cloned().collect();
+    for tab in tabs {
+        let Some(id) = r.find(&tab).and_then(|n| n["id"].as_u64()) else { continue };
         r.frame(vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
             action: egui::accesskit::Action::Click,
             target: egui::accesskit::NodeId(id),
@@ -191,9 +189,20 @@ fn check_geometry(decks: usize, size: (f32, f32), scale: f32, cs: &[Control]) ->
     bad
 }
 
-/// One test per deck count: the grid is the same for both.
-fn grid(decks: usize) {
+/// Opens the beat grid editor on every visible deck (its three rows are the tallest section).
+fn open_grid_editors(r: &mut Rig, decks: usize) {
+    for d in 1..=decks {
+        r.app.run("deck.view", json!({"deck": d, "grid": true}));
+    }
+    settle(r);
+}
+
+/// One test per deck count and grid editor state: the grid of sizes is the same for all.
+fn grid(decks: usize, grid_editor: bool) {
     let mut reference = rig_at(decks, REFERENCE, 1.0);
+    if grid_editor {
+        open_grid_editors(&mut reference, decks);
+    }
     let wanted = behind_tabs(&mut reference);
     let ref_count = names(&controls(&reference.tree)).len();
     assert!(ref_count > 100, "the reference layout has its controls ({ref_count})");
@@ -201,7 +210,11 @@ fn grid(decks: usize) {
     for size in SIZES {
         for scale in SCALES {
             let mut r = rig_at(decks, size, scale);
+            if grid_editor {
+                open_grid_editors(&mut r, decks);
+            }
             let cs = controls(&r.tree);
+            let what = if grid_editor { " (grid editors open)" } else { "" };
             if supported(decks, size, scale) {
                 if r.app.view.layout.decks_scrolled {
                     problems.push(format!(
@@ -215,7 +228,7 @@ fn grid(decks: usize) {
             let missing: Vec<&String> = wanted.difference(&reachable).collect();
             if !missing.is_empty() {
                 problems.push(format!(
-                    "{decks} decks at {}x{} ×{scale}: not reachable: {missing:?}",
+                    "{decks} decks at {}x{} ×{scale}{what}: not reachable: {missing:?}",
                     size.0, size.1
                 ));
             }
@@ -226,12 +239,23 @@ fn grid(decks: usize) {
 
 #[test]
 fn two_decks_fit_every_supported_size_and_scale() {
-    grid(2);
+    grid(2, false);
+}
+
+#[test]
+fn two_decks_with_the_grid_editor_open_fit_and_keep_every_control_reachable() {
+    grid(2, true);
 }
 
 #[test]
 fn four_decks_fit_every_supported_size_and_scale() {
-    grid(4);
+    grid(4, false);
+}
+
+/// The bars row of the grid editor included: reachable on the lower decks too.
+#[test]
+fn four_decks_with_the_grid_editor_open_fit_and_keep_every_control_reachable() {
+    grid(4, true);
 }
 
 #[test]

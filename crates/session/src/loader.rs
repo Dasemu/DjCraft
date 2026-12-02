@@ -116,6 +116,7 @@ fn load_inner(req: LoadRequest) -> LoadResult {
                 waveform: wave.clone(),
                 // A stored variable grid is applied by the session after the load.
                 tempo_map: None,
+                bars: None,
             },
             false,
         ),
