@@ -58,10 +58,11 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let bpm = st.bpm.get();
     let loaded = st.loaded.load(Ordering::Relaxed);
     let deck = &app.decks[d];
+    let mut dvs_clicked = false;
 
     ui.horizontal(|ui| {
         ui.label(RichText::new(deck_name(d)).strong().color(accent).size(theme::tokens().font_label));
-        super::dvs::deck_button(ui, &app.engine, d);
+        dvs_clicked = super::dvs::deck_button(ui, &app.engine, d);
         if st.master.load(Ordering::Relaxed) {
             ui.label(RichText::new("MASTER").small().color(theme::tokens().warn).strong());
         }
@@ -112,6 +113,10 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             }
         });
     });
+    // Timecode control (DVS): the mode button runs the registered command.
+    if dvs_clicked {
+        app.run("deck.dvs_mode.cycle", serde_json::json!({"deck": d + 1}));
+    }
 }
 
 fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, compact: bool, height: f32) {

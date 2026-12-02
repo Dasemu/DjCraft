@@ -3,6 +3,7 @@
 mod access;
 mod commands;
 mod control;
+mod dvs;
 mod hostile;
 mod midi;
 mod plugins;

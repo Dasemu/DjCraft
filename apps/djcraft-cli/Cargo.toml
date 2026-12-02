@@ -34,3 +34,4 @@ hound.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+djcraft-dsp.workspace = true

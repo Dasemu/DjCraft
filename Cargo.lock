@@ -1126,6 +1126,7 @@ dependencies = [
  "craft-mcp-server",
  "crossbeam-channel",
  "djcraft-analysis",
+ "djcraft-dsp",
  "djcraft-library",
  "djcraft-session",
  "hound",

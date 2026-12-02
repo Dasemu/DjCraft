@@ -248,3 +248,33 @@ fn mcp_serves_commands_confined_to_the_roots() {
     }
     assert!(write.join("mix.wav").exists());
 }
+
+#[test]
+fn timecode_generate_writes_a_signal_the_decoder_locks_onto() {
+    use djcraft_dsp::timecode::{TimecodeConfig, TimecodeDecoder, TimecodeFormat};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("djcraft-timecode.wav");
+    let out = cli()
+        .args(["timecode", "generate", "--minutes", "0.05", "--rate", "48000"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let mut reader = hound::WavReader::open(&file).unwrap();
+    assert_eq!(reader.spec().sample_rate, 48_000);
+    assert_eq!(reader.spec().channels, 2);
+    let samples: Vec<f32> = reader.samples::<i16>().map(|s| f32::from(s.unwrap()) / 32768.0).collect();
+    assert_eq!(samples.len(), 2 * 48_000 * 3);
+    // Play it from 1.5 s on, as after a needle drop: the decoder finds the file's own time.
+    let cfg = TimecodeConfig { format: TimecodeFormat::DjCraft, ..Default::default() };
+    let mut d = TimecodeDecoder::new(48_000, cfg);
+    let start = 48_000 * 3 / 2;
+    d.process(&samples[start * 2..]);
+    let pos = d.position_secs().expect("locked");
+    assert!((pos - 3.0).abs() < 0.001, "decoded {pos} s at the end of a 3 s file");
+    // Out-of-range requests fail without writing.
+    let bad = dir.path().join("bad.wav");
+    let out = cli().args(["timecode", "generate", "--minutes", "500"]).arg(&bad).output().unwrap();
+    assert!(!out.status.success());
+    assert!(!bad.exists());
+}

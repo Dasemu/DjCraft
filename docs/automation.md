@@ -79,7 +79,7 @@ through:
 - reads: `deck.load` (a `path`, and the file of a library `track_id`), `deck.load.selected`,
   `queue.load` and automix loads, `sampler.pad.load`, `library.scan` (the folder, and on a rescan
   each library folder; folders outside are skipped), `library.import`;
-- writes: `render.start`, `record.toggle` (live sessions).
+- writes: `render.start`, `record.toggle` (live sessions), `dvs.timecode.generate`.
 
 A path is made absolute, `..` is resolved and links are followed before it is compared with the
 roots folder by folder, so traversal (`in/../elsewhere`) and symlink escapes (a link inside a
@@ -121,7 +121,11 @@ then opened: another program racing to swap a link in between is out of scope.
 | `deck.slip` | Keep a hidden playhead running under loops, scratches and reverse. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.quantize` | Snap cues, loops and jumps to the beat grid. | `deck` deck 1–4 or A–D; [`on` boolean] | changes |
 | `deck.reverse` | Play backwards while on. | `deck` deck 1–4 or A–D; `on` boolean | changes |
-| `deck.dvs_mode.cycle` | Step the deck's timecode control mode (off, absolute, relative). | `deck` deck 1–4 or A–D | changes |
+| `deck.dvs_mode.cycle` | Step the deck's timecode control mode: internal, absolute (DjCraft timecode only), relative, through. | `deck` deck 1–4 or A–D | changes |
+| `deck.dvs_mode.set` | Choose how the deck uses its timecode input: internal (own transport), absolute (speed and needle position; needs the DjCraft timecode signal), relative (speed and direction) or through (the input audio replaces the track). | `deck` deck 1–4 or A–D; `mode` one of internal, absolute, relative, through | changes |
+| `deck.dvs.configure` | Change a deck's timecode settings; parameters left out stay as they are. | `deck` deck 1–4 or A–D; [`timecode` one of djcraft_v1, serato_cv02, traktor_mk1, traktor_mk2, mixvibes, custom]; [`custom_hz` number 100–10000]; [`rpm` one of 33, 45]; [`swap` boolean]; [`invert` boolean]; [`software_pitch` boolean]; [`input` one of none, 1/2, 3/4]; [`threshold_db` number -80–-20] | changes |
+| `deck.dvs.state` | Mode, signal, speed and (absolute mode) needle position with its confidence and the detected wiring of a deck, plus the audio input's rate, latency and xruns. | `deck` deck 1–4 or A–D | query |
+| `dvs.timecode.generate` | Write the DjCraft timecode signal (relative and absolute control) as a 16-bit stereo WAV file to burn to CD, play from a media player or cut to vinyl. Headless sessions only (writing up to two hours of audio takes a while). | `path` path; `minutes` number 0.01–120; [`sample_rate` integer 32000–192000] | files |
 | `deck.tempo.set` | Set the tempo slider: −1 to 1 across the tempo range (0 = original tempo). | `deck` deck 1–4 or A–D; `slider` number -1–1 | changes |
 | `deck.tempo.nudge` | Move the tempo slider by `delta` (clamped to −1..1). | `deck` deck 1–4 or A–D; `delta` number -2–2 | changes |
 | `deck.tempo.reset` | Back to the original tempo. | `deck` deck 1–4 or A–D | changes |

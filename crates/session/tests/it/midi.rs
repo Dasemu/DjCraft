@@ -59,6 +59,7 @@ fn all_actions() -> Vec<Action> {
         Action::BrowseDown,
         Action::Automix,
         Action::DvsMode { deck },
+        Action::DvsModeSet { deck, mode: 2 },
         Action::PadMode { deck, mode: 1 },
         Action::PadModeNext { deck },
         Action::Pad { deck, index },

@@ -72,7 +72,8 @@ value = 8                 # loop length in beats
 | `broadcast` (alias `live`) | — | toggles live streaming (connect / disconnect), see [BROADCAST.md](BROADCAST.md) |
 | `automix` | — | toggle automix on/off |
 | `automix_skip` | — | start the next automix transition now |
-| `dvs_mode` | `deck` | cycles the deck's timecode mode: internal → relative → through (see [DVS.md](DVS.md)) |
+| `dvs_mode` | `deck` | cycles the deck's timecode mode: internal → absolute (DjCraft timecode only) → relative → through (see [DVS.md](DVS.md)) |
+| `dvs_internal`, `dvs_absolute`, `dvs_relative`, `dvs_through` | `deck` | sets the deck's timecode mode directly |
 | `stem_gain` | `deck`, `index` 1–4 (vocals, drums, bass, other) | absolute fader or `relative` encoder; see [STEMS.md](STEMS.md) |
 | `stem_mute`, `stem_solo` | `deck`, `index` 1–4 | toggles; also `stem_mute_vocals`, `stem_solo_drums`, … with the stem in the name |
 | `stem_acapella` (alias `acapella`), `stem_instrumental` (alias `instrumental`) | `deck` | toggle vocals only / everything but vocals; press again for the full mix |

@@ -22,7 +22,9 @@
 //!    (a clean quadrature carrier has a constant radius; noise, hum and a lifted
 //!    needle do not), so silence and noise give "no signal" and speed 0.
 //!
-//! Absolute position (the per-format bitstream) is not decoded.
+//! Absolute position is decoded only for DjCraft's own, openly specified signal
+//! ([`TimecodeFormat::DjCraft`], see [`crate::timecode_position`]); the position codes of
+//! commercial control records are not publicly specified and are not decoded.
 //!
 //! [`TimecodeGenerator`] synthesises a carrier following any speed curve; it is
 //! used by the tests and can drive a calibration view.
@@ -30,6 +32,7 @@
 //! Everything here is real-time safe: no allocation in `process`.
 
 use crate::biquad::{Biquad, BiquadCoeffs, FilterType};
+use crate::timecode_position::{PositionDecoder, PositionStatus};
 use std::f64::consts::PI;
 
 /// Known timecode carrier formats.
@@ -46,11 +49,15 @@ pub enum TimecodeFormat {
     MixVibes,
     /// User-defined carrier frequency ([`TimecodeConfig::custom_hz`]).
     Custom,
+    /// DjCraft timecode: 2000 Hz carrier with an absolute position code
+    /// ([`crate::timecode_position`]).
+    DjCraft,
 }
 
 impl TimecodeFormat {
     /// All formats, in UI order.
-    pub const ALL: [TimecodeFormat; 5] = [
+    pub const ALL: [TimecodeFormat; 6] = [
+        TimecodeFormat::DjCraft,
         TimecodeFormat::SeratoCv02,
         TimecodeFormat::TraktorMk1,
         TimecodeFormat::TraktorMk2,
@@ -66,6 +73,7 @@ impl TimecodeFormat {
             TimecodeFormat::TraktorMk2 => Some(2500.0),
             TimecodeFormat::MixVibes => Some(1300.0),
             TimecodeFormat::Custom => None,
+            TimecodeFormat::DjCraft => Some(crate::timecode_position::CARRIER_HZ as f32),
         }
     }
 
@@ -77,6 +85,7 @@ impl TimecodeFormat {
             TimecodeFormat::TraktorMk2 => "2.5 kHz (Traktor Scratch MK2 compatible)",
             TimecodeFormat::MixVibes => "1.3 kHz (MixVibes DVS compatible)",
             TimecodeFormat::Custom => "Custom frequency",
+            TimecodeFormat::DjCraft => "DjCraft timecode, 2 kHz (relative and absolute)",
         }
     }
 
@@ -88,7 +97,13 @@ impl TimecodeFormat {
             TimecodeFormat::TraktorMk2 => "traktor_mk2",
             TimecodeFormat::MixVibes => "mixvibes",
             TimecodeFormat::Custom => "custom",
+            TimecodeFormat::DjCraft => "djcraft_v1",
         }
+    }
+
+    /// Whether the signal carries an absolute position code (absolute mode possible).
+    pub fn has_position_code(self) -> bool {
+        self == TimecodeFormat::DjCraft
     }
 
     /// Parse an identifier from [`TimecodeFormat::id`] (unknown → Serato).
@@ -179,6 +194,16 @@ fn one_pole(tau_s: f64, sr: f64) -> f64 {
     1.0 - (-1.0 / (tau_s * sr).max(1.0)).exp()
 }
 
+/// Phase (radians) of a biquad at normalised angular frequency `w`.
+fn biquad_phase(c: &BiquadCoeffs, w: f64) -> f64 {
+    let (s1, c1) = w.sin_cos();
+    let (s2, c2) = (2.0 * w).sin_cos();
+    let (b0, b1, b2, a1, a2) = (c.b0 as f64, c.b1 as f64, c.b2 as f64, c.a1 as f64, c.a2 as f64);
+    let num = (b0 + b1 * c1 + b2 * c2, -(b1 * s1 + b2 * s2));
+    let den = (1.0 + a1 * c1 + a2 * c2, -(a1 * s1 + a2 * s2));
+    num.1.atan2(num.0) - den.1.atan2(den.0)
+}
+
 /// Relative-mode timecode decoder for one stereo input (one deck).
 #[derive(Debug, Clone)]
 pub struct TimecodeDecoder {
@@ -200,6 +225,8 @@ pub struct TimecodeDecoder {
     level_a: f32,
     agc_ms: [f32; 2],
     agc_a: f32,
+    agc_fast: [f32; 2],
+    agc_fast_a: f32,
     agc_floor: f32,
 
     // rotation quality
@@ -228,6 +255,13 @@ pub struct TimecodeDecoder {
     speed: f64,
     last_good_speed: f64,
     scope: (f32, f32),
+
+    // absolute position (DjCraft signal only)
+    unwrapped: f64,
+    env_delay: f64,
+    cv_on: f32,
+    cv_off: f32,
+    position: PositionDecoder,
 }
 
 impl TimecodeDecoder {
@@ -249,6 +283,8 @@ impl TimecodeDecoder {
             level_a: one_pole(0.005, sr) as f32,
             agc_ms: [0.0; 2],
             agc_a: one_pole(0.08, sr) as f32,
+            agc_fast: [0.0; 2],
+            agc_fast_a: one_pole(0.004, sr) as f32,
             agc_floor: 0.0,
             r_mean: 0.0,
             r2_mean: 0.0,
@@ -270,6 +306,11 @@ impl TimecodeDecoder {
             speed: 0.0,
             last_good_speed: 0.0,
             scope: (0.0, 0.0),
+            unwrapped: 0.0,
+            env_delay: 0.0,
+            cv_on: CV_ON,
+            cv_off: CV_OFF,
+            position: PositionDecoder::new(),
         };
         d.set_config(cfg);
         d
@@ -288,6 +329,16 @@ impl TimecodeDecoder {
         // AGC never amplifies by more than the gate threshold would allow.
         let off_lin = 10f32.powf((cfg.threshold_db - LEVEL_HYSTERESIS_DB - 6.0) / 10.0);
         self.agc_floor = off_lin;
+        // The position code's amplitude keying varies the radius by itself: widen the rotation
+        // quality limits by its coefficient of variation (levels 1 and 0.75, equally likely).
+        let am_cv = if cfg.format.has_position_code() {
+            let z = crate::timecode_position::ZERO_LEVEL;
+            (1.0 - z) / (1.0 + z)
+        } else {
+            0.0
+        };
+        self.cv_on = (CV_ON * CV_ON + am_cv * am_cv).sqrt();
+        self.cv_off = (CV_OFF * CV_OFF + am_cv * am_cv).sqrt();
     }
 
     /// Current settings.
@@ -358,6 +409,29 @@ impl TimecodeDecoder {
         }
     }
 
+    /// The band-limiting filters delay the amplitude envelope by their group delay but the
+    /// carrier phase by their phase delay. Seen on the decoder's phase axis the position code's
+    /// level changes therefore lag by `2πf (τ_group − τ_phase)` in the direction of travel;
+    /// computed here from the filters' own coefficients at the current carrier frequency.
+    fn update_envelope_delay(&mut self) {
+        let f = self.s2.abs().max(self.fast.abs()).max(1.0);
+        let phase = |hz: f64| {
+            let w = 2.0 * PI * hz / self.sr;
+            [self.lp1.coeffs(), self.lp2.coeffs(), self.hp.coeffs()]
+                .iter()
+                .map(|c| biquad_phase(c, w))
+                .sum::<f64>()
+        };
+        let eps = 0.01;
+        let (p0, p1, p2) = (phase(f * (1.0 - eps)), phase(f), phase(f * (1.0 + eps)));
+        let wrap = |d: f64| (d + PI).rem_euclid(2.0 * PI) - PI;
+        let slope = wrap(p2 - p0) / (2.0 * eps); // f · dφ/df
+        let d = p1 - slope;
+        if d.is_finite() {
+            self.env_delay = d;
+        }
+    }
+
     fn update_smoothing(&mut self) {
         let est = self.s2.abs().max(self.fast.abs()).max(1.0);
         let tau = (SMOOTH_CYCLES / est).clamp(SMOOTH_MIN_S, SMOOTH_MAX_S);
@@ -401,7 +475,11 @@ impl TimecodeDecoder {
         // Per-channel gain normalisation.
         let mut n = [0.0f32; 2];
         for c in 0..2 {
-            self.agc_ms[c] += self.agc_a * (x[c] * x[c] - self.agc_ms[c]);
+            // Fast attack when the level jumps up (needle drop): the slow normaliser would
+            // otherwise take tens of milliseconds to settle before the gate can open.
+            self.agc_fast[c] += self.agc_fast_a * (x[c] * x[c] - self.agc_fast[c]);
+            let a = if self.agc_fast[c] > 2.0 * self.agc_ms[c] { self.agc_fast_a } else { self.agc_a };
+            self.agc_ms[c] += a * (x[c] * x[c] - self.agc_ms[c]);
             let g = 1.0 / (self.agc_ms[c].max(self.agc_floor) * 2.0).sqrt();
             n[c] = x[c] * g;
         }
@@ -422,6 +500,7 @@ impl TimecodeDecoder {
         } else if dphi < -PI {
             dphi += 2.0 * PI;
         }
+        self.unwrapped += dphi;
         // A collapsing radius means the carrier vanished faster than the gain
         // normalisation can follow (needle lift, dropout): hold the estimate
         // instead of differentiating filter ring-down.
@@ -438,13 +517,16 @@ impl TimecodeDecoder {
             self.counter = 0;
             self.update_smoothing();
             self.update_hp(false);
+            if self.cfg.format.has_position_code() {
+                self.update_envelope_delay();
+            }
         }
 
         // Gate with hysteresis.
         let level_db = 10.0 * self.level_ms.max(1e-12).log10();
         let cv = self.cv();
         if self.signal {
-            let bad = level_db < self.cfg.threshold_db - LEVEL_HYSTERESIS_DB || cv > CV_OFF;
+            let bad = level_db < self.cfg.threshold_db - LEVEL_HYSTERESIS_DB || cv > self.cv_off;
             if bad {
                 self.off_count += 1;
                 if self.off_count >= self.off_hold {
@@ -455,7 +537,7 @@ impl TimecodeDecoder {
                 self.off_count = 0;
             }
         } else {
-            let good = level_db > self.cfg.threshold_db && cv < CV_ON;
+            let good = level_db > self.cfg.threshold_db && cv < self.cv_on;
             if good {
                 self.on_count += 1;
                 if self.on_count >= self.on_hold {
@@ -479,7 +561,53 @@ impl TimecodeDecoder {
         } else {
             self.speed = 0.0;
         }
+        if self.cfg.format.has_position_code() {
+            // Align the phase axis with the envelope (see `update_envelope_delay`).
+            let dir = ((self.s2 + self.fast) / (0.1 * self.nominal_hz)).clamp(-1.0, 1.0);
+            self.position.process(self.unwrapped - dir * self.env_delay, rad, self.signal);
+        }
         self.speed
+    }
+
+    /// Absolute-position decoding state.
+    pub fn position_status(&self) -> PositionStatus {
+        if self.cfg.format.has_position_code() {
+            self.position.status()
+        } else {
+            PositionStatus::Unsupported
+        }
+    }
+
+    /// Absolute record position in seconds at nominal speed (record time, including the
+    /// lead-in), only while the position code is locked. Never a guess.
+    pub fn position_secs(&self) -> Option<f64> {
+        if !self.cfg.format.has_position_code() {
+            return None;
+        }
+        self.position.record_cycles().map(|c| c / self.nominal_hz)
+    }
+
+    /// Confidence 0..1 of [`Self::position_secs`].
+    pub fn position_confidence(&self) -> f32 {
+        if self.cfg.format.has_position_code() {
+            self.position.confidence()
+        } else {
+            0.0
+        }
+    }
+
+    /// The position decoder (wiring, counters).
+    pub fn position_decoder(&self) -> &PositionDecoder {
+        &self.position
+    }
+
+    /// Direction-corrected speed: the decoded speed, negated when the position code showed
+    /// that the wiring reverses the direction (swapped or singly inverted channels).
+    pub fn corrected_speed(&self) -> f64 {
+        match self.position.wiring() {
+            Some(w) if self.cfg.format.has_position_code() && w.reversed() => -self.speed,
+            _ => self.speed,
+        }
     }
 
     /// Process an interleaved stereo block. Returns the speed at its end.
