@@ -71,6 +71,8 @@ pub struct AppConfig {
     /// between the library's minimum and what leaves the decks their minimum).
     pub library_height: f32,
     // Layout: end
+    /// Library folders: the automatic checks for new, changed and missing files.
+    pub library: crate::library_folders::LibrarySettings,
     // Translations: begin
     /// Interface language: `auto` (the system language) or a language code (`es`, `pt-br`).
     pub language: String,
@@ -103,6 +105,7 @@ impl Default for AppConfig {
             plugins: crate::plugins::PluginSettings::default(),
             stems: crate::stems::StemSettings::default(),
             video: crate::video::VideoSettings::default(),
+            library: Default::default(),         // Library folders
             library_height: 300.0,               // Layout
             language: djcraft_i18n::AUTO.into(), // Translations
         }

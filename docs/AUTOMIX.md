@@ -26,7 +26,9 @@ Turn on **Automix** at the top of the Queue tab (or map the `automix` MIDI actio
    smoothly to the other side, then the outgoing deck is ejected and the cycle continues.
 4. Empty queue: the current track plays to its end and automix stops, unless the queue is refilled
    (below).
-5. A track that cannot be loaded is skipped.
+5. A track that cannot be loaded is skipped. A queued track whose file is missing (marked missing by
+   the library, or gone since the last scan) is dropped from the queue and the next one is prepared;
+   the status says `Automix skipped <title>: its file is missing`.
 
 **Automix this list**: the Queue tab's **▶ Automix the list in view** (and **🔀 Shuffle and automix**)
 replace the queue with the tracks the library browser shows (a playlist, smart playlist, folder or

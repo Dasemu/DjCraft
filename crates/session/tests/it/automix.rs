@@ -98,3 +98,41 @@ fn automix_bridges_silent_tails_without_dead_air() {
     assert_eq!(quiet_runs, 0, "half a second or more of silence in the mix: {levels:?}");
     assert!(saw_plan, "automix planned a synced transition from the measured mix points");
 }
+
+#[test]
+fn automix_skips_a_queued_track_whose_file_is_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("music");
+    std::fs::create_dir(&music).unwrap();
+    for (name, tone) in [("a.wav", 110.0), ("gone.wav", 130.0), ("b.wav", 165.0)] {
+        write_track(&music.join(name), 0.0, 12.0, 0.0, tone);
+    }
+    let mut s = session(FileAccess::Unconfined);
+    run(&mut s, "library.scan", json!({"path": music}));
+    let rows = run(&mut s, "library.state", json!({}))["rows"].as_array().unwrap().clone();
+    let id = |name: &str| {
+        rows.iter().find(|r| r["path"].as_str().unwrap().ends_with(name)).unwrap()["id"].as_i64().unwrap()
+    };
+    for name in ["a.wav", "gone.wav", "b.wav"] {
+        run(&mut s, "queue.add", json!({"track_id": id(name)}));
+    }
+    // The file goes away after the scan (the library does not know yet).
+    std::fs::remove_file(music.join("gone.wav")).unwrap();
+    run(&mut s, "automix.toggle", json!({"on": true}));
+    let mut skipped_said = false;
+    for _ in 0..30 {
+        run(&mut s, "session.advance", json!({"seconds": 0.1}));
+        let st = run(&mut s, "automix.state", json!({}));
+        skipped_said |=
+            st["details"].as_array().unwrap().iter().any(|d| d.as_str().unwrap().contains("gone"));
+    }
+    let decks = run(&mut s, "session.state", json!({}))["decks"].clone();
+    let titles: Vec<&str> = decks.as_array().unwrap().iter().filter_map(|d| d["title"].as_str()).collect();
+    assert!(
+        titles.contains(&"a") && titles.contains(&"b"),
+        "the next track after the missing one is prepared: {titles:?}"
+    );
+    assert!(!titles.contains(&"gone"));
+    assert!(skipped_said, "the status says which track was skipped and why");
+    assert_eq!(run(&mut s, "queue.list", json!({}))["rows"].as_array().unwrap().len(), 0);
+}

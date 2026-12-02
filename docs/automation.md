@@ -55,6 +55,26 @@ belong to another command are refused with a pointer to it (`theme` to `ui.theme
 device and mapping to `midi.*`, plugin folders to `fx.plugin.scan`, timecode settings to
 `deck.dvs.configure` and `deck.dvs_mode.set`). The broadcast password can be
 set but is never returned. Broadcast settings cannot change while streaming.
+The desktop app's automatic library folder checks are `library.check_on_start`,
+`library.periodic_check` and `library.check_interval_mins` (1 to 1440).
+
+## Library folders
+
+`library.scan {path}` adds a folder and scans it; without `path` it scans every library folder
+again. Scans are incremental: a file with the same size and modification time is skipped, files
+that are gone are **marked missing, never deleted**, files that come back are unmarked, and a
+moved file takes over its missing track (id, cues, playlists, history). A folder that cannot be
+read, or is reachable but empty while the library has tracks there, is reported offline and
+nothing under it changes; `library.scan` on such a folder is an error that says so.
+`library.folders` lists the folders with their track and missing counts and status (`tree: true`
+adds the subfolders, from the paths in the library); `library.filter` takes a folder or subfolder
+(`folder`) and `missing: true` for the missing tracks only. Loading a missing track is refused
+with the reason. Deleting is always explicit: `library.missing.remove` (all, or under `folder`)
+deletes the missing tracks and returns how many; `library.root.remove {path, tracks}` removes a
+folder and keeps its tracks (`keep`, the default) or deletes them (`remove`). `library.state`
+reports `matching` (rows matching the browser's query in all), `missing`, `folders` and the last
+scan's counts (`last_scan`: seen, new, updated, unchanged, missing, restored, relinked, offline,
+tags read). [LIBRARY.md](LIBRARY.md) describes the rules.
 
 ## Conventions
 
@@ -160,7 +180,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 <!-- commands:session:begin -->
 
-197 session commands (`djcraft-cli commands` prints the current list). This table is
+199 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -321,7 +341,7 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `sampler.pad.volume` | Set one sampler pad's volume (0–1). | `pad` integer 1–12; `value` number 0–1 | changes |
 | `fx.plugin.folder.remove` | Remove a folder you added from the plugin search (1 = the first), then scan again. | `index` integer 1–1000 | files |
 | `library.sort` | Sort the track table by a column. | `by` one of title, artist, album, genre, bpm, key, duration, added, rating, play_count; [`descending` boolean] | changes |
-| `library.filter` | Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder (empty = all), and the key and tempo matches against the focused deck. | [`playlist` integer 0–9223372036854775807]; [`smart` integer 0–9223372036854775807]; [`folder` text]; [`key_match` boolean]; [`bpm_match` boolean] | changes |
+| `library.filter` | Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder or one of its subfolders (empty = all), only missing tracks, and the key and tempo matches against the focused deck. | [`playlist` integer 0–9223372036854775807]; [`smart` integer 0–9223372036854775807]; [`folder` text]; [`key_match` boolean]; [`bpm_match` boolean]; [`missing` boolean] | changes |
 | `library.select` | Select browser row `index` (1 = the first). | `index` integer 1–1000000 | changes |
 | `library.tab` | Show a tab of the library sidebar: playlists, folders, history, sampler or queue. | `tab` one of playlists, folders, history, sampler, queue | changes |
 | `library.playlist.create` | Create a playlist and show it. | `name` text | changes |
@@ -330,7 +350,6 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `library.playlist.add` | Add a library track to a playlist. | `playlist` integer 1–9223372036854775807; `track_id` integer 1–9223372036854775807 | changes |
 | `library.playlist.remove` | Take a track out of a playlist. | `playlist` integer 1–9223372036854775807; `track_id` integer 1–9223372036854775807 | changes |
 | `library.rating.set` | Set a track's star rating (0 clears it). | `track_id` integer 1–9223372036854775807; `rating` integer 0–5 | changes |
-| `library.root.remove` | Remove a folder from the library (its files stay on disk); `path` is the folder as library.state lists it. | `path` text | changes |
 | `library.scan.cancel` | Stop the running library scan or analysis. | — | changes |
 | `library.export` | Write a playlist (`playlist`) or smart playlist (`smart`) to an M3U8 file. | [`playlist` integer 1–9223372036854775807]; [`smart` integer 1–9223372036854775807]; `path` path | files |
 | `library.smart.save` | Create a smart playlist (leave `id` out) or change one. `definition` is {match_all, rules: [{field, op, value, value2}], sort, descending, limit}. | [`id` integer 1–9223372036854775807]; `name` text; `definition` JSON value | changes |
@@ -362,6 +381,9 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `deck.stem.fx.reset` | Send every FX slot of a deck back to the whole signal and switch the stem filters off (mutes, solos and levels stay). | `deck` deck 1–4 or A–D | changes |
 | `automix.state` | What automix is doing and why: the status line, its reasons (sync decision, mix points, refill), the planned transition and the mix points of the tracks on decks A and B. | — | query |
 | `automix.start_list` | Fill the queue with a list and switch automix on: the playlist `playlist`, the smart playlist `smart`, or (neither) the tracks the browser shows. `shuffle` shuffles them; `append` adds them after what is queued instead of replacing it. | [`playlist` integer 1–9223372036854775807]; [`smart` integer 1–9223372036854775807]; [`shuffle` boolean]; [`append` boolean] | changes |
+| `library.folders` | The library folders with their track and missing counts and status (online, offline, scanning, unknown); `tree` adds each folder's subfolders. | [`tree` boolean] | query |
+| `library.missing.remove` | Delete the tracks whose file is missing (all, or under `folder`) from the library, with their cues, playlist entries and history. Scans never do this on their own. | [`folder` text] | files |
+| `library.root.remove` | Remove a folder from the library (its files stay on disk). `tracks`: keep (default) leaves its tracks in the library; remove deletes them with their cues, playlist entries and history. | `path` text; [`tracks` one of keep, remove] | files |
 <!-- commands:session:end -->
 
 The desktop app adds the window's own commands (dialogs, themes, MIDI devices and mapping, the

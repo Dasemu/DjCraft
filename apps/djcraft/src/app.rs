@@ -24,6 +24,8 @@ pub use djcraft_session::{deck_letter, eq_to_knob, knob_to_eq, SidebarTab, AUTO_
 #[derive(Default)]
 pub struct BrowserView {
     pub smart: crate::ui::smart_playlists::SmartUi,
+    /// Library folders: expanded folders, the open confirmation, the typed search.
+    pub folders: crate::ui::library_folders::FoldersUi,
 }
 
 /// File access of the control channel from the command line: the `--automation-*-root` folders,

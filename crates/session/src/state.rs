@@ -168,6 +168,8 @@ pub struct Browser {
     pub track_count: u64,
     pub analyzed_since_refresh: usize,
     pub history: Vec<TrackRow>,
+    /// Library folders: status, counts, subfolders and the automatic checks.
+    pub folders: crate::library_folders::FolderState,
 }
 
 impl Browser {
@@ -190,6 +192,7 @@ impl Browser {
             track_count,
             analyzed_since_refresh: 0,
             history: Vec::new(),
+            folders: Default::default(),
         }
     }
 }

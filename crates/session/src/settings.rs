@@ -134,6 +134,19 @@ fn check_range(key: &str, value: &Value) -> Result<(), String> {
             Some(x) if (0.0..=50.0).contains(&x) => Ok(()),
             _ => Err(en!("`{key}` must be a number from 0 to 50", key = key)),
         },
+        // Library folders: minutes between two automatic checks.
+        "library.check_interval_mins" => {
+            let (min, max) = crate::library_folders::CHECK_INTERVAL_RANGE;
+            match value.as_i64() {
+                Some(x) if (i64::from(min)..=i64::from(max)).contains(&x) => Ok(()),
+                _ => Err(en!(
+                    "`{key}` must be a whole number from {min} to {max}",
+                    key = key,
+                    min = min,
+                    max = max
+                )),
+            }
+        }
         "automix.start_secs" => match num {
             Some(x) if (0.0..=600.0).contains(&x) => Ok(()),
             _ => Err(en!("`{key}` must be a number from 0 to 600", key = key)),
@@ -190,6 +203,7 @@ fn apply(s: &mut Session, key: &str) {
         "limiter" => s.send(Command::SetLimiter(s.config.limiter)),
         "crossfader_curve" => s.send(Command::SetCrossfaderCurve(s.config.crossfader_curve())),
         "automix" => s.queue.automix.set_config(s.config.automix),
+        "library" => crate::library_folders::settings_changed(s), // Library folders
         "stems" => {
             // Apply a lower cache limit right away.
             let _ = stems::cache(s).evict(None);

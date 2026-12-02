@@ -160,6 +160,26 @@ pub fn surface(ctx: &Context, id: Id, rect: Rect, role: Role, name: &str, value:
     });
 }
 
+/// A scroll area's own nodes, once it has something to scroll (the content it lets you drag and
+/// its scroll bar), named after the list it scrolls, so a long list has no unnamed control.
+pub fn scroll_area<R>(ctx: &Context, out: &egui::scroll_area::ScrollAreaOutput<R>, list: &str) {
+    let scrolls = out.content_size.y > out.inner_rect.height() || out.content_size.x > out.inner_rect.width();
+    if !scrolls {
+        return;
+    }
+    node(ctx, out.id.with("area"), |n| {
+        n.set_role(Role::ScrollView);
+        n.set_label(list);
+    });
+    for d in 0..2usize {
+        let name = trf!("{list} scroll bar", list = list);
+        node(ctx, out.id.with(d), |n| {
+            n.set_role(Role::ScrollBar);
+            n.set_label(name);
+        });
+    }
+}
+
 /// A level meter (no focus: its value is read, not announced).
 pub fn meter(ctx: &Context, id: Id, rect: Rect, name: &str, db: f32) {
     let text = if db <= -59.5 { tr("silent").to_string() } else { trf!("{db} dB", db = format!("{db:.0}")) };
@@ -517,6 +537,8 @@ pub enum Window {
     Shortcuts,
     About,
     SmartPlaylist,
+    /// Library folders: the confirmation before tracks are deleted.
+    LibraryFolders,
     VideoMixer,
     VideoOutput,
 }

@@ -11,6 +11,7 @@ mod grid;
 mod hid;
 mod hostile;
 mod language; // Translations
+mod library_folders;
 mod midi;
 mod opus;
 mod panels;

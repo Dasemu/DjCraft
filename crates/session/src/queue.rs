@@ -21,6 +21,8 @@ use std::time::Instant;
 
 /// Most library tracks a refill looks at ("the whole library").
 const LIBRARY_LIMIT: usize = 50_000;
+/// How long the note about a skipped missing track stays in the status (s).
+const SKIPPED_NOTE_SECS: f64 = 30.0;
 /// A refill that found nothing is tried again after this long (s).
 const REFILL_RETRY_SECS: f64 = 10.0;
 /// Hot cue (0-based) that marks where automix starts a track (IN marker, hot cue 7).
@@ -47,6 +49,8 @@ pub struct QueueState {
     session_played: HashSet<i64>,
     /// Why the last refill found nothing, and when it tried.
     refill_note: Option<(f64, String)>,
+    /// The last track automix skipped because its file is missing, and when.
+    skipped_note: Option<(f64, String)>,
     smart_seed: u64,
     last_state: InfoState,
 }
@@ -69,6 +73,7 @@ impl QueueState {
             deck_mix: [None; NUM_DECKS],
             session_played: HashSet::new(),
             refill_note: None,
+            skipped_note: None,
             smart_seed: seed,
             last_state: InfoState::Off,
         }
@@ -322,6 +327,11 @@ impl Session {
         if let Some((_, note)) = &self.queue.refill_note {
             out.push(note.clone());
         }
+        if let Some((at, note)) = &self.queue.skipped_note {
+            if self.automix_clock() - at < SKIPPED_NOTE_SECS {
+                out.push(note.clone());
+            }
+        }
         out
     }
 
@@ -391,7 +401,8 @@ impl Session {
             bpm: r.bpm.map(f64::from).filter(|b| *b > 0.0),
             key: r.key,
             gain_db: r.analyzed.then_some(r.gain_db),
-            analysed: r.analyzed,
+            // Library folders: a track whose file is known to be missing is never picked.
+            analysed: r.analyzed && !r.missing,
         };
         let reference = match &ref_row {
             Some(r) => info(r),
@@ -491,6 +502,20 @@ impl Session {
         match a {
             Action::Load { deck, id } => {
                 let row = self.library.lock().track(id).ok().flatten();
+                // A track whose file is missing is skipped (the machine drops its queue entry and
+                // moves on to the next one), never waited for.
+                let gone = row.as_ref().and_then(|r| {
+                    let present = crate::library_folders::check_present(self, r).is_ok()
+                        && Path::new(&r.path).is_file();
+                    (!present).then(|| r.title.clone())
+                });
+                if let Some(title) = gone {
+                    self.queue.automix.load_failed(deck);
+                    let note = en!("Automix skipped {title}: its file is missing", title = title);
+                    self.queue.skipped_note = Some((self.automix_clock(), note.clone()));
+                    self.set_status(note);
+                    return;
+                }
                 match row {
                     Some(row) => {
                         let focus = self.focused_deck;

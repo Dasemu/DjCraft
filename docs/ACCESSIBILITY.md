@@ -51,7 +51,9 @@ contrast: the built-in themes meet the contrast minimums (below); not checked wi
 | CUE, IN, OUT, beat jump | button | "CUE, deck A" | — |
 | VU meters | meter | "Level, deck A", "Master level" | "−12 dB", "silent" (read, never announced) |
 | Combo boxes | combo box | "Pad mode, deck A", "Output device" | the chosen value |
-| Library table | table → rows → cells | row: "Title, Artist, on deck A, key compatible"; cell: "BPM: 128.0" | row selected; column headers with sort direction |
+| Library table | table → rows → cells | row: "Title, Artist, on deck A, key compatible"; cell: "BPM: 128.0"; a track whose file is missing: "Title, Artist, file missing" (cell "Deck: file missing") | row selected; column headers with sort direction |
+| Library folders (Folders tab) | toggle button | "Music: 1200 tracks, 3 missing, not available"; ▶ "Subfolders of Music" | selected / expanded |
+| Scrolling lists (track table, sidebar) | scroll view, scroll bar | "Tracks", "Library sidebar scroll bar" | — |
 | Stem effects (Stem FX button, "Stems: …" under each FX slot) | button opening a menu; inside, toggle buttons and sliders | "Stem FX: stem effects, deck A", "Vocals: effect 2 processes it, deck A", "Drums filter, deck B" | pressed; "low-pass 40 %" / "off" |
 | Deck video picture | image | "Deck A picture" | — |
 | Regions | region / toolbar | "Deck A", "Mixer", "Library", "Master and tools" | — |
@@ -94,7 +96,8 @@ never announced.
 
 Lit toggles and pads (play, SYNC, KEY, SLIP, Q, PFL, mute, solo, loop, active pads) have a bar
 under the label as well as the fill. A connected controller puts a dot on the MIDI button. A
-compatible key in the library has a ✓. Record and LIVE change their text; VAR, MASTER, CLIP and
+compatible key in the library has a ✓; a track whose file is missing has a ⚠ and "file missing"
+in its name, and a library folder says "not available" in words. Record and LIVE change their text; VAR, MASTER, CLIP and
 the timecode mode (INT/ABS/REL/THRU) are text; a lost timecode signal is a hollow dot. The tree
 says the same as pressed states and names.
 
