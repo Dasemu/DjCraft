@@ -87,7 +87,8 @@ See [docs/PLUGINS.md](docs/PLUGINS.md)
 
 **Video decks** — load music videos (MP4, MOV, MKV, WebM with H.264, VP8, VP9, AV1 or Motion JPEG) on
 any deck; the picture follows the deck's audio through tempo changes, loops and scratching. A video
-mixer with cut, fade and wipe transitions drives a second output window. See [docs/VIDEO.md](docs/VIDEO.md)
+mixer with cut, fade, wipe, pattern and on-the-beat transitions, keys, overlay text and synced lyrics
+(`.lrc`) drives a second output window. See [docs/VIDEO.md](docs/VIDEO.md)
 
 **Themes** — dark, club, light and colour-blind themes built in, and your own as TOML files with live
 reload. See [docs/THEMES.md](docs/THEMES.md)

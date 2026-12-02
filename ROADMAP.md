@@ -37,12 +37,19 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
 - **Streaming**: Ogg Opus, MP3 and TLS, in a clean-room rewrite of the client (`docs/BROADCAST.md`)
 - **Opus and AC-3 decoding** through `craft-audio`
 - **Panels through commands**, and a confined control channel (`docs/automation.md`)
+- **Video**: pattern, additive and on-the-beat transitions, keys, overlay text and synced lyrics
+  from `.lrc` files (`docs/VIDEO.md`)
+- **Translations**: every interface string goes through craft-i18n with English keys; the key list
+  for translators is `i18n/en/djcraft.tsv` (`docs/development.md`)
+- **Never-crash lints**: `unwrap`, `expect`, `panic`, `todo`, `unimplemented` and `unreachable` are
+  denied outside tests in every crate
 
 ## Next
 
 - **Beat grids**: downbeat and bar detection (bars are counted from the first beat today)
 - **Stems**: a neural separation backend behind the existing `StemSeparator` trait; per-stem FX
-- **Video**: luma-key transitions, karaoke text, choosing the output monitor from a list
+- **Video**: a real monitor list for the output window (egui exposes none today; placements are
+  saved by position), word-level lyric timing
 - **Streaming**: AAC (the suite ships no AAC encoder yet)
 - **HID**: Windows and macOS backends; feature reports; screens and jog displays
 - **Resizable layouts**
@@ -53,12 +60,11 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
 
 DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, in this order:
 
-- **Never-crash lints**: deny `clippy::unwrap_used`, `expect_used`, `panic`, `todo`, `unreachable`
-  in every production crate root and fix what they report
 - **Shared libraries**: `craft-audio` decodes Opus and AC-3 and encodes the streams; the other
   formats stay on Symphonia, and loudness and resampling stay local, until the shared versions are
   as fast (measurements in `docs/ARCHITECTURE.md`). Reuse craft-libs UI components where they exist
-- **Translations** through craft-i18n with English keys
+- **Translations**: a DjCraft catalog in storytold/craft-i18n (the interface is English until one
+  exists); error details from the lower crates are not translated yet
 - **Theme tokens**: colours come from tokens; sizes and fonts still to move
 - **Accessibility**: keyboard reach, roles and names for every control, contrast
 - **Web build** (`apps/djcraft-web`) once the engine has a Web Audio backend

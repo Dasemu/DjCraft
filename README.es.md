@@ -76,7 +76,8 @@ no tumba la app. Ver [docs/PLUGINS.md](docs/PLUGINS.md)
 
 **Decks de vídeo** — carga videoclips (MP4, MOV, MKV, WebM con H.264, VP8, VP9, AV1 o Motion JPEG) en
 cualquier deck; la imagen sigue al audio del deck con los cambios de tempo, los loops y el scratch. Un
-mezclador de vídeo con transiciones de corte, fundido y cortinilla alimenta una segunda ventana de salida.
+mezclador de vídeo con transiciones de corte, fundido, cortinilla, por patrón y al beat, claves, texto
+superpuesto y letras sincronizadas (`.lrc`) alimenta una segunda ventana de salida.
 Ver [docs/VIDEO.md](docs/VIDEO.md)
 
 **Temas** — oscuro, club, claro y para daltonismo incluidos, y los tuyos como ficheros TOML con recarga en

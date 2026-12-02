@@ -33,6 +33,12 @@
 - Opus and AC-3 files load on a deck, also inside WebM/Matroska and MP4.
 - Every panel acts through the command registry; `djcraft --control` takes
   `--automation-read-root` / `--automation-write-root` and refuses file commands without them.
+- Video: pattern, additive and cut-on-the-beat transitions, luma and chroma keys, overlay text,
+  lyrics from `.lrc` files in time with the deck, saved output window placements.
+- Interface text goes through the suite's translation system; a language setting follows the
+  system language by default. No DjCraft translations exist yet, so the interface is English.
+- `unwrap`, `expect` and `panic` are compile errors outside tests; a failed thread start in the
+  scanner or the silent audio driver is reported instead of aborting.
 - The default dark theme meets the contrast minimum: borders, the red status text and one pad
   colour are brighter.
 
