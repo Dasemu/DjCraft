@@ -326,6 +326,12 @@ impl Engine {
             SetStemMute(d, st, on) => self.with_deck(d, |k| k.stem_mix_mut().set_mute(st, on)),
             SetStemSolo(d, st, on) => self.with_deck(d, |k| k.stem_mix_mut().set_solo(st, on)),
             StemShortcut(d, sc) => self.with_deck(d, |k| k.stem_mix_mut().shortcut(sc)),
+            // ---- per-stem effects ----
+            SetStemFxRouting(d, slot, bits) => self.with_deck(d, |k| {
+                k.stemfx_mut().set_routing(slot as usize, crate::stemfx::StemMask::from_bits(bits))
+            }),
+            SetStemFilter(d, st, p) => self.with_deck(d, |k| k.stemfx_mut().set_filter(st, p)),
+            ResetStemFx(d) => self.with_deck(d, |k| k.stemfx_mut().reset()),
 
             StopAll => {
                 for d in self.decks.iter_mut() {

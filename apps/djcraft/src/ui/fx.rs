@@ -87,6 +87,7 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                         }
                         if plugin.is_some() {
                             super::plugins::slot_panel(app, ui, target, slot, fx.mix, accent);
+                            super::stem_fx::slot_route(app, ui, target, slot, accent);
                             return;
                         }
                         ui.horizontal(|ui| {
@@ -141,6 +142,7 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                 );
                             }
                         });
+                        super::stem_fx::slot_route(app, ui, target, slot, accent);
                     });
                 });
         }

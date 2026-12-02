@@ -146,7 +146,7 @@ then opened: another program racing to swap a link in between is out of scope.
 
 <!-- commands:session:begin -->
 
-187 session commands (`djcraft-cli commands` prints the current list). This table is
+190 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -338,6 +338,9 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `video.output.next_screen` | Move the video output window to the next remembered placement (video.output.remember). Without any, move it right by the width of the screen it reports, a guess that suits screens side by side: DjCraft cannot list the monitors, so it does not know whether a screen is there. A full screen window leaves and re-enters full screen around the move. | — | changes |
 | `language.set` | Show the interface in another language, or follow the system language (auto). Takes effect at once. | `language` text | changes |
 | `language.list` | The languages the interface can be shown in, the setting and the language in use. | — | query |
+| `deck.stem.fx.route` | Choose which stems an FX slot of a deck processes: `stems` is `all` or a list such as `vocals,drums`; or give one `stem` to add it to (`on` true) or take it out of (`on` false) the slot's stems; without `on` it toggles, and from `all` it selects just that stem. The other stems pass the slot dry and tails ring out. Without stems (separation off, not ready or failed) the slot processes the whole deck signal. Routing resets when a track loads. | `deck` deck 1–4 or A–D; `slot` integer 1–3; [`stems` text]; [`stem` one of vocals, drums, bass, other]; [`on` boolean] | changes |
+| `deck.stem.filter` | Filter knob on one stem of a deck (`value` -1 low-pass … 0 off … 1 high-pass, or move it by `delta`). It acts on that stem only and fades in and out without clicks. Needs the stems; resets when a track loads. | `deck` deck 1–4 or A–D; `stem` one of vocals, drums, bass, other; [`value` number -1–1]; [`delta` number -2–2] | changes |
+| `deck.stem.fx.reset` | Send every FX slot of a deck back to the whole signal and switch the stem filters off (mutes, solos and levels stay). | `deck` deck 1–4 or A–D | changes |
 <!-- commands:session:end -->
 
 The desktop app adds the window's own commands (dialogs, themes, MIDI devices and mapping, the

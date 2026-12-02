@@ -55,11 +55,22 @@ pub struct StemControls {
     pub gain: [f32; 4],
     pub mute: [bool; 4],
     pub solo: [bool; 4],
+    // ---- per-stem effects (see `stem_fx.rs`) ----
+    /// Stems each FX slot processes, as bits by [`Stem::index`] (all four = the whole signal).
+    pub fx_routing: [u8; djcraft_engine::NUM_FX_SLOTS],
+    /// Filter knob per stem (−1..1, 0 = off).
+    pub filter: [f32; 4],
 }
 
 impl Default for StemControls {
     fn default() -> Self {
-        Self { gain: [1.0; 4], mute: [false; 4], solo: [false; 4] }
+        Self {
+            gain: [1.0; 4],
+            mute: [false; 4],
+            solo: [false; 4],
+            fx_routing: [crate::stem_fx::ALL; djcraft_engine::NUM_FX_SLOTS],
+            filter: [0.0; 4],
+        }
     }
 }
 
@@ -67,6 +78,12 @@ const ACAPELLA: [bool; 4] = [false, true, true, true];
 const INSTRUMENTAL: [bool; 4] = [true, false, false, false];
 
 impl StemControls {
+    /// Routing back to "all" and the stem filters off (a new track does this with mutes and solos).
+    pub fn reset_fx(&mut self) {
+        self.fx_routing = [crate::stem_fx::ALL; djcraft_engine::NUM_FX_SLOTS];
+        self.filter = [0.0; 4];
+    }
+
     /// Whether `stem` is heard (mute and solo applied; the fader level aside).
     pub fn audible(&self, stem: Stem) -> bool {
         let i = stem.index();
@@ -201,6 +218,7 @@ pub fn on_track_loaded(s: &mut Session, deck: usize, track: &Arc<Track>) {
     let c = &mut s.decks[deck].stems;
     c.mute = [false; 4];
     c.solo = [false; 4];
+    c.reset_fx(); // the engine resets its copy on load as well
     if !s.config.stems.enabled {
         return;
     }
@@ -338,6 +356,7 @@ pub fn push_state(s: &Session, deck: usize) {
         s.send(Command::SetStemMute(deck, stem, c.mute[i]));
         s.send(Command::SetStemSolo(deck, stem, c.solo[i]));
     }
+    crate::stem_fx::push_state(s, deck);
 }
 
 impl Session {
@@ -416,6 +435,7 @@ pub fn inspect(s: &Session, deck: usize) -> Value {
         "acapella": d.stems.preset_active(StemShortcut::Acapella),
         "instrumental": d.stems.preset_active(StemShortcut::Instrumental),
         "stems": per_stem,
+        "fx": crate::stem_fx::inspect(s, deck),
         "method": separator().description(),
     })
 }

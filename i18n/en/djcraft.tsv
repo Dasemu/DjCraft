@@ -52,6 +52,7 @@
 #	720 or 1080	
 #	8A or Am	
 #	[shift]	
+#	`all` or a list of stems, for example `vocals,drums`	
 #@msg	`definition` is not a smart playlist: {e}	
 #@msg	`label` is at most {MAX_LABEL_CHARS} characters	
 #@msg	`{id}` failed: {message}	
@@ -105,6 +106,7 @@
 #	Active loop from {start} to {end}	
 #	ADD	
 #	Add	
+#	add (true) or remove (false) `stem`; leave out to toggle	
 #	Add a folder to the library and scan it (all library folders when `path` is left out). Offline sessions wait for the scan unless `wait` is false.	
 #	Add a library track to a playlist.	
 #	Add a library track to the end of the queue (`next`: to the front).	
@@ -125,10 +127,12 @@
 #@msg	advance needs an offline session; a live session runs on its own clock	
 #	Advance time	
 #	Album	
+#	All	
 #	all	
 #	All folders	
 #	All plugin parameters	
 #	All tracks ({count})	
+#	All: effect {slot} processes every stem, deck {deck}	
 #	allow listing in public directories	
 #@msg	already recording	
 #@msg	an empty path names no file	
@@ -260,6 +264,7 @@
 #	Change a HID control	
 #	Change a setting	
 #	change of level	
+#	change of the knob	
 #	Change one setting by its dotted name and save it (`audio.sample_rate`, `tempo_range`, `broadcast.host`, `automix.length`, …). Theme, MIDI, plugin folders, broadcast and timecode (deck.dvs.configure) have their own commands.	
 #	Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect.	
 #	Change…	
@@ -275,6 +280,7 @@
 #	Choose the effect of a slot.	
 #	Choose what the performance pads do.	
 #	Choose what the track table lists: a playlist (0 = all tracks), a smart playlist (0 = none), a library folder (empty = all), and the key and tempo matches against the focused deck.	
+#	Choose which stems an FX slot of a deck processes: `stems` is `all` or a list such as `vocals,drums`; or give one `stem` to add it to (`on` true) or take it out of (`on` false) the slot's stems; without `on` it toggles, and from `all` it selects just that stem. The other stems pass the slot dry and tails ring out. Without stems (separation off, not ready or failed) the slot processes the whole deck signal. Routing resets when a track loads.	
 #	Circle	
 #	CLAP effect plugins can be loaded into deck and master effect slots. Plugins run inside DjCraft: a plugin that crashes takes DjCraft with it. Plugin windows are not shown; parameters are edited in the slot.	
 #	CLAP plugin id	
@@ -458,7 +464,9 @@
 #	Effect mix	
 #	Effect on/off	
 #	Effect parameter	
+#	Effect slots process	
 #	Effect {slot}, {owner}	
+#	Effects on single stems: a filter per stem and which stems each effect slot processes	
 #	Effects on the master output, after the mixer.	
 #	Eject	
 #	Eject track	
@@ -484,6 +492,7 @@
 #	equal_power, linear or sharp	
 #	error	
 #	Every deck, the mixer, the engine and the library at once (no screenshot).	
+#	Every slot back to all stems, filters off	
 #	Everything but the vocals (press again for the full mix)	
 #	Everything but the vocals; again for the full mix.	
 #	Exit / re-enter loop	
@@ -505,6 +514,8 @@
 #	file to write	
 #	file to write (an export when outside the mappings folder)	
 #	Filter	
+#	Filter knob on one stem of a deck (`value` -1 low-pass … 0 off … 1 high-pass, or move it by `delta`). It acts on that stem only and fades in and out without clicks. Needs the stems; resets when a track loads.	
+#	Filter on this stem only: left of the centre is a low-pass, right of it a high-pass.	
 #	filter position	
 #	Filter the browser	
 #	Filter, deck {deck}	
@@ -543,6 +554,7 @@
 #	Generate timecode	
 #	Genre	
 #	genre	
+#@msg	give `stems` or `stem`	
 #@msg	give `value` or `delta`	
 #	Give a playlist another name.	
 #@msg	give either `seconds` or `ms`	
@@ -682,6 +694,7 @@
 #@msg	Keys mode: set a hot cue first	
 #	Keys: re-trigger the last used hot cue shifted −4 … +3 semitones (key lock on)	
 #	kill	
+#	knob position -1 to 1	
 #	Knobs: drag, wheel, double-click = reset, Shift = fine	
 #	Label	
 #	label	
@@ -1004,6 +1017,7 @@
 #	One library track by id.	
 #@msg	one of {choices}	
 #	One setting by its dotted name in the settings file (`audio.sample_rate`), or all of them; the broadcast password is hidden.	
+#	one stem to add or remove	
 #@msg	only a button can be inverted	
 #@msg	only a jog wheel has steps per turn	
 #@msg	only in an offline session (djcraft-cli run / mcp); a live session runs on its own clock	
@@ -1111,6 +1125,8 @@
 #	Press and release the button.	
 #@msg	Press and release the button.	
 #	pressed (default) or released, as a controller button	
+#	Process the whole deck signal	
+#	Process {stem} in this effect (more than one can be chosen)	
 #	Put a beat at the playhead (a steady grid moves its first beat here)	
 #	Put a beat at the playhead: a steady grid moves its anchor (first beat) here; a variable grid moves as a whole.	
 #	Put a CLAP effect plugin (by its plugin id, see fx.plugin.list) in an effect slot, replacing its built-in effect. If it fails to load, the slot keeps the assignment, is switched off and the error says why.	
@@ -1209,8 +1225,10 @@
 #	Reset	
 #	Reset clip light	
 #	Reset MIDI mapping	
+#	Reset stem effects	
 #	Reset stems, deck {deck}	
 #	Reset tempo	
+#	Reset the stem effects, deck {deck}	
 #	Reset to default	
 #	Reset: clear every mute and solo	
 #	Reso	
@@ -1290,6 +1308,7 @@
 #	Select browser row `index` (1 = the first).	
 #	Select the next video transition (cut, fade, wipe left, wipe right, add, cut on the beat, pattern, then cut again).	
 #	Send "now playing" (on-air deck)	
+#	Send every FX slot of a deck back to the whole signal and switch the stem filters off (mutes, solos and levels stay).	
 #	Send the channel to the headphones.	
 #	send the on-air track's title	
 #	Separate loaded tracks into stems (toggles unless `on` is given); applies to the next load.	
@@ -1376,6 +1395,7 @@
 #	Slip	
 #	Slip mode	
 #	SLIP: slip mode, deck {deck}	
+#	Slot {n}	
 #	Small	
 #	small, medium or large	
 #	smart playlist id	
@@ -1413,7 +1433,12 @@
 #	STEADY	
 #	STEADY: re-analyse as one tempo, deck {deck}	
 #@msg	Stem cache cleared	
+#	Stem effect routing	
+#	Stem filter	
+#	Stem filters	
+#	Stem FX	
 #	Stem level	
+#@msg	Stem routing is inactive until the stems are ready; the effects process the whole deck signal.	
 #	Stem separation	
 #	Stem state	
 #	Stems	
@@ -1422,6 +1447,8 @@
 #@msg	Stems ready on deck {deck} (from cache)	
 #@msg	Stems ready on deck {deck} (in {seconds} s)	
 #	Stems unavailable: {e}	
+#	Stems: {which}	
+#	Stems: {which}: what effect {slot} processes, deck {deck}	
 #	Step a slot to the next effect.	
 #	Step the deck's timecode control mode: internal, absolute (DjCraft timecode only), relative, through.	
 #	Step to the next pad mode.	
@@ -1697,6 +1724,7 @@
 #	Where controller feedback (LEDs) goes: `auto` (the output matching the input), `off`, or the output whose name contains `name`.	
 #	Where the overlay text sits (top, middle, bottom), how large (small, medium, large), its colour (caption, accent, good, warn: theme colours) and whether it scrolls like a ticker. Leave out what should stay as it is.	
 #	Whether the video mix follows the audio crossfader (on) or the video fader (off).	
+#	Which stems this effect processes; the others pass it untouched	
 #	While the platter or waveform is held (`deck.jog.touch`), play at `velocity` times normal speed (negative: backwards).	
 #	width	
 #	width of the screen the window is on	
@@ -1737,6 +1765,7 @@
 #	{icon} New smart playlist…	
 #	{kind} ch{channel} #{number} {mode}	
 #	{kind} ch{channel} #{number} {mode} [shift]	
+#	{label}: stem effects, deck {deck}	
 #	{label}: {mode} pad {n}, deck {deck}	
 #	{mode}\nClick to cycle internal → absolute (DjCraft timecode) → relative → through.\n{signal}	
 #	{mode}: timecode control, deck {deck}	
@@ -1780,9 +1809,12 @@
 #	{sr} Hz	
 #	{start} s – {end} s	
 #	{state} · deck {deck}	
+#	{stem} filter, deck {deck}	
+#	{stem} filter: {value} (double-click to switch it off)	
 #	{stem} level, deck {deck}	
 #	{stem} level: {percent}%	
 #	{stem}, deck {deck}	
+#	{stem}: effect {slot} processes it, deck {deck}	
 #	{stem}: off (click to mute on deck {deck})	
 #	{stem}: off (click to unmute on deck {deck})	
 #	{stem}: on (click to mute on deck {deck})	

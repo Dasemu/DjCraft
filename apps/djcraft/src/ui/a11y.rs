@@ -407,6 +407,17 @@ pub fn secondary_key(resp: &Response) -> bool {
     resp.has_focus() && resp.ctx.input(|i| i.modifiers.shift && i.key_pressed(Key::F10))
 }
 
+/// A menu button's menu closed (by Escape, a choice or a click elsewhere) while focus was in it:
+/// focus goes back to the button. `open` is whether the menu was drawn this frame.
+pub fn menu_focus_back(resp: &Response, open: bool) {
+    let was_id = resp.id.with("a11y-menu-open");
+    let was = resp.ctx.data(|d| d.get_temp::<bool>(was_id)).unwrap_or(false);
+    resp.ctx.data_mut(|d| d.insert_temp(was_id, open));
+    if was && !open && resp.ctx.memory(|m| m.focused()).is_none() {
+        resp.request_focus();
+    }
+}
+
 /// Whether this frame's click came from the keyboard (Space or Enter on the focused control),
 /// for controls whose keyboard path is [`key_hold`].
 pub fn clicked_by_key(resp: &Response) -> bool {

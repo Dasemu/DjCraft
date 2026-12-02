@@ -442,3 +442,24 @@ fn the_accessibility_tree_command_gives_automation_the_same_tree_and_focus() {
     assert_eq!(after["focus"], before);
     assert!(r.focused().is_some_and(|f| name_of(&f) == "Crossfader"));
 }
+
+#[test]
+fn a_stem_routing_menu_opens_from_the_keyboard_names_its_chips_and_escape_gives_focus_back() {
+    let mut r = rig(2);
+    r.app.run("settings.set", json!({"key": "stems.enabled", "value": true}));
+    r.frame(vec![]);
+    let button = "Stems: All: what effect 1 processes, deck A";
+    r.focus(button);
+    r.press(Key::Enter, Modifiers::NONE);
+    let chip = "All: effect 1 processes every stem, deck A";
+    assert!(
+        r.find(chip).is_some_and(|c| c["states"]["pressed"] == json!(true)),
+        "the menu opened with named chips"
+    );
+    assert!(r.find("Vocals: effect 1 processes it, deck A").is_some());
+    r.press(Key::Tab, Modifiers::NONE);
+    assert!(r.focused().is_some_and(|f| name_of(&f).contains("effect 1")), "Tab moves into the menu");
+    r.press(Key::Escape, Modifiers::NONE);
+    assert!(r.find(chip).is_none(), "Escape closed the menu");
+    assert!(r.focused().is_some_and(|f| name_of(&f) == button), "focus is back on the menu's button");
+}

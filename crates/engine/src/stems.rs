@@ -43,6 +43,8 @@ pub struct StemState {
     pub mute: [AtomicBool; 4],
     /// Solo per stem.
     pub solo: [AtomicBool; 4],
+    /// Per-stem effects: FX slot routing and stem filters.
+    pub fx: crate::stemfx::StemFxState,
 }
 
 impl Default for StemState {
@@ -52,6 +54,7 @@ impl Default for StemState {
             gain: std::array::from_fn(|_| AtomicF32::new(1.0)),
             mute: Default::default(),
             solo: Default::default(),
+            fx: Default::default(),
         }
     }
 }

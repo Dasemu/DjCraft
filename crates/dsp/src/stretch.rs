@@ -33,6 +33,21 @@ pub struct Wsola {
     out_avail: usize,
     prev_pos: Option<f64>,
     pos: f64,
+    /// Follower lanes: extra signals cut at the same grain positions as the main one (see
+    /// [`Self::process_lanes`]).
+    lanes: Vec<Lane>,
+    /// Lane overlap state is consistent with the main one (every lane has seen the grains the
+    /// main overlap buffer holds).
+    lanes_ready: bool,
+    lane_grains: u8,
+}
+
+/// One follower signal: its grain, overlap and output buffers.
+#[derive(Debug, Clone)]
+struct Lane {
+    grain: Vec<f32>,
+    ola: Vec<f32>,
+    out: Vec<f32>,
 }
 
 impl Wsola {
@@ -65,7 +80,37 @@ impl Wsola {
             out_avail: 0,
             prev_pos: None,
             pos: 0.0,
+            lanes: Vec::new(),
+            lanes_ready: true,
+            lane_grains: 0,
         }
+    }
+
+    /// Allocate `n` follower lanes (see [`Self::process_lanes`]). Call at construction: the
+    /// buffers are sized here so the audio path never allocates.
+    pub fn with_lanes(mut self, n: usize) -> Self {
+        let len = self.frame * 2;
+        self.lanes = (0..n)
+            .map(|_| Lane { grain: vec![0.0; len], ola: vec![0.0; len], out: vec![0.0; len] })
+            .collect();
+        self
+    }
+
+    /// Whether the follower lanes hold exactly the grains the main output holds, so their
+    /// output can replace it without a dip. True after [`Self::reset`] and, after
+    /// [`Self::clear_lanes`], once two grains have passed through the lanes.
+    pub fn lanes_ready(&self) -> bool {
+        self.lanes_ready
+    }
+
+    /// Empty the lanes' overlap buffers (call before they are used again after a pause); they
+    /// are consistent with the main output again after two grains.
+    pub fn clear_lanes(&mut self) {
+        for l in self.lanes.iter_mut() {
+            l.ola.iter_mut().for_each(|s| *s = 0.0);
+        }
+        self.lanes_ready = self.lanes.is_empty();
+        self.lane_grains = 0;
     }
 
     /// Create a stretcher tuned for the given sample rate (~46 ms grains, ~9 ms search).
@@ -98,6 +143,11 @@ impl Wsola {
         self.pos = pos;
         self.prev_pos = None;
         self.ola.iter_mut().for_each(|s| *s = 0.0);
+        for l in self.lanes.iter_mut() {
+            l.ola.iter_mut().for_each(|s| *s = 0.0);
+        }
+        self.lanes_ready = true;
+        self.lane_grains = 0;
         self.out_read = 0;
         self.out_avail = 0;
     }
@@ -116,24 +166,54 @@ impl Wsola {
     /// * `tempo`: playback speed (source frames consumed per output frame). Must be > 0.
     /// * `pitch`: pitch ratio applied to the output (1.0 = original pitch).
     pub fn process<S: SampleSource + ?Sized>(&mut self, source: &S, tempo: f64, pitch: f64, out: &mut [f32]) {
+        self.process_lanes(source, &[], tempo, pitch, out, &mut []);
+    }
+
+    /// Like [`Self::process`], and also cut the grains of the `lanes` sources at the very same
+    /// positions, writing each lane's stretched audio to the matching slice of `lane_out`
+    /// (each as long as `out`). The grain positions are searched on `source` alone, so lanes
+    /// that add up to `source` (stems of one track) stay phase-coherent with each other and
+    /// with the main output. At most as many lanes as [`Self::with_lanes`] allocated are used.
+    pub fn process_lanes<S: SampleSource + ?Sized>(
+        &mut self,
+        source: &S,
+        lanes: &[&dyn SampleSource],
+        tempo: f64,
+        pitch: f64,
+        out: &mut [f32],
+        lane_out: &mut [&mut [f32]],
+    ) {
         let tempo = tempo.max(1e-3);
         let pitch = pitch.clamp(0.25, 4.0);
+        let lanes = &lanes[..lanes.len().min(self.lanes.len())];
         let mut written = 0usize;
         let total = out.len() / 2;
         while written < total {
             if self.out_avail == 0 {
-                self.generate_grain(source, tempo, pitch);
+                self.generate_grain(source, lanes, tempo, pitch);
             }
             let n = (total - written).min(self.out_avail);
             let src = &self.out[self.out_read * 2..(self.out_read + n) * 2];
             out[written * 2..(written + n) * 2].copy_from_slice(src);
+            for (lane, dst) in self.lanes.iter().zip(lane_out.iter_mut()) {
+                let from = &lane.out[self.out_read * 2..(self.out_read + n) * 2];
+                if let Some(to) = dst.get_mut(written * 2..(written + n) * 2) {
+                    to.copy_from_slice(from);
+                }
+            }
             self.out_read += n;
             self.out_avail -= n;
             written += n;
         }
     }
 
-    fn generate_grain<S: SampleSource + ?Sized>(&mut self, source: &S, tempo: f64, pitch: f64) {
+    fn generate_grain<S: SampleSource + ?Sized>(
+        &mut self,
+        source: &S,
+        lanes: &[&dyn SampleSource],
+        tempo: f64,
+        pitch: f64,
+    ) {
         let nominal = self.pos;
         let start = match self.prev_pos {
             None => nominal,
@@ -188,6 +268,22 @@ impl Wsola {
             let w = self.window[i];
             self.ola[i * 2] += self.grain[i * 2] * w;
             self.ola[i * 2 + 1] += self.grain[i * 2 + 1] * w;
+        }
+        // Follower lanes: the same grain position, their own overlap-add.
+        let (frame, hop) = (self.frame, self.hop);
+        for (lane, src) in self.lanes.iter_mut().zip(lanes) {
+            src.read_interp(start, pitch, &mut lane.grain);
+            for i in 0..frame * 2 {
+                lane.ola[i] += lane.grain[i] * self.window[i / 2];
+            }
+            lane.out[..hop * 2].copy_from_slice(&lane.ola[..hop * 2]);
+            lane.ola.copy_within(hop * 2.., 0);
+            let tail = lane.ola.len() - hop * 2;
+            lane.ola[tail..].iter_mut().for_each(|s| *s = 0.0);
+        }
+        if !lanes.is_empty() && !self.lanes_ready {
+            self.lane_grains = self.lane_grains.saturating_add(1);
+            self.lanes_ready = self.lane_grains >= 2;
         }
         // The first `hop` frames are complete: emit them.
         self.out[..self.hop * 2].copy_from_slice(&self.ola[..self.hop * 2]);
@@ -281,5 +377,40 @@ mod tests {
         // Steady-state amplitude should be preserved by the Hann OLA.
         let rms = (out[8_000..].iter().map(|s| s * s).sum::<f32>() / (out.len() - 8_000) as f32).sqrt();
         assert!((rms - 0.707).abs() < 0.08, "rms {rms}");
+    }
+
+    #[test]
+    fn lanes_that_add_up_to_the_source_add_up_in_the_output() {
+        let sr = 48_000.0;
+        let a = tone(220.0, sr, 48_000 * 3);
+        let b = tone(1_330.0, sr, 48_000 * 3);
+        let mix: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x + y).collect();
+        let mut w = Wsola::for_sample_rate(48_000).with_lanes(2);
+        w.reset(0.0);
+        let (mut out, mut oa, mut ob) = (vec![0.0f32; 20_000], vec![0.0f32; 20_000], vec![0.0f32; 20_000]);
+        let lanes: [&dyn SampleSource; 2] = [&a, &b];
+        for _ in 0..4 {
+            w.process_lanes(&mix, &lanes, 1.2, 1.0, &mut out, &mut [&mut oa, &mut ob]);
+            let err = (0..out.len()).map(|i| (out[i] - oa[i] - ob[i]).abs()).fold(0.0f32, f32::max);
+            assert!(err < 1e-4, "lanes drift from the main output by {err}");
+        }
+        assert!(w.lanes_ready());
+    }
+
+    #[test]
+    fn cleared_lanes_are_ready_again_after_two_grains() {
+        let src = tone(300.0, 48_000.0, 48_000 * 3);
+        let mut w = Wsola::for_sample_rate(48_000).with_lanes(1);
+        w.reset(0.0);
+        let mut out = vec![0.0f32; 4_000];
+        let mut lane = vec![0.0f32; 4_000];
+        let lanes: [&dyn SampleSource; 1] = [&src];
+        w.process_lanes(&src, &lanes, 1.0, 1.0, &mut out, &mut [&mut lane]);
+        w.clear_lanes();
+        assert!(!w.lanes_ready());
+        for _ in 0..4 {
+            w.process_lanes(&src, &lanes, 1.0, 1.0, &mut out, &mut [&mut lane]);
+        }
+        assert!(w.lanes_ready());
     }
 }

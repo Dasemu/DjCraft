@@ -19,6 +19,7 @@ pub mod queue;
 pub mod sampler;
 pub mod settings;
 pub mod smart_playlists;
+pub mod stem_fx;
 pub mod stems;
 pub mod theme;
 pub mod theme_contrast;

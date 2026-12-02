@@ -37,6 +37,7 @@ pub mod registry;
 pub mod render;
 pub mod settings;
 pub mod state;
+pub mod stem_fx;
 pub mod stems;
 pub mod video;
 pub mod video_fx;

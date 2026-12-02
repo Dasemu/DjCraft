@@ -44,6 +44,7 @@ built-in themes meet the contrast minimums (below).
 | VU meters | meter | "Level, deck A", "Master level" | "−12 dB", "silent" (read, never announced) |
 | Combo boxes | combo box | "Pad mode, deck A", "Output device" | the chosen value |
 | Library table | table → rows → cells | row: "Title, Artist, on deck A, key compatible"; cell: "BPM: 128.0" | row selected; column headers with sort direction |
+| Stem effects (Stem FX button, "Stems: …" under each FX slot) | button opening a menu; inside, toggle buttons and sliders | "Stem FX: stem effects, deck A", "Vocals: effect 2 processes it, deck A", "Drums filter, deck B" | pressed; "low-pass 40 %" / "off" |
 | Deck video picture | image | "Deck A picture" | — |
 | Regions | region / toolbar | "Deck A", "Mixer", "Library", "Master and tools" | — |
 | Live region | status, polite | "Announcements" | the last announcement |
@@ -123,6 +124,15 @@ tests fail on a focusable node without a role or name and on repeated names.
 * The tree command renders its own off-screen frame (see above): hover state and the exact pixel
   layout of a window being dragged can differ from the window on screen.
 * Live regions are polite only; nothing interrupts.
+* The stem effects menus (Stem FX and each slot's "Stems: …" button) open with `Space`/`Enter`;
+  `Tab` moves into them, `Escape` closes them and puts focus back on their button. Their filters are
+  egui sliders (arrows move them, `Delete` switches one off). The Stem FX panel only shows once a
+  deck's stems are separated, so only the slot routing menu is driven by the tests.
+* In a tall 4-deck window, where the FX row fits in a compact deck, the slot routing button adds a
+  row under each FX slot; whether the stem strip still fits there was not checked (the screen used
+  for screenshots is 1600 × 1000, where the compact decks hide the FX row).
+* Other egui menu buttons (Import…, a plugin's More) keep egui's own focus behaviour: focus does
+  not come back to the button when they close.
 * Context menus open with `Shift+F10` but do not move focus into themselves: press `Tab` after
   opening. The track rating, "add to playlist" and similar menu items are reachable this way only.
 * The library panel's height is changed by dragging its edge only (named "Library height (drag)").

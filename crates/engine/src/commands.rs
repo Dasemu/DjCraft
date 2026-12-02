@@ -211,6 +211,13 @@ pub enum Command {
     SetStemSolo(DeckId, crate::stems::Stem, bool),
     /// Acapella / instrumental toggles and reset.
     StemShortcut(DeckId, crate::stems::StemShortcut),
+    // ---- per-stem effects ----
+    /// Route an FX slot to a set of stems (bit `i` = stem index `i`; 0 or 15 = the whole signal).
+    SetStemFxRouting(DeckId, u8, u8),
+    /// Filter knob on one stem (−1..1; 0 = off).
+    SetStemFilter(DeckId, crate::stems::Stem, f32),
+    /// Routing back to "all" and stem filters off.
+    ResetStemFx(DeckId),
 
     // ---- misc ------------------------------------------------------------
     /// Stop everything (panic button).

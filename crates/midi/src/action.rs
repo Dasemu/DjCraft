@@ -131,6 +131,12 @@ pub enum Action {
     StemAcapella { deck: usize },
     /// Toggle instrumental (everything but vocals).
     StemInstrumental { deck: usize },
+    /// Filter knob on one stem (continuous; the centre is off); `stem` as for `StemGain`.
+    StemFilter { deck: usize, stem: usize },
+    /// Add or remove a stem from the stems FX slot `slot` (0..3) processes (a button; toggles).
+    StemFxRoute { deck: usize, slot: usize, stem: usize },
+    /// Every FX slot back to the whole signal and the stem filters off.
+    StemFxReset { deck: usize },
     // ---- video decks ----
     /// Video crossfader (used when the video mix is not linked to the audio crossfader).
     VideoCrossfader,
@@ -168,6 +174,7 @@ impl Action {
                 | Action::SamplerVolume
                 | Action::BrowseScroll
                 | Action::StemGain { .. }
+                | Action::StemFilter { .. }
                 | Action::VideoCrossfader
         )
     }
@@ -256,6 +263,7 @@ impl Action {
             // ---- stems ----
             "stem_acapella" | "acapella" => Action::StemAcapella { deck: d },
             "stem_instrumental" | "instrumental" => Action::StemInstrumental { deck: d },
+            "stem_fx_reset" => Action::StemFxReset { deck: d },
             other if other.starts_with("stem_") => {
                 // `stem_gain` / `stem_mute` / `stem_solo` with `index` 1-4, or the
                 // stem named in the action (`stem_mute_drums`).
@@ -268,6 +276,9 @@ impl Action {
                     "gain" => Action::StemGain { deck: d, stem },
                     "mute" => Action::StemMute { deck: d, stem },
                     "solo" => Action::StemSolo { deck: d, stem },
+                    "filter" => Action::StemFilter { deck: d, stem },
+                    // `stem_fx_<stem>` with `index` = the FX slot (1-3).
+                    "fx" if rest.contains('_') => Action::StemFxRoute { deck: d, slot, stem },
                     _ => return None,
                 }
             }
@@ -365,6 +376,24 @@ mod tests {
             Action::parse("hot_cue", Some(1), Some(1), None),
             Some(Action::HotCue { deck: 0, index: 0 })
         );
+    }
+
+    #[test]
+    fn parses_stem_effect_actions() {
+        assert_eq!(
+            Action::parse("stem_filter_bass", Some(2), None, None),
+            Some(Action::StemFilter { deck: 1, stem: 2 })
+        );
+        assert_eq!(
+            Action::parse("stem_fx_vocals", Some(1), Some(2), None),
+            Some(Action::StemFxRoute { deck: 0, slot: 1, stem: 0 })
+        );
+        assert_eq!(
+            Action::parse("stem_fx_reset", Some(3), None, None),
+            Some(Action::StemFxReset { deck: 2 })
+        );
+        assert!(Action::StemFilter { deck: 0, stem: 0 }.is_continuous());
+        assert!(!Action::StemFxRoute { deck: 0, slot: 0, stem: 0 }.is_continuous());
     }
 
     #[test]

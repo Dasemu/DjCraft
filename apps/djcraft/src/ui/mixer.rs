@@ -55,7 +55,7 @@ fn panel_body(app: &mut DjCraftApp, ui: &mut egui::Ui, height: f32) -> egui::Inn
 }
 
 /// The filter knob's value in words: off, or how far low-pass or high-pass it is.
-fn filter_text(v: f32) -> String {
+pub(super) fn filter_text(v: f32) -> String {
     let pct = format!("{:.0}", v.abs() * 100.0);
     if v.abs() < 0.005 {
         tr("off").to_string()

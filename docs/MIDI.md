@@ -77,6 +77,9 @@ value = 8                 # loop length in beats
 | `stem_gain` | `deck`, `index` 1–4 (vocals, drums, bass, other) | absolute fader or `relative` encoder; see [STEMS.md](STEMS.md) |
 | `stem_mute`, `stem_solo` | `deck`, `index` 1–4 | toggles; also `stem_mute_vocals`, `stem_solo_drums`, … with the stem in the name |
 | `stem_acapella` (alias `acapella`), `stem_instrumental` (alias `instrumental`) | `deck` | toggle vocals only / everything but vocals; press again for the full mix |
+| `stem_filter` | `deck`, `index` 1–4 (stem) | knob or `relative` encoder: filter on one stem (left low-pass, centre off, right high-pass); also `stem_filter_bass`, … |
+| `stem_fx_vocals`, `stem_fx_drums`, `stem_fx_bass`, `stem_fx_other` | `deck`, `index` 1–3 (effect slot) | button: add or remove that stem from the stems the slot processes (from *all*, selects just that stem; none left means all) |
+| `stem_fx_reset` | `deck` | every slot back to all stems, stem filters off |
 
 Encoders: `relative` expects two's complement (1…63 up, 65…127 down), `relativesigned` expects sign-bit
 encoding (0x01 up, 0x41 down). `jog` is `relative` scaled for platters.

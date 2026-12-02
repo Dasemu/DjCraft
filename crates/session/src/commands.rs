@@ -26,6 +26,7 @@ pub fn all() -> impl Iterator<Item = &'static CommandSpec<Session>> {
         .chain(crate::panel_commands::COMMANDS.iter())
         .chain(crate::video_fx::COMMANDS.iter())
         .chain(crate::language::COMMANDS.iter())
+        .chain(crate::stem_fx::COMMANDS.iter())
 }
 
 /// A session command by id.

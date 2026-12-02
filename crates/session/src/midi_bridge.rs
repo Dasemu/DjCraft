@@ -155,6 +155,20 @@ pub fn translate(ev: &ControlEvent) -> Option<(&'static str, Value)> {
         }
         Action::StemAcapella { deck: d } => press("deck.stem.acapella", json!({"deck": deck(d)})),
         Action::StemInstrumental { deck: d } => press("deck.stem.instrumental", json!({"deck": deck(d)})),
+        Action::StemFilter { deck: d, stem } => {
+            let stem = stem_id(stem);
+            if ev.relative {
+                let delta =
+                    if ev.value.is_finite() { (f64::from(ev.value) * 0.02).clamp(-2.0, 2.0) } else { 0.0 };
+                Some(("deck.stem.filter", json!({"deck": deck(d), "stem": stem, "delta": delta})))
+            } else {
+                Some(("deck.stem.filter", json!({"deck": deck(d), "stem": stem, "value": v * 2.0 - 1.0})))
+            }
+        }
+        Action::StemFxRoute { deck: d, slot, stem } => {
+            press("deck.stem.fx.route", json!({"deck": deck(d), "slot": slot + 1, "stem": stem_id(stem)}))
+        }
+        Action::StemFxReset { deck: d } => press("deck.stem.fx.reset", json!({"deck": deck(d)})),
         // Video decks.
         Action::VideoCrossfader => Some(("video.fader.set", json!({"value": v}))),
         Action::VideoTransition => press("video.transition.next", json!({})),
@@ -249,6 +263,9 @@ pub fn all_actions() -> Vec<Action> {
         Action::StemSolo { deck, stem: 3 },
         Action::StemAcapella { deck },
         Action::StemInstrumental { deck },
+        Action::StemFilter { deck, stem: 2 },
+        Action::StemFxRoute { deck, slot, stem: 0 },
+        Action::StemFxReset { deck },
         Action::VideoCrossfader,
         Action::VideoTransition,
         Action::VideoOutput,
