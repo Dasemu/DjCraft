@@ -125,7 +125,7 @@ fn mixer_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let cfg = app.config.video.clone();
     let title = tr("Video mixer");
     let mut entry: Option<egui::Response> = None;
-    let shown = egui::Window::new(title).open(&mut open).resizable(false).default_width(320.0).show(ctx, |ui| {
+    let shown = egui::Window::new(title).open(&mut open).resizable(false).default_width(theme::tokens().field_lg + 2.0 * theme::tokens().space_lg).show(ctx, |ui| {
         let out = video.output_open;
         let first = ui
             .add(
@@ -506,7 +506,7 @@ fn draw_text_layers(app: &DjCraftApp, painter: &egui::Painter, rect: egui::Rect)
                     OverlayPosition::Bottom => 0.62,
                 };
         let bar = band(top, size * 1.6);
-        let font = egui::FontId::proportional(size);
+        let font = theme::font(size);
         let color = overlay_color(o.color);
         let clipped = painter.with_clip_rect(bar);
         if o.ticker {
@@ -532,7 +532,7 @@ fn draw_text_layers(app: &DjCraftApp, painter: &egui::Painter, rect: egui::Rect)
                 egui::pos2(bar.center().x, bar.top() + size * 0.9),
                 egui::Align2::CENTER_CENTER,
                 line,
-                egui::FontId::proportional(size),
+                theme::font(size),
                 theme::tokens().video_caption,
             );
         }
@@ -541,7 +541,7 @@ fn draw_text_layers(app: &DjCraftApp, painter: &egui::Painter, rect: egui::Rect)
                 egui::pos2(bar.center().x, bar.top() + size * 2.1),
                 egui::Align2::CENTER_CENTER,
                 line,
-                egui::FontId::proportional(size * 0.65),
+                theme::font(size * 0.65),
                 theme::tokens().dim,
             );
         }
@@ -611,7 +611,7 @@ fn draw_mix(app: &DjCraftApp, painter: &egui::Painter, rect: egui::Rect) {
                     egui::pos2(bar.left() + size, bar.center().y),
                     egui::Align2::LEFT_CENTER,
                     text,
-                    egui::FontId::proportional(size),
+                    theme::font(size),
                     theme::tokens().video_caption,
                 );
             }
@@ -648,13 +648,18 @@ fn move_output(app: &mut DjCraftApp, ctx: &egui::Context, is_fs: bool) {
     app.video.moving = (m.leaving_fullscreen || m.frames < SETTLE).then_some(m);
 }
 
+/// The video output window's first size and smallest picture: sizes of the 16:9 picture, not of
+/// the interface (they are not theme tokens).
+const OUTPUT_DEFAULT: egui::Vec2 = egui::Vec2 { x: 960.0, y: 540.0 };
+const OUTPUT_MIN: egui::Vec2 = egui::Vec2 { x: 160.0, y: 90.0 };
+
 fn output_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let mut builder =
         egui::ViewportBuilder::default().with_title(tr("DjCraft video output")).with_inner_size(
             app.config
                 .video
                 .output_size
-                .map_or(egui::vec2(960.0, 540.0), |s| egui::vec2(s[0].max(160.0), s[1].max(90.0))),
+                .map_or(OUTPUT_DEFAULT, |s| egui::vec2(s[0].max(OUTPUT_MIN.x), s[1].max(OUTPUT_MIN.y))),
         );
     if let Some(p) = app.config.video.output_pos {
         builder = builder.with_position(egui::pos2(p[0], p[1]));
@@ -667,11 +672,9 @@ fn output_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             let mut open = true;
             let title = tr("Video output");
             let shown =
-                egui::Window::new(title).open(&mut open).default_size([480.0, 270.0]).show(ctx, |ui| {
-                    let (rect, _) = ui.allocate_exact_size(
-                        ui.available_size().max(egui::vec2(160.0, 90.0)),
-                        egui::Sense::hover(),
-                    );
+                egui::Window::new(title).open(&mut open).default_size(OUTPUT_DEFAULT * 0.5).show(ctx, |ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(ui.available_size().max(OUTPUT_MIN), egui::Sense::hover());
                     draw_mix(app, ui.painter(), rect);
                     // Accessibility: the picture takes focus, so the window can be reached and closed
                     // with Escape.

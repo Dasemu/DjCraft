@@ -184,11 +184,8 @@ pub fn capture(app: &mut DjCraftApp) -> Result<Value, String> {
     let memory = real.memory(|m| m.clone());
     ctx.memory_mut(|m| *m = memory);
     ctx.enable_accesskit();
-    let size = real.screen_rect().size() * real.zoom_factor();
-    let input = egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
-        ..Default::default()
-    };
+    // The window in points after the zoom, as eframe gives it (the zoom comes with the memory).
+    let input = egui::RawInput { screen_rect: Some(real.screen_rect()), ..Default::default() };
     app.view.a11y.capturing = true;
     // Two passes: windows lay themselves out on the first.
     let mut tree = None;

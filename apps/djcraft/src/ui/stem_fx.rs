@@ -47,7 +47,7 @@ fn route_chips(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, slot: usize, a
     let bits = app.decks[d].stems.fx_routing[slot];
     let letter = deck_letter(d);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
+        ui.spacing_mut().item_spacing.x = theme::tokens().space_tight;
         let all = widgets::toggle(ui, tr("All"), bits & ALL == ALL, accent)
             .on_hover_text(tr("Process the whole deck signal"));
         a11y::toggle(
@@ -92,7 +92,7 @@ fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             ui.label(RichText::new(tr(stem.label())).small()).on_hover_text(tr(
                 "Filter on this stem only: left of the centre is a low-pass, right of it a high-pass.",
             ));
-            ui.spacing_mut().slider_width = 110.0;
+            ui.spacing_mut().slider_width = theme::tokens().slider_lg;
             let r = ui.add(egui::Slider::new(&mut v, -1.0..=1.0).show_value(false)).on_hover_text(trf!(
                 "{stem} filter: {value} (double-click to switch it off)",
                 stem = tr(stem.label()),
@@ -121,7 +121,7 @@ fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             route_chips(app, ui, d, slot, accent);
         });
     }
-    ui.add_space(2.0);
+    ui.add_space(theme::tokens().space_xs);
     ui.horizontal(|ui| {
         if ui
             .small_button(tr("Reset"))

@@ -15,7 +15,7 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
         FxTarget::Deck(d) => trf!("deck {deck}", deck = crate::app::deck_letter(d)),
         FxTarget::Master => tr("master").to_string(),
     };
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for slot in 0..NUM_FX_SLOTS {
             let fx = match target {
                 FxTarget::Deck(d) => app.decks[d].fx[slot],
@@ -38,7 +38,7 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                             let selected_name = selected.to_string();
                             let combo = egui::ComboBox::from_id_salt(("fx", target, slot))
                                 .selected_text(RichText::new(selected).small())
-                                .width(80.0)
+                                .width(theme::tokens().fx_select_w)
                                 .show_ui(ui, |ui| {
                                     for k in FxKind::ALL {
                                         let on = plugin.is_none() && kind == k;
@@ -102,7 +102,15 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                             };
                             let mut p0 = fx.params[0];
                             let r = widgets::knob_colored(
-                                ui, &mut p0, 0.0, 1.0, 0.5, names[0], 24.0, accent, false,
+                                ui,
+                                &mut p0,
+                                0.0,
+                                1.0,
+                                0.5,
+                                names[0],
+                                theme::tokens().knob_xs,
+                                accent,
+                                false,
                             );
                             a11y::slider(&r, &a11y::percent(&knob_name(names[0]), p0));
                             if r.changed() {
@@ -113,7 +121,15 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                             }
                             let mut p1 = fx.params[1];
                             let r = widgets::knob_colored(
-                                ui, &mut p1, 0.0, 1.0, 0.5, names[1], 24.0, accent, false,
+                                ui,
+                                &mut p1,
+                                0.0,
+                                1.0,
+                                0.5,
+                                names[1],
+                                theme::tokens().knob_xs,
+                                accent,
+                                false,
                             );
                             a11y::slider(&r, &a11y::percent(&knob_name(names[1]), p1));
                             if r.changed() {
@@ -130,7 +146,7 @@ pub fn chain(app: &mut DjCraftApp, ui: &mut egui::Ui, target: FxTarget, accent: 
                                 1.0,
                                 0.5,
                                 tr("Mix"),
-                                24.0,
+                                theme::tokens().knob_xs,
                                 accent,
                                 false,
                             );

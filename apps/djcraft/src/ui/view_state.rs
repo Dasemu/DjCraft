@@ -21,4 +21,6 @@ pub struct ViewState {
     pub new_playlist: String,
     /// Accessibility: regions, open windows, the live region (see `ui::a11y`).
     pub a11y: super::a11y::A11yView,
+    /// Layout: last frame's measurements, the pinned deck sections, the library drag.
+    pub layout: super::layout::LayoutView,
 }

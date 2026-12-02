@@ -26,9 +26,9 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
     // Accessibility: names say what each short or symbol label does, and on which deck.
     let letter = crate::app::deck_letter(d);
 
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if compact {
-            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().item_spacing.x = theme::tokens().space_tight;
         } else {
             ui.label(RichText::new(tr("GRID")).small().strong().color(theme::tokens().dim));
         }
@@ -94,9 +94,9 @@ pub fn rows(app: &mut DjCraftApp, ui: &mut Ui, d: usize, compact: bool) {
         });
     });
 
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if compact {
-            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().item_spacing.x = theme::tokens().space_tight;
         } else {
             ui.label(RichText::new(tr("ANCHORS")).small().strong().color(theme::tokens().dim));
         }

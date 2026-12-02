@@ -110,6 +110,9 @@ impl DjCraftApp {
         // Themes: tokens, user theme files and hot reload (see themes.rs).
         let mut themes = crate::themes::ThemeManager::new(session.paths.themes_dir(), &session.config.theme);
         themes.activate(ctx, session.config.ui_scale);
+        // Layout: Ctrl+plus/minus/0 are the registered `ui.scale.step` (keyboard.rs), not egui's
+        // own zoom keys, so the scale is saved and goes through the same range.
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let (midi_tx, midi_rx) = crossbeam_channel::bounded(4096);
         let mut app = Self {
             session,

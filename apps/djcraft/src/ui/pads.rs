@@ -17,10 +17,12 @@ const MAX_LABEL_CHARS: usize = 32;
 
 /// Pad mode selector + 8 pads.
 pub fn row(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, compact: bool, accent: Color32) {
-    let pad_size = Vec2::new(if compact { 36.0 } else { 46.0 }, if compact { 24.0 } else { 30.0 });
-    ui.horizontal(|ui| {
+    let t = theme::tokens();
+    let pad_size =
+        if compact { Vec2::new(t.pad_compact_w, t.pad_compact_h) } else { Vec2::new(t.pad_w, t.pad_h) };
+    ui.horizontal_wrapped(|ui| {
         if compact {
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().item_spacing.x = t.space_sm;
         }
         mode_selector(app, ui, d, compact);
         for i in 0..NUM_PADS {
@@ -33,7 +35,7 @@ fn mode_selector(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, compact: boo
     let cur = app.decks[d].perf.pad_mode;
     let mut chosen = cur;
     let combo = egui::ComboBox::from_id_salt(("padmode", d))
-        .width(if compact { 52.0 } else { 64.0 })
+        .width(if compact { theme::tokens().pad_mode_compact_w } else { theme::tokens().pad_mode_w })
         .selected_text(RichText::new(tr(cur.label())).size(theme::tokens().font_small).strong())
         .show_ui(ui, |ui| {
             for m in PadMode::ALL {
@@ -174,7 +176,11 @@ fn hot_cue_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) {
         ui.label(tr("Label"));
         let mut label = meta.label.clone();
         if ui
-            .add(egui::TextEdit::singleline(&mut label).char_limit(MAX_LABEL_CHARS).desired_width(120.0))
+            .add(
+                egui::TextEdit::singleline(&mut label)
+                    .char_limit(MAX_LABEL_CHARS)
+                    .desired_width(theme::tokens().field_sm),
+            )
             .labelled(&trf!("Hot cue {n} label", n = i + 1))
             .changed()
         {
@@ -184,14 +190,15 @@ fn hot_cue_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) {
     ui.horizontal(|ui| {
         for (k, c) in hot_cue_colors().iter().enumerate() {
             let selected = meta.color.map(|v| v == color_to_u32(*c)).unwrap_or(k == i);
-            let (rect, resp) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
+            let (rect, resp) =
+                ui.allocate_exact_size(Vec2::splat(theme::tokens().interact_h), egui::Sense::click());
             a11y::toggle(&resp, &trf!("Colour {n}", n = k + 1), selected);
-            ui.painter().rect_filled(rect, 3.0, *c);
+            ui.painter().rect_filled(rect, theme::tokens().radius_sm, *c);
             if selected {
                 ui.painter().rect_stroke(
                     rect,
-                    3.0,
-                    (2.0, theme::tokens().focus_ring),
+                    theme::tokens().radius_sm,
+                    (theme::tokens().stroke_medium, theme::tokens().focus_ring),
                     egui::StrokeKind::Inside,
                 );
             }
@@ -217,7 +224,11 @@ fn saved_loop_menu(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, i: usize) 
             ui.label(tr("Label"));
             let mut label = l.label.clone();
             if ui
-                .add(egui::TextEdit::singleline(&mut label).char_limit(MAX_LABEL_CHARS).desired_width(120.0))
+                .add(
+                    egui::TextEdit::singleline(&mut label)
+                        .char_limit(MAX_LABEL_CHARS)
+                        .desired_width(theme::tokens().field_sm),
+                )
                 .labelled(&trf!("Saved loop {n} label", n = i + 1))
                 .changed()
             {

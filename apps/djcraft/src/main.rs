@@ -23,6 +23,9 @@ mod control_tests;
 #[cfg(test)]
 mod i18n_keys;
 mod keyboard;
+mod layout_commands; // Layout: interface scale, deck sections, window size
+#[cfg(test)]
+mod layout_tests;
 mod midi_feedback;
 mod performance;
 mod themes;
@@ -122,7 +125,7 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title("DjCraft")
             .with_inner_size([1600.0, 920.0])
-            .with_min_inner_size([1100.0, 680.0])
+            .with_min_inner_size([ui::layout::MIN_WINDOW_W, ui::layout::MIN_WINDOW_H])
             .with_app_id(djcraft_library::paths::APP_ID),
         vsync: true,
         ..Default::default()

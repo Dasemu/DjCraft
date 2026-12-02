@@ -27,8 +27,14 @@ Core tasks with only a keyboard: load a track (library row + `Enter`), play, cue
 cues, EQ, faders, crossfader, effects, record, settings: yes. Seeking and nudging without a mouse:
 yes (waveform, overview and jog keys). Drag and drop has keyboard equivalents (load: `Enter` /
 `Ctrl+L` / `Ctrl+R`; queue: `Ctrl+Enter`); a few right-click menus open with `Shift+F10`.
-At 200 % text size (`ui_scale` up to 1.6 in Settings) and in high contrast: not checked; the
-built-in themes meet the contrast minimums (below).
+At 200 % (`ui_scale` from 80 % to 200 % in Settings, or `Ctrl`+`+` / `Ctrl`+`-` / `Ctrl`+`0`, on
+top of the system's scale): the layout tests (`apps/djcraft/src/layout_tests.rs`) draw the window at
+1024 × 640 up to 3840 × 2160 screen pixels at 100 %, 150 % and 200 %, with 2 and 4 decks, and check
+from the tree that no control lies outside the window or its region, that no two controls overlap,
+that every target is 24 points or has 24 points of room (WCAG 2.5.8) and that every control of the
+roomy layout is still there or one section tab away. Below the supported window (1024 × 640 points
+with two decks, 1280 × 800 with four) the decks area scrolls, and the status line says so. In high
+contrast: the built-in themes meet the contrast minimums (below); not checked with a screen reader.
 
 ## What each control says
 
@@ -38,6 +44,8 @@ built-in themes meet the contrast minimums (below).
 | Channel fader, crossfader, tempo | slider | "Volume, deck B", "Crossfader", "Tempo, deck A" | "80 %", "centre", "+2.50 %" |
 | Waveform | slider | "Deck A waveform" | "01:12.4 of 04:56.0"; the description says the beat grid (BPM, or variable) and the keys |
 | Track overview | slider | "Deck A track overview" | "24 % played"; its children are the cue, hot cue and loop markers ("Hot cue 2 at 01:04.0: drop") |
+| Library handle | splitter | "Library height" | "300 points"; `↑`/`↓` (`Shift`: finer), `PgUp`/`PgDn`, `Home`/`End` resize the library, as dragging does |
+| Deck section tabs (short decks) | toggle button | "Loops: show the loop row, deck A" | pressed while the row is shown |
 | Jog wheel | slider | "Deck A jog wheel" | "00:31.2, playing" |
 | Play, SYNC, KEY, SLIP, Q, FX, GRID, PFL, loop, pads | button | "Play, deck A", "KEY: key lock, deck A", "+1: HOT CUE pad 1, deck A" | pressed / not pressed |
 | CUE, IN, OUT, beat jump | button | "CUE, deck A" | — |
@@ -128,14 +136,14 @@ tests fail on a focusable node without a role or name and on repeated names.
   `Tab` moves into them, `Escape` closes them and puts focus back on their button. Their filters are
   egui sliders (arrows move them, `Delete` switches one off). The Stem FX panel only shows once a
   deck's stems are separated, so only the slot routing menu is driven by the tests.
-* In a tall 4-deck window, where the FX row fits in a compact deck, the slot routing button adds a
-  row under each FX slot; whether the stem strip still fits there was not checked (the screen used
-  for screenshots is 1600 × 1000, where the compact decks hide the FX row).
+* A deck too short for all its rows shows section tabs (Pads, Loops, Grid, Effects, Stems; toggle
+  buttons named "Effects: show the effect row, deck A" and so on). The rows they bring back are
+  reachable by `Tab` once shown; a collapsed row's controls are not in the tree until its tab is
+  chosen.
 * Other egui menu buttons (Import…, a plugin's More) keep egui's own focus behaviour: focus does
   not come back to the button when they close.
 * Context menus open with `Shift+F10` but do not move focus into themselves: press `Tab` after
   opening. The track rating, "add to playlist" and similar menu items are reachable this way only.
-* The library panel's height is changed by dragging its edge only (named "Library height (drag)").
 * The overview's markers are read-only nodes; there is no keyboard way to move a cue marker other
   than setting it again at the playhead (pads, `CUE`).
 * The beat grid lines in the waveform are summarised in its description (BPM or variable), not

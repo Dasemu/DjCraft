@@ -16,10 +16,10 @@ const HONEST: &str = later(
     one instrument in another stem. See docs/STEMS.md.",
 );
 
-/// Height the full strip needs (faders, mute and solo).
-pub const STRIP_HEIGHT: f32 = 44.0;
-/// Height of the one-line strip used when the panel is short (mute toggles and presets).
-pub const STRIP_HEIGHT_COMPACT: f32 = 22.0;
+/// Height the full strip needs (faders, mute and solo): two control rows.
+pub fn strip_height() -> f32 {
+    2.0 * theme::tokens().control_height
+}
 
 /// Draw the stem strip for deck `d` (nothing when stems are off or no track is loaded).
 pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
@@ -40,10 +40,16 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
                 ui.label(RichText::new(tr("Stems")).small().color(theme::tokens().dim))
                     .on_hover_text(tr(HONEST));
                 ui.add(
-                    egui::ProgressBar::new(p).desired_width(160.0).desired_height(14.0).text(
-                        RichText::new(trf!("separating {percent}%", percent = format!("{:.0}", p * 100.0)))
+                    egui::ProgressBar::new(p)
+                        .desired_width(theme::tokens().master_meter_w)
+                        .desired_height(theme::tokens().meter_h)
+                        .text(
+                            RichText::new(trf!(
+                                "separating {percent}%",
+                                percent = format!("{:.0}", p * 100.0)
+                            ))
                             .small(),
-                    ),
+                        ),
                 )
                 .on_hover_text(tr(HONEST));
                 super::stem_fx::waiting_note(app, ui, d);
@@ -65,16 +71,17 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
         _ => {}
     }
 
-    if ui.available_height() < STRIP_HEIGHT {
+    if ui.available_height() < strip_height() {
         one_line(app, ui, d, accent);
         return;
     }
-    let narrow = ui.available_width() < 430.0;
-    let slider_w = if narrow { 34.0 } else { 54.0 };
+    let t = theme::tokens();
+    let narrow = ui.available_width() < 0.75 * t.deck_rows_w;
+    let slider_w = if narrow { t.slider_sm } else { t.slider_md };
     let ctl = app.decks[d].stems.clone();
     let any_solo = ctl.solo.iter().any(|x| *x);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(3.0, 2.0);
+        ui.spacing_mut().item_spacing = Vec2::new(t.space_tight, t.space_xs);
         for stem in Stem::ALL {
             let i = stem.index();
             let muted = ctl.mute[i];
@@ -82,7 +89,7 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
             let audible = if any_solo { solo } else { !muted };
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(2.0, 0.0);
+                    ui.spacing_mut().item_spacing = Vec2::new(t.space_xs, 0.0);
                     let name_color = if audible { theme::tokens().text } else { theme::tokens().dim };
                     let full = tr(stem.label());
                     let short: String =
@@ -133,11 +140,11 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
                     app.run("deck.stem.gain", json!({"deck": d + 1, "stem": stem.id(), "value": g}));
                 }
             });
-            ui.add_space(2.0);
+            ui.add_space(t.space_xs);
         }
         ui.separator();
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
+            ui.spacing_mut().item_spacing = Vec2::splat(t.space_xs);
             let aca = ctl.preset_active(StemShortcut::Acapella);
             let r =
                 super::widgets::toggle(ui, if narrow { tr("Acap.") } else { tr("Acapella") }, aca, accent)
@@ -180,9 +187,10 @@ pub fn strip(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32)
 fn one_line(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let ctl = app.decks[d].stems.clone();
     let any_solo = ctl.solo.iter().any(|x| *x);
-    let narrow = ui.available_width() < 330.0;
+    let t = theme::tokens();
+    let narrow = ui.available_width() < 0.57 * t.deck_rows_w;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(3.0, 0.0);
+        ui.spacing_mut().item_spacing = Vec2::new(t.space_tight, 0.0);
         for stem in Stem::ALL {
             let i = stem.index();
             let muted = ctl.mute[i];
@@ -207,7 +215,7 @@ fn one_line(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) 
                 app.run("deck.stem.mute", json!({"deck": d + 1, "stem": stem.id(), "on": !muted}));
             }
         }
-        ui.add_space(4.0);
+        ui.add_space(t.space_sm);
         let aca = ctl.preset_active(StemShortcut::Acapella);
         let r =
             super::widgets::toggle(ui, tr("Acap."), aca, accent).on_hover_text(tr("Acapella: vocals only"));

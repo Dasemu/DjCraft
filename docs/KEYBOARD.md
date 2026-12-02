@@ -34,12 +34,14 @@ decks C (left keys) and D (right keys).
 | Shortcut list | `F1` |
 | Fullscreen | `F11` |
 | Settings / MIDI window | `Ctrl+,` / `Ctrl+M` |
+| Interface scale larger / smaller / back to 100 % (saved; Settings shows it) | `Ctrl` `+` (or `Ctrl+=`) / `Ctrl+-` / `Ctrl+0` |
 | Quit | `Ctrl+Q` |
 
 ## Mouse
 
 * **Waveform**: drag to scratch, wheel to nudge, `Ctrl`+wheel to zoom. Click the overview to seek.
 * **Jog wheel**: inner platter scratches, outer rim nudges (pitch bend).
+* **Library**: drag the handle along its top edge to make it taller or shorter (it is remembered).
 * **Knobs**: drag up/down, mouse wheel, double-click to reset, hold `Shift` for fine control.
 * **Hot cue pads**: click to set/jump, right-click or `Shift`+click to delete.
 * **Sync**: right-click to make the deck the master.
@@ -73,6 +75,7 @@ control has a ring in the theme's focus colour.
 | Waveform | `←`/`→` move 1 s (`Shift`: 0.1 s), `PgUp`/`PgDn` jump 4 beats, `Home`/`End` start/end, `+`/`−` zoom |
 | Track overview | `←`/`→` 1 % of the track (`Shift`: 0.1 %), `PgUp`/`PgDn` 10 %, `Home`/`End` |
 | Jog wheel | `←`/`→` held: bend the tempo (the rim); `Shift+←`/`→`: move the playhead a little (the platter) |
+| Library handle (top edge of the library) | `↑`/`↓` taller / shorter by 10 points (`Shift`: 1), `PgUp`/`PgDn` 100, `Home`/`End` shortest / tallest |
 | Library row, queue row | `↑`/`↓` select and move, `Enter` load to the focused deck, `Ctrl+Enter` queue, `Shift+F10` menu |
 
 See `docs/ACCESSIBILITY.md` for what screen readers get.

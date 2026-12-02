@@ -436,7 +436,7 @@ pub fn context_menu(ui: &Ui, resp: &Response, add: &mut dyn FnMut(&mut Ui)) {
         return;
     }
     egui::popup_below_widget(ui, popup, resp, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-        ui.set_min_width(160.0);
+        ui.set_min_width(theme::tokens().master_meter_w);
         add(ui);
         // An item chosen by keyboard (or a click inside) closes the menu, as the mouse menu does.
         let chosen = ui.input(|i| i.pointer.any_click() || i.key_pressed(Key::Enter))

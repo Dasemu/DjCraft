@@ -84,12 +84,12 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let mut cancel = false;
     let title = if ed.sp.id == 0 { tr("New smart playlist") } else { tr("Edit smart playlist") };
     let mut entry: Option<egui::Response> = None;
-    let shown = egui::Window::new(title).open(&mut open).collapsible(false).resizable(true).default_width(560.0).show(
+    let shown = egui::Window::new(title).open(&mut open).collapsible(false).resizable(true).default_width(theme::tokens().dialog_w + 4.0 * theme::tokens().space_lg).show(
         ctx,
         |ui| {
             ui.horizontal(|ui| {
                 ui.label(tr("Name"));
-                let r = ui.add(egui::TextEdit::singleline(&mut ed.sp.name).desired_width(240.0));
+                let r = ui.add(egui::TextEdit::singleline(&mut ed.sp.name).desired_width(theme::tokens().field_md + 2.0 * theme::tokens().space_lg));
                 super::a11y::name(&r, tr("Name"));
                 entry = Some(r);
             });
@@ -97,7 +97,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 ui.label(tr("Match"));
                 let label = if ed.sp.match_all { "all" } else { "any" };
                 let combo =
-                    egui::ComboBox::from_id_salt("sp_match").selected_text(label).width(60.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("sp_match").selected_text(label).width(theme::tokens().col_md).show_ui(ui, |ui| {
                         ui.selectable_value(&mut ed.sp.match_all, true, tr("all"));
                         ui.selectable_value(&mut ed.sp.match_all, false, tr("any"));
                     });
@@ -119,7 +119,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(tr("Sort"));
-                let combo = egui::ComboBox::from_id_salt("sp_sort").selected_text(tr(ed.sp.sort.label())).width(90.0).show_ui(
+                let combo = egui::ComboBox::from_id_salt("sp_sort").selected_text(tr(ed.sp.sort.label())).width(theme::tokens().combo_w).show_ui(
                     ui,
                     |ui| {
                         for s in djcraft_library::SortBy::ALL {
@@ -181,7 +181,7 @@ pub fn editor_window(app: &mut DjCraftApp, ctx: &egui::Context) {
 fn rule_row(ui: &mut egui::Ui, i: usize, rule: &mut Rule, remove: &mut Option<usize>) {
     let combo = egui::ComboBox::from_id_salt(("sp_field", i))
         .selected_text(tr(rule.field.label()))
-        .width(150.0)
+        .width(1.25 * theme::tokens().field_sm)
         .show_ui(ui, |ui| {
             for f in Field::ALL {
                 ui.selectable_value(&mut rule.field, f, tr(f.label()));
@@ -194,7 +194,7 @@ fn rule_row(ui: &mut egui::Ui, i: usize, rule: &mut Rule, remove: &mut Option<us
     }
     let combo = egui::ComboBox::from_id_salt(("sp_op", i))
         .selected_text(tr(rule.op.label()))
-        .width(120.0)
+        .width(theme::tokens().field_sm)
         .show_ui(ui, |ui| {
             for op in ops {
                 ui.selectable_value(&mut rule.op, *op, tr(op.label()));
@@ -209,11 +209,19 @@ fn rule_row(ui: &mut egui::Ui, i: usize, rule: &mut Rule, remove: &mut Option<us
         Field::Bpm | Field::Year | Field::Rating | Field::PlayCount | Field::Added => tr("number"),
         _ => tr("text"),
     };
-    let r = ui.add(egui::TextEdit::singleline(&mut rule.value).hint_text(hint).desired_width(110.0));
+    let r = ui.add(
+        egui::TextEdit::singleline(&mut rule.value)
+            .hint_text(hint)
+            .desired_width(theme::tokens().field_sm - theme::tokens().space_lg),
+    );
     super::a11y::name(&r, &trf!("Rule {n} value ({hint})", n = i + 1, hint = hint));
     if rule.op == Operator::Between {
         ui.label(tr("and"));
-        let r = ui.add(egui::TextEdit::singleline(&mut rule.value2).hint_text(hint).desired_width(90.0));
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut rule.value2)
+                .hint_text(hint)
+                .desired_width(theme::tokens().combo_w),
+        );
         super::a11y::name(&r, &trf!("Rule {n} second value ({hint})", n = i + 1, hint = hint));
     }
     let r = ui.small_button("✕").on_hover_text(tr("Remove rule"));

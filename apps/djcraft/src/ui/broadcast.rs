@@ -120,7 +120,9 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 ui.label(tr("Host / port"));
                 ui.horizontal(|ui| {
                     changed |= ui
-                        .add(egui::TextEdit::singleline(&mut cfg.host).desired_width(220.0))
+                        .add(
+                            egui::TextEdit::singleline(&mut cfg.host).desired_width(theme::tokens().field_md),
+                        )
                         .labelled(tr("Broadcast host"))
                         .changed();
                     changed |= ui
@@ -133,45 +135,52 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 
                 ui.label(tr("Mount point"));
                 changed |= ui
-                    .add(egui::TextEdit::singleline(&mut cfg.mount).desired_width(220.0))
+                    .add(egui::TextEdit::singleline(&mut cfg.mount).desired_width(theme::tokens().field_md))
                     .labelled(tr("Mount point"))
                     .changed();
                 ui.end_row();
                 ui.label(tr("User"));
                 changed |= ui
-                    .add(egui::TextEdit::singleline(&mut cfg.user).desired_width(220.0))
+                    .add(egui::TextEdit::singleline(&mut cfg.user).desired_width(theme::tokens().field_md))
                     .labelled(tr("User"))
                     .changed();
                 ui.end_row();
 
                 ui.label(tr("Password"));
                 changed |= ui
-                    .add(egui::TextEdit::singleline(&mut cfg.password).password(true).desired_width(220.0))
+                    .add(
+                        egui::TextEdit::singleline(&mut cfg.password)
+                            .password(true)
+                            .desired_width(theme::tokens().field_md),
+                    )
                     .labelled(tr("Password"))
                     .changed();
                 ui.end_row();
 
                 ui.label(tr("Stream name"));
                 changed |= ui
-                    .add(egui::TextEdit::singleline(&mut cfg.name).desired_width(300.0))
+                    .add(egui::TextEdit::singleline(&mut cfg.name).desired_width(theme::tokens().field_lg))
                     .labelled(tr("Stream name"))
                     .changed();
                 ui.end_row();
                 ui.label(tr("Description"));
                 changed |= ui
-                    .add(egui::TextEdit::singleline(&mut cfg.description).desired_width(300.0))
+                    .add(
+                        egui::TextEdit::singleline(&mut cfg.description)
+                            .desired_width(theme::tokens().field_lg),
+                    )
                     .labelled(tr("Description"))
                     .changed();
                 ui.end_row();
                 ui.label(tr("Genre"));
                 changed |= ui
-                    .add(egui::TextEdit::singleline(&mut cfg.genre).desired_width(220.0))
+                    .add(egui::TextEdit::singleline(&mut cfg.genre).desired_width(theme::tokens().field_md))
                     .labelled(tr("Genre"))
                     .changed();
                 ui.end_row();
                 ui.label(tr("Web site"));
                 changed |= ui
-                    .add(egui::TextEdit::singleline(&mut cfg.url).desired_width(300.0))
+                    .add(egui::TextEdit::singleline(&mut cfg.url).desired_width(theme::tokens().field_lg))
                     .labelled(tr("Web site"))
                     .changed();
                 ui.end_row();

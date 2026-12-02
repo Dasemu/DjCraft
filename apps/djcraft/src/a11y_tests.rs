@@ -17,6 +17,8 @@ pub(crate) struct Rig {
     pub ctx: egui::Context,
     /// The last frame's tree.
     pub tree: Value,
+    /// The window size in screen points before the interface scale (layout tests change it).
+    pub size: egui::Vec2,
 }
 
 pub(crate) fn rig(decks: usize) -> Rig {
@@ -30,7 +32,7 @@ pub(crate) fn rig(decks: usize) -> Rig {
     ctx.enable_accesskit();
     let mut app = DjCraftApp::build(&ctx, session, CliArgs::default());
     app.run("settings.set", json!({"key": "decks", "value": decks}));
-    let mut rig = Rig { _tmp: tmp, app, ctx, tree: Value::Null };
+    let mut rig = Rig { _tmp: tmp, app, ctx, tree: Value::Null, size: egui::vec2(1600.0, 1000.0) };
     // Windows and the deferred decks area settle in a few frames.
     for _ in 0..3 {
         rig.frame(vec![]);
@@ -54,7 +56,11 @@ impl Rig {
             })
             .unwrap_or_default();
         let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0))),
+            // eframe gives egui the window in points, after the zoom (the interface scale).
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                self.size / self.ctx.zoom_factor(),
+            )),
             events,
             modifiers,
             ..Default::default()

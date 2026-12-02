@@ -19,34 +19,26 @@ pub fn panel(app: &mut DjCraftApp, ctx: &egui::Context) {
         panel_body(app, ctx)
     });
     app.view.a11y.region_rect(region, panel.response.rect);
-    // The panel's resize edge (egui's own drag handle): drag only, so it is named for what it is.
-    let handle = egui::Id::new("browser").with("__resize");
-    if let Some(r) = ctx.read_response(handle) {
-        a11y::surface(
-            ctx,
-            handle,
-            r.rect,
-            egui::accesskit::Role::Splitter,
-            tr("Library height (drag)"),
-            None,
-        );
-    }
 }
 
 fn panel_body(app: &mut DjCraftApp, ctx: &egui::Context) -> egui::InnerResponse<()> {
+    let t = theme::tokens();
+    // Layout: the height its splitter set (while dragging, the dragged one), within what leaves
+    // the decks their minimum.
+    let wanted = app.view.layout.library_drag.unwrap_or(app.config.library_height);
+    let avail_h = ctx.available_rect().height();
+    let need = app.view.layout.deck_need(app.visible_decks());
+    let height = super::layout::library_height(avail_h, wanted, app.visible_decks(), t, need);
     egui::TopBottomPanel::bottom("browser")
-        .resizable(true)
-        .default_height(300.0)
-        .min_height(140.0)
-        .frame(
-            egui::Frame::new()
-                .fill(theme::tokens().panel)
-                .inner_margin(f32::from(theme::tokens().margin_panel)),
-        )
+        .resizable(false)
+        .exact_height(height)
+        .frame(egui::Frame::new().fill(t.panel).inner_margin(f32::from(t.margin_panel)))
         .show(ctx, |ui| {
+            splitter(app, ui, height, avail_h);
+            let sidebar_w = t.sidebar_w.min(ui.available_width() * 0.25);
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
-                    egui::vec2(230.0, ui.available_height()),
+                    egui::vec2(sidebar_w, ui.available_height()),
                     Layout::top_down(Align::Min),
                     |ui| {
                         sidebar(app, ui);
@@ -64,6 +56,66 @@ fn panel_body(app: &mut DjCraftApp, ctx: &egui::Context) -> egui::InnerResponse<
                 });
             });
         })
+}
+
+/// The handle at the top of the library: drag it, or focus it (Tab) and use the arrow keys, to
+/// change the library's height. The height is saved (`settings.set library_height`) when a drag
+/// ends and on each key. It is a strip of its own, so it keeps clear of the controls above and
+/// below (target spacing, WCAG 2.5.8).
+fn splitter(app: &mut DjCraftApp, ui: &mut egui::Ui, height: f32, avail_h: f32) {
+    let t = theme::tokens();
+    let (band, resp) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), t.space_xl + t.space_sm),
+        Sense::click_and_drag(),
+    );
+    let active = resp.hovered() || resp.dragged() || resp.has_focus();
+    if active {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+    }
+    let grip = egui::Rect::from_center_size(band.center(), egui::vec2(t.field_sm / 2.0, t.stroke_medium));
+    ui.painter().rect_filled(
+        grip,
+        egui::CornerRadius::same(t.radius_xs),
+        if active { t.accent } else { t.border },
+    );
+    let need = app.view.layout.deck_need(app.visible_decks());
+    let most = super::layout::library_height(avail_h, f32::MAX, app.visible_decks(), t, need);
+    if resp.dragged() {
+        let now = app.view.layout.library_drag.unwrap_or(height);
+        app.view.layout.library_drag = Some((now - resp.drag_delta().y).clamp(t.library_min, most));
+    }
+    let mut save = None;
+    if resp.drag_stopped() {
+        save = app.view.layout.library_drag.take();
+    }
+    let name = tr("Library height");
+    let text = trf!("{points} points", points = format!("{height:.0}"));
+    a11y::slider(
+        &resp,
+        &a11y::SliderValue {
+            name,
+            value: f64::from(height),
+            min: f64::from(t.library_min),
+            max: f64::from(most.max(height)),
+            step: 10.0,
+            text: text.clone(),
+        },
+    );
+    a11y::surface(ui.ctx(), resp.id, band, egui::accesskit::Role::Splitter, name, Some(&text));
+    a11y::describe(
+        &resp,
+        tr("Up/Down: taller or shorter (Shift: finer) · PageUp/PageDown: big steps · Home/End: shortest/tallest"),
+    );
+    let steps = a11y::Steps { step: 10.0, fine: 1.0, page: 100.0 };
+    if let Some(v) =
+        a11y::slider_keys(&resp, height, t.library_min, most.max(t.library_min), t.library_h, steps)
+    {
+        save = Some(v);
+    }
+    if let Some(h) = save {
+        let range = djcraft_session::config::LIBRARY_HEIGHT_RANGE;
+        super::dispatch::set_setting(app, "library_height", h.round().clamp(range.0, range.1));
+    }
 }
 
 fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
@@ -156,7 +208,7 @@ fn playlists(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         let r = ui.add(
             egui::TextEdit::singleline(&mut app.view.new_playlist)
                 .hint_text(tr("New playlist"))
-                .desired_width(140.0),
+                .desired_width(theme::tokens().field_sm + 2.0 * theme::tokens().space_lg),
         );
         a11y::name(&r, tr("New playlist name"));
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -227,118 +279,140 @@ fn history(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 }
 
 fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
-        let mut text = app.browser.query.text.clone();
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut text)
-                .hint_text(tr("🔍 Search title, artist, album, genre…"))
-                .desired_width(260.0),
-        );
-        // Accessibility: the hint is the visible label; F6 lands here.
-        a11y::name(&r, tr("Search title, artist, album, genre"));
-        app.view.a11y.region_entry(a11y::Region::Browser, r.id);
-        if r.changed() {
-            app.run("library.search", json!({"text": text, "limit": 1}));
-        }
-        if !app.browser.query.text.is_empty() && ui.small_button("✕").named(tr("Clear the search")).clicked()
-        {
-            app.run("library.search", json!({"text": "", "limit": 1}));
-        }
-        ui.label(RichText::new(tr("Sort")).small().color(theme::tokens().dim));
-        let mut sort = app.browser.query.sort;
-        let combo = egui::ComboBox::from_id_salt("sort").selected_text(tr(sort.label())).width(90.0).show_ui(
-            ui,
-            |ui| {
-                for s in SortBy::ALL {
-                    ui.selectable_value(&mut sort, s, tr(s.label()));
-                }
-            },
-        );
-        a11y::combo(&combo.response, tr("Sort"), tr(app.browser.query.sort.label()));
-        if sort != app.browser.query.sort {
-            let desc = app.browser.query.descending;
-            app.run("library.sort", json!({"by": sort_id(sort), "descending": desc}));
-        }
-        let rev = ui.selectable_label(app.browser.query.descending, "⇅").on_hover_text(tr("Reverse order"));
-        a11y::toggle(&rev, tr("Reverse order"), app.browser.query.descending);
-        if rev.clicked() {
-            let (by, desc) = (sort_id(app.browser.query.sort), !app.browser.query.descending);
-            app.run("library.sort", json!({"by": by, "descending": desc}));
-        }
-        // Key-compatible filter against the focused deck.
-        let active = app.browser.query.compatible_key.is_some();
-        let r = ui
-            .selectable_label(active, RichText::new(tr("♯ Key match")).small())
-            .on_hover_text(tr("Only show tracks harmonically compatible with the focused deck"));
-        a11y::toggle(&r, tr("Key match: only tracks in a key compatible with the focused deck"), active);
-        if r.clicked() {
-            app.run("library.filter", json!({"key_match": !active}));
-        }
-        let bpm_active = app.browser.query.bpm_range.is_some();
-        let r = ui
-            .selectable_label(bpm_active, RichText::new(tr("± BPM")).small())
-            .on_hover_text(tr("Only show tracks within ±8% of the focused deck's BPM"));
-        a11y::toggle(&r, tr("BPM match: only tracks within 8 % of the focused deck's tempo"), bpm_active);
-        if r.clicked() {
-            app.run("library.filter", json!({"bpm_match": !bpm_active}));
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if app.browser.roots.is_empty()
-                && app.browser.track_count == 0
-                && ui.button(tr("➕ Add music folder…")).clicked()
-            {
-                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                    app.run("library.scan", json!({"path": super::dispatch::path_arg(&dir)}));
-                }
-            }
-            if ui
-                .button(tr("Open file…"))
-                .on_hover_text(tr("Load a file directly to the focused deck"))
-                .clicked()
-            {
-                if let Some(p) = rfd::FileDialog::new()
-                    .add_filter(
-                        tr("Audio"),
-                        &["mp3", "flac", "wav", "ogg", "m4a", "aac", "aif", "aiff", "opus"],
-                    )
-                    .add_filter(tr("Video"), &["mp4", "m4v", "mov", "mkv", "webm"]) // Video decks.
-                    .pick_file()
-                {
-                    let d = app.focused_deck;
-                    app.run("deck.load", json!({"deck": d + 1, "path": super::dispatch::path_arg(&p)}));
-                }
-            }
-            ui.label(
-                RichText::new(trf!("{count} shown", count = app.browser.rows.len()))
-                    .small()
-                    .color(theme::tokens().dim),
-            );
+    // Layout: the file buttons sit at the right of the search row, or under it when the row is
+    // too narrow for both (measured at the last frame).
+    let (left_w, right_w) = (app.view.layout.library_left_w, app.view.layout.library_right_w);
+    let wrap = left_w + right_w + theme::tokens().space_lg > ui.available_width();
+    if wrap {
+        let w = ui.horizontal_wrapped(|ui| toolbar_left(app, ui)).response.rect.width();
+        app.view.layout.library_left_w = w;
+        let w = ui.horizontal(|ui| toolbar_right(app, ui)).inner;
+        app.view.layout.library_right_w = w;
+    } else {
+        ui.horizontal(|ui| {
+            toolbar_left(app, ui);
+            app.view.layout.library_left_w = ui.min_rect().width();
+            app.view.layout.library_right_w = toolbar_right(app, ui);
         });
-    });
+    }
+    track_rows(app, ui);
+}
 
+/// Search, sort and the key and tempo filters.
+fn toolbar_left(app: &mut DjCraftApp, ui: &mut egui::Ui) {
+    let mut text = app.browser.query.text.clone();
+    let r = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .hint_text(tr("🔍 Search title, artist, album, genre…"))
+            .desired_width(theme::tokens().search_w),
+    );
+    // Accessibility: the hint is the visible label; F6 lands here.
+    a11y::name(&r, tr("Search title, artist, album, genre"));
+    app.view.a11y.region_entry(a11y::Region::Browser, r.id);
+    if r.changed() {
+        app.run("library.search", json!({"text": text, "limit": 1}));
+    }
+    if !app.browser.query.text.is_empty() && ui.small_button("✕").named(tr("Clear the search")).clicked() {
+        app.run("library.search", json!({"text": "", "limit": 1}));
+    }
+    ui.label(RichText::new(tr("Sort")).small().color(theme::tokens().dim));
+    let mut sort = app.browser.query.sort;
+    let combo = egui::ComboBox::from_id_salt("sort")
+        .selected_text(tr(sort.label()))
+        .width(theme::tokens().combo_w)
+        .show_ui(ui, |ui| {
+            for s in SortBy::ALL {
+                ui.selectable_value(&mut sort, s, tr(s.label()));
+            }
+        });
+    a11y::combo(&combo.response, tr("Sort"), tr(app.browser.query.sort.label()));
+    if sort != app.browser.query.sort {
+        let desc = app.browser.query.descending;
+        app.run("library.sort", json!({"by": sort_id(sort), "descending": desc}));
+    }
+    let rev = ui.selectable_label(app.browser.query.descending, "⇅").on_hover_text(tr("Reverse order"));
+    a11y::toggle(&rev, tr("Reverse order"), app.browser.query.descending);
+    if rev.clicked() {
+        let (by, desc) = (sort_id(app.browser.query.sort), !app.browser.query.descending);
+        app.run("library.sort", json!({"by": by, "descending": desc}));
+    }
+    // Key-compatible filter against the focused deck.
+    let active = app.browser.query.compatible_key.is_some();
+    let r = ui
+        .selectable_label(active, RichText::new(tr("♯ Key match")).small())
+        .on_hover_text(tr("Only show tracks harmonically compatible with the focused deck"));
+    a11y::toggle(&r, tr("Key match: only tracks in a key compatible with the focused deck"), active);
+    if r.clicked() {
+        app.run("library.filter", json!({"key_match": !active}));
+    }
+    let bpm_active = app.browser.query.bpm_range.is_some();
+    let r = ui
+        .selectable_label(bpm_active, RichText::new(tr("± BPM")).small())
+        .on_hover_text(tr("Only show tracks within ±8% of the focused deck's BPM"));
+    a11y::toggle(&r, tr("BPM match: only tracks within 8 % of the focused deck's tempo"), bpm_active);
+    if r.clicked() {
+        app.run("library.filter", json!({"bpm_match": !bpm_active}));
+    }
+}
+
+/// Add a folder, open a file, the count (right-aligned); returns its width.
+fn toolbar_right(app: &mut DjCraftApp, ui: &mut egui::Ui) -> f32 {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if app.browser.roots.is_empty()
+            && app.browser.track_count == 0
+            && ui.button(tr("➕ Add music folder…")).clicked()
+        {
+            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                app.run("library.scan", json!({"path": super::dispatch::path_arg(&dir)}));
+            }
+        }
+        if ui.button(tr("Open file…")).on_hover_text(tr("Load a file directly to the focused deck")).clicked()
+        {
+            if let Some(p) = rfd::FileDialog::new()
+                .add_filter(tr("Audio"), &["mp3", "flac", "wav", "ogg", "m4a", "aac", "aif", "aiff", "opus"])
+                .add_filter(tr("Video"), &["mp4", "m4v", "mov", "mkv", "webm"]) // Video decks.
+                .pick_file()
+            {
+                let d = app.focused_deck;
+                app.run("deck.load", json!({"deck": d + 1, "path": super::dispatch::path_arg(&p)}));
+            }
+        }
+        ui.label(
+            RichText::new(trf!("{count} shown", count = app.browser.rows.len()))
+                .small()
+                .color(theme::tokens().dim),
+        );
+        ui.min_rect().width()
+    })
+    .inner
+}
+
+fn track_rows(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     // Header.
+    let t = theme::tokens();
     let cols: [(&str, f32); 7] = [
-        ("", 26.0),
+        ("", t.col_xs),
         (tr("Title"), 0.0),
         (tr("Artist"), 0.0),
-        (tr("BPM"), 60.0),
-        (tr("Key"), 50.0),
-        (tr("Time"), 50.0),
-        ("★", 60.0),
+        (tr("BPM"), t.col_md),
+        (tr("Key"), t.col_sm),
+        (tr("Time"), t.col_sm),
+        ("★", t.col_md),
     ];
-    let total_fixed: f32 = cols.iter().map(|c| c.1).sum::<f32>() + 8.0 * cols.len() as f32;
-    let flex = ((ui.available_width() - total_fixed) / 2.0).max(80.0);
+    let col_gap = 2.0 * t.space_sm;
+    let total_fixed: f32 = cols.iter().map(|c| c.1).sum::<f32>() + col_gap * cols.len() as f32;
+    let flex = ((ui.available_width() - total_fixed) / 2.0).max(t.col_md + 2.0 * t.space_lg);
     let widths: Vec<f32> = cols.iter().map(|c| if c.1 == 0.0 { flex } else { c.1 }).collect();
     // Accessibility: the column names, for the header and for each cell.
     let col_names = [tr("Deck"), tr("Title"), tr("Artist"), tr("BPM"), tr("Key"), tr("Time"), tr("Rating")];
     ui.horizontal(|ui| {
         for (i, (label, _)) in cols.iter().enumerate() {
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(widths[i], 18.0), Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(widths[i], t.interact_h), Sense::click());
             ui.painter().text(
                 rect.left_center(),
                 egui::Align2::LEFT_CENTER,
                 *label,
-                egui::FontId::proportional(theme::tokens().font_body),
+                theme::font(theme::tokens().font_body),
                 theme::tokens().dim,
             );
             let sort = match i {
@@ -359,7 +433,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
     });
 
-    let row_h = 22.0;
+    let row_h = t.list_row;
     let rows = app.browser.rows.clone();
     let selected = app.browser.selected;
     let mut load_to: Option<(usize, TrackRow)> = None;
@@ -380,7 +454,7 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     if let Some(sel) = selected {
         if ui.input(|i| i.key_pressed(egui::Key::ArrowDown) || i.key_pressed(egui::Key::ArrowUp)) {
             let y = sel as f32 * row_h;
-            scroll = scroll.vertical_scroll_offset((y - 100.0).max(0.0));
+            scroll = scroll.vertical_scroll_offset((y - 4.0 * row_h).max(0.0));
         }
     }
     let table_top = ui.cursor().min;
@@ -408,27 +482,27 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             if let Some(d) = deck_idx {
                 painter.rect_filled(
                     egui::Rect::from_min_size(
-                        egui::pos2(x + 4.0, rect.top() + 3.0),
-                        egui::vec2(16.0, row_h - 6.0),
+                        egui::pos2(x + t.space_sm, rect.top() + t.space_tight),
+                        egui::vec2(t.col_xs - 2.5 * t.space_sm, row_h - 2.0 * t.space_tight),
                     ),
                     egui::CornerRadius::same(theme::tokens().radius_sm),
                     deck_colors()[d],
                 );
                 painter.text(
-                    egui::pos2(x + 12.0, rect.center().y),
+                    egui::pos2(x + t.col_xs / 2.0 - t.space_xs / 2.0, rect.center().y),
                     egui::Align2::CENTER_CENTER,
                     crate::app::deck_letter(d),
-                    egui::FontId::proportional(theme::tokens().font_body),
+                    theme::font(t.font_body),
                     theme::readable_on(deck_colors()[d]),
                 );
             } else if row.color != 0 {
                 painter.circle_filled(
-                    egui::pos2(x + 12.0, rect.center().y),
-                    5.0,
+                    egui::pos2(x + t.col_xs / 2.0 - t.space_xs / 2.0, rect.center().y),
+                    t.space_md - t.stroke_thin,
                     Color32::from_rgb((row.color >> 16) as u8, (row.color >> 8) as u8, row.color as u8), // user colour
                 );
             }
-            x += widths[0] + 8.0;
+            x += widths[0] + col_gap;
             let text_color = if row.analyzed { theme::tokens().text } else { theme::tokens().dim };
             let key_ok = match (focused_key, row.key) {
                 (Some(a), Some(b)) => a.is_compatible(&b),
@@ -472,10 +546,10 @@ fn track_table(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     egui::pos2(x, rect.center().y),
                     egui::Align2::LEFT_CENTER,
                     text,
-                    egui::FontId::proportional(theme::tokens().font_list),
+                    theme::font(theme::tokens().font_list),
                     *color,
                 );
-                x += w + 8.0;
+                x += w + col_gap;
             }
             if resp.clicked() || resp.secondary_clicked() {
                 new_selected = Some(i);
@@ -601,7 +675,7 @@ fn row_node(
         deck.map(|d| trf!("on deck {deck}", deck = crate::app::deck_letter(d))).unwrap_or_default();
     for (c, w) in widths.iter().enumerate() {
         let r = egui::Rect::from_min_size(egui::pos2(x, resp.rect.top()), egui::vec2(*w, resp.rect.height()));
-        x += w + 8.0;
+        x += w + 2.0 * theme::tokens().space_sm;
         let value = if c == 0 {
             deck_text.clone()
         } else {

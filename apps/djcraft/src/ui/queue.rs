@@ -43,7 +43,7 @@ pub fn sidebar(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             .small()
             .color(theme::tokens().dim),
     );
-    ui.add_space(6.0);
+    ui.add_space(theme::tokens().space_md);
     ui.label(
         RichText::new(
             tr("Right-click a track: Add to queue / Play next.\nCtrl+Enter queues the selected track.\nDrag tracks from the Playlists tab onto the Queue tab."),
@@ -61,17 +61,17 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         if ui.selectable_label(cfg.enabled, RichText::new(label).strong()).clicked() {
             cfg.enabled = !cfg.enabled;
         }
-        egui::ComboBox::from_id_salt("am_style").selected_text(tr(cfg.style.label())).width(130.0).show_ui(
-            ui,
-            |ui| {
+        egui::ComboBox::from_id_salt("am_style")
+            .selected_text(tr(cfg.style.label()))
+            .width(theme::tokens().field_sm + theme::tokens().space_lg)
+            .show_ui(ui, |ui| {
                 for s in TransitionStyle::ALL {
                     ui.selectable_value(&mut cfg.style, s, tr(s.label()));
                 }
-            },
-        );
+            });
         egui::ComboBox::from_id_salt("am_len")
             .selected_text(length_label(cfg.unit, cfg.length))
-            .width(80.0)
+            .width(theme::tokens().fx_select_w)
             .show_ui(ui, |ui| {
                 for (u, v) in LENGTHS {
                     let sel = cfg.unit == u && (cfg.length - v).abs() < 1e-9;
@@ -92,11 +92,14 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 trf!("Start: {seconds} s before end", seconds = format!("{:.0}", cfg.start_secs))
             }
         };
-        egui::ComboBox::from_id_salt("am_start").selected_text(start_text).width(150.0).show_ui(ui, |ui| {
-            ui.selectable_value(&mut cfg.start, StartMode::Auto, tr("At end − length"));
-            ui.selectable_value(&mut cfg.start, StartMode::OutCue, tr("At OUT cue (hot cue 8)"));
-            ui.selectable_value(&mut cfg.start, StartMode::SecsBeforeEnd, tr("N seconds before end"));
-        });
+        egui::ComboBox::from_id_salt("am_start")
+            .selected_text(start_text)
+            .width(1.25 * theme::tokens().field_sm)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut cfg.start, StartMode::Auto, tr("At end − length"));
+                ui.selectable_value(&mut cfg.start, StartMode::OutCue, tr("At OUT cue (hot cue 8)"));
+                ui.selectable_value(&mut cfg.start, StartMode::SecsBeforeEnd, tr("N seconds before end"));
+            });
         if cfg.start == StartMode::SecsBeforeEnd {
             ui.add(egui::DragValue::new(&mut cfg.start_secs).range(2.0..=120.0).suffix(" s"));
         }
@@ -106,7 +109,7 @@ fn automix_strip(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 Refill::Repeat => tr("When empty: repeat list"),
                 Refill::Shuffle => tr("When empty: shuffle list"),
             })
-            .width(150.0)
+            .width(1.25 * theme::tokens().field_sm)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut cfg.refill, Refill::Off, tr("Stop after the last track"));
                 ui.selectable_value(&mut cfg.refill, Refill::Repeat, tr("Repeat the track list in view"));
@@ -181,7 +184,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
 
     egui::ScrollArea::vertical().id_salt("queue_rows").auto_shrink([false, false]).show(ui, |ui| {
         if rows.is_empty() {
-            ui.add_space(8.0);
+            ui.add_space(2.0 * theme::tokens().space_sm);
             ui.label(
                 RichText::new(tr("The queue is empty. Right-click a track and choose \"Add to queue\", or press Ctrl+Enter."))
                     .color(theme::tokens().dim),
@@ -194,7 +197,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             painter.rect_filled(rect, egui::CornerRadius::ZERO, bg);
             if i == 0 {
                 painter.rect_filled(
-                    egui::Rect::from_min_size(rect.min, egui::vec2(3.0, row_h)),
+                    egui::Rect::from_min_size(rect.min, egui::vec2(theme::tokens().space_tight, row_h)),
                     egui::CornerRadius::ZERO,
                     theme::tokens().accent,
                 );
@@ -214,7 +217,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     egui::pos2(x, rect.center().y),
                     egui::Align2::LEFT_CENTER,
                     text,
-                    egui::FontId::proportional(theme::tokens().font_list),
+                    theme::font(theme::tokens().font_list),
                     *color,
                 );
                 x += widths[c] + 8.0;
@@ -241,7 +244,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 load = Some((i, app.focused_deck.min(1)));
             }
             let mut button = |ui: &mut egui::Ui, label: &str, tip: &str, enabled: bool| -> bool {
-                let r = egui::Rect::from_min_size(egui::pos2(bx + b, rect.top() + 1.0), egui::vec2(22.0, row_h - 2.0));
+                let r = egui::Rect::from_min_size(egui::pos2(bx + b, rect.top() + 1.0), egui::vec2(theme::tokens().control_height, row_h - theme::tokens().space_xs));
                 b += 24.0;
                 let resp = ui.put(r, egui::Button::new(RichText::new(label).small()).small().frame(false).sense(if enabled { Sense::click() } else { Sense::hover() }));
                 super::a11y::button(&resp, &trf!("{action}: {title}", action = tip, title = row.title));
@@ -268,7 +271,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                 load = Some((i, app.focused_deck.min(1)));
             }
             if resp.dnd_hover_payload::<QueueDrag>().is_some() || resp.dnd_hover_payload::<i64>().is_some() {
-                ui.painter().hline(rect.x_range(), rect.top(), egui::Stroke::new(2.0_f32, theme::tokens().accent));
+                ui.painter().hline(rect.x_range(), rect.top(), egui::Stroke::new(theme::tokens().stroke_medium, theme::tokens().accent));
             }
             if let Some(from) = resp.dnd_release_payload::<QueueDrag>() {
                 mv = Some((from.0, i));
@@ -307,7 +310,7 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             rect.center(),
             egui::Align2::CENTER_CENTER,
             tr("Drop tracks here to add at the end"),
-            egui::FontId::proportional(theme::tokens().font_body),
+            theme::font(theme::tokens().font_body),
             theme::tokens().dim,
         );
         if let Some(from) = resp.dnd_release_payload::<QueueDrag>() {

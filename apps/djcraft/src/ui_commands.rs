@@ -16,7 +16,10 @@ fn toggle(flag: &mut bool, show: Option<bool>) -> serde_json::Value {
 /// Every window command: these and the MIDI, theme-file and video window commands of
 /// [`crate::window_commands`].
 pub fn all() -> impl Iterator<Item = &'static CommandSpec<DjCraftApp>> {
-    COMMANDS.iter().chain(crate::window_commands::COMMANDS.iter())
+    COMMANDS
+        .iter()
+        .chain(crate::window_commands::COMMANDS.iter())
+        .chain(crate::layout_commands::COMMANDS.iter()) // Layout
 }
 
 /// The window's commands.

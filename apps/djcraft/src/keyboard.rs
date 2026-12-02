@@ -145,6 +145,10 @@ pub fn handle(app: &mut DjCraftApp, ctx: &egui::Context) {
                 Key::M => app.run("ui.midi.toggle", json!({})),
                 Key::Enter => app.run("queue.add.selected", json!({})),
                 Key::Q => app.run("app.quit", json!({})),
+                // Layout: the interface scale.
+                Key::Plus | Key::Equals => app.run("ui.scale.step", json!({"steps": 1})),
+                Key::Minus => app.run("ui.scale.step", json!({"steps": -1})),
+                Key::Num0 => app.run("ui.scale.step", json!({"reset": true})),
                 _ => {}
             }
             continue;

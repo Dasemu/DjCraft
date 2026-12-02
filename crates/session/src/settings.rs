@@ -8,6 +8,7 @@
 //! desktop window (`theme`, the MIDI device and mapping) have their own commands and are refused
 //! here with a pointer to them.
 
+use crate::config::{LIBRARY_HEIGHT_RANGE, UI_SCALE_MAX, UI_SCALE_MIN};
 use crate::{dvs, stems, AppConfig, Session, TEMPO_RANGES};
 use djcraft_engine::Command;
 use djcraft_i18n::en;
@@ -74,9 +75,28 @@ fn check_range(key: &str, value: &Value) -> Result<(), String> {
             Some(x) if TEMPO_RANGES.iter().any(|r| (r - x).abs() < 1e-6) => Ok(()),
             _ => Err(en!("`{key}` must be one of {values}", key = key, values = format!("{TEMPO_RANGES:?}"))),
         },
+        // Layout: the interface scale and the library height.
         "ui_scale" => match num {
-            Some(x) if (0.8..=1.6).contains(&x) => Ok(()),
-            _ => Err(en!("`{key}` must be a number from 0.8 to 1.6", key = key)),
+            Some(x) if (f64::from(UI_SCALE_MIN)..=f64::from(UI_SCALE_MAX)).contains(&x) => Ok(()),
+            _ => Err(en!(
+                "`{key}` must be a number from {min} to {max}",
+                key = key,
+                min = UI_SCALE_MIN,
+                max = UI_SCALE_MAX
+            )),
+        },
+        "library_height" => match num {
+            Some(x)
+                if (f64::from(LIBRARY_HEIGHT_RANGE.0)..=f64::from(LIBRARY_HEIGHT_RANGE.1)).contains(&x) =>
+            {
+                Ok(())
+            }
+            _ => Err(en!(
+                "`{key}` must be a number from {min} to {max}",
+                key = key,
+                min = LIBRARY_HEIGHT_RANGE.0,
+                max = LIBRARY_HEIGHT_RANGE.1
+            )),
         },
         "decks" => match value.as_i64() {
             Some(2 | 4) => Ok(()),

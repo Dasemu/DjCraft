@@ -98,6 +98,30 @@ const FOLLOWS: &[(&str, &str)] = &[
     ("automix.active", "status.good"),
 ];
 
+/// The suite's size and type token names (`craft-design-sizes` in storytold/craft-libs, the
+/// `base.` prefix left out) that a DjCraft theme file may use for the matching DjCraft token, so
+/// numbers copied from a suite size set land in the right place.
+pub const SUITE_ALIASES: &[(&str, &str)] = &[
+    ("typography.caption.size", "type.small"),
+    ("typography.body.size", "type.body"),
+    ("typography.label.size", "type.button"),
+    ("typography.heading.size", "type.heading"),
+    ("typography.mono.size", "type.mono"),
+    ("typography.title.size", "font.title"),
+    ("typography.display.size", "font.display"),
+    ("space.gap.inline", "space.item_x"),
+    ("space.gap.row", "space.item_y"),
+    ("space.pad.control", "space.button_x"),
+    ("size.control.sm", "control.height"),
+    ("radius.control", "radius.md"),
+    ("radius.window", "radius.lg"),
+];
+
+/// Whether `prefix.` starts a suite alias (a three-level name such as `typography.body.size`).
+fn alias_group(prefix: &str) -> bool {
+    SUITE_ALIASES.iter().any(|(a, _)| a.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('.')))
+}
+
 /// Parses a theme file. `base_of` returns the tokens of a built-in theme by id.
 pub fn parse(text: &str, base_of: impl Fn(&str) -> Option<Tokens>) -> Result<ThemeDoc, String> {
     if text.len() as u64 > MAX_FILE_BYTES {
@@ -157,10 +181,21 @@ pub fn parse(text: &str, base_of: impl Fn(&str) -> Option<Tokens>) -> Result<The
             ));
         };
         for (key, value) in inner {
-            if value.is_table() {
-                return Err(format!("`{}.{}`: token groups nest one level only", clip(group), clip(key)));
+            if let toml::Value::Table(deeper) = value {
+                // Only the suite's three-level names nest a second level.
+                let prefix = format!("{group}.{key}");
+                if !alias_group(&prefix) {
+                    return Err(format!("`{}.{}`: token groups nest one level only", clip(group), clip(key)));
+                }
+                for (leaf, v) in deeper {
+                    if v.is_table() {
+                        return Err(format!("`{}.{}`: too deep", clip(&prefix), clip(leaf)));
+                    }
+                    entries.push((format!("{prefix}.{leaf}"), v));
+                }
+            } else {
+                entries.push((format!("{group}.{key}"), value));
             }
-            entries.push((format!("{group}.{key}"), value));
             if entries.len() > MAX_ENTRIES {
                 return Err("too many entries".into());
             }
@@ -170,6 +205,7 @@ pub fn parse(text: &str, base_of: impl Fn(&str) -> Option<Tokens>) -> Result<The
     let mut warnings = Vec::new();
     let mut set: Vec<&str> = Vec::new();
     for (name, value) in &entries {
+        let name = SUITE_ALIASES.iter().find(|(a, _)| a == name).map_or(name.as_str(), |(_, ours)| ours);
         match TOKEN_TABLE.iter().find(|t| t.name == name) {
             None => warnings.push(format!("ignored unknown token `{}`", clip(name))),
             Some(info) => {
@@ -189,6 +225,7 @@ pub fn parse(text: &str, base_of: impl Fn(&str) -> Option<Tokens>) -> Result<The
     if let Some(dark) = mode {
         tokens.dark = dark;
     }
+    tokens.check_consistency()?;
     Ok(ThemeDoc { name, base: base_id, tokens, warnings })
 }
 
@@ -201,25 +238,33 @@ pub fn to_toml(name: &str, tokens: &Tokens) -> String {
         name.chars().filter(|c| !c.is_control() && *c != '"' && *c != '\\').take(MAX_NAME_CHARS).collect();
     out.push_str(&format!("name = \"{name}\"\nbase = \"dark\"\n"));
     out.push_str(&format!("mode = \"{}\"\n", if tokens.dark { "dark" } else { "light" }));
-    let mut group = "";
+    // One table per group, in the order groups first appear (a group's tokens are not all next
+    // to each other in the table, and TOML allows a table once).
+    let mut groups: Vec<&str> = Vec::new();
     for info in TOKEN_TABLE {
-        let Some((g, key)) = info.name.split_once('.') else { continue };
-        let Some(value) = tokens.get(info.name) else { continue };
-        if g != group {
-            out.push_str(&format!("\n[{g}]\n"));
-            group = g;
+        if let Some((g, _)) = info.name.split_once('.') {
+            if !groups.contains(&g) {
+                groups.push(g);
+            }
         }
-        let range = match info.kind {
-            Kind::Colour => String::new(),
-            _ => format!(", {}-{}", info.range.0, info.range.1),
-        };
-        out.push_str(&format!("# {} (default {}{range})\n", info.doc, info.default));
-        let text = match value {
-            toml::Value::String(s) => format!("\"{s}\""),
-            toml::Value::Float(f) => format!("{f:?}"),
-            other => other.to_string(),
-        };
-        out.push_str(&format!("{key} = {text}\n"));
+    }
+    for g in groups {
+        out.push_str(&format!("\n[{g}]\n"));
+        for info in TOKEN_TABLE.iter().filter(|i| i.name.split_once('.').is_some_and(|(x, _)| x == g)) {
+            let Some((_, key)) = info.name.split_once('.') else { continue };
+            let Some(value) = tokens.get(info.name) else { continue };
+            let range = match info.kind {
+                Kind::Colour | Kind::Family => String::new(),
+                _ => format!(", {}-{}", info.range.0, info.range.1),
+            };
+            out.push_str(&format!("# {} (default {}{range})\n", info.doc, info.default));
+            let text = match value {
+                toml::Value::String(s) => format!("\"{s}\""),
+                toml::Value::Float(f) => format!("{f:?}"),
+                other => other.to_string(),
+            };
+            out.push_str(&format!("{key} = {text}\n"));
+        }
     }
     out
 }
@@ -308,6 +353,60 @@ mod tests {
         ];
         for text in bad {
             assert!(parse(text, dark_base).is_err(), "should be rejected: {text:?}");
+        }
+    }
+
+    #[test]
+    fn size_and_type_tokens_parse_and_round_trip() {
+        let doc = parse(
+            "[size]\npad_w = 52\njog_max = 260.5\n[type]\nbody = 14.0\nfamily_ui = \"monospace\"\n",
+            dark_base,
+        )
+        .expect("parses");
+        let base = Tokens::dark();
+        assert!(doc.tokens.pad_w > base.pad_w && doc.tokens.jog_max > base.jog_max);
+        assert!(doc.tokens.type_body > base.type_body);
+        assert_eq!(doc.tokens.family_ui, egui::FontFamily::Monospace);
+        let again = parse(&to_toml("x", &doc.tokens), dark_base).expect("the export parses");
+        assert_eq!(again.tokens, doc.tokens);
+    }
+
+    #[test]
+    fn suite_size_names_land_on_the_matching_tokens() {
+        let doc = parse(
+            "[typography.body]\nsize = 15\n[space.gap]\ninline = 9\n[radius]\ncontrol = 7\n",
+            dark_base,
+        )
+        .expect("parses");
+        assert!(doc.warnings.is_empty(), "{:?}", doc.warnings);
+        assert_eq!(doc.tokens.type_body, 15.0);
+        assert_eq!(doc.tokens.space_item_x, 9.0);
+        assert_eq!(doc.tokens.radius_md, 7);
+    }
+
+    /// Absurd sizes are refused with a message (the window then keeps the previous theme), never
+    /// applied and never a panic.
+    #[test]
+    fn hostile_sizes_are_refused() {
+        let bad = [
+            "[size]\njog_max = 1e9\n",
+            "[size]\njog_max = -5\n",
+            "[size]\nwave_share = nan\n",
+            "[size]\nwave_share = inf\n",
+            "[size]\nmixer_2 = 0\n",
+            "[size]\njog_min = 300\njog_max = 100\n",
+            "[size]\nwave_min = 300\nwave_max = 100\n",
+            "[size]\nlibrary_min = 500\nlibrary_h = 200\n",
+            "[type]\nbody = 0.001\n",
+            "[type]\nheading = 9999\n",
+            "[type]\nfamily_ui = \"Comic\"\n",
+            "[type]\nfamily_mono = 3\n",
+            "[typography.body]\nsize = 999\n",
+            "[typography.nope]\nsize = 1\n",
+            "[typography.body.deeper]\nsize = 1\n",
+        ];
+        for text in bad {
+            assert!(parse(text, dark_base).is_err(), "should be refused: {text:?}");
         }
     }
 

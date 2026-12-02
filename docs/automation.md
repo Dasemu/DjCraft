@@ -349,7 +349,7 @@ session has none of them:
 
 <!-- commands:window:begin -->
 
-28 window commands (`djcraft --control` and the keyboard run them; `djcraft-cli` has no window).
+31 window commands (`djcraft --control` and the keyboard run them; `djcraft-cli` has no window).
 Generated like the table above: `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft command_coverage`.
 
 | Id | What it does | Parameters | Effect |
@@ -382,4 +382,7 @@ Generated like the table above: `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft com
 | `ui.video_output.geometry` | Remember where the video output window is and how big (a window event, saved when the window closes or settings are next saved). | `x` number -100000–100000; `y` number -100000–100000; `width` number 1–100000; `height` number 1–100000; [`monitor_width` number 1–100000]; [`monitor_height` number 1–100000] | changes |
 | `ui.accessibility_tree` | The window's accessibility tree, as screen readers get it: each node's role, name, value, states (pressed, checked, disabled, expanded, selected, live), whether it is editable, adjustable and focusable, and its bounds in points. `flat` lists the nodes without nesting; `focusable` keeps only the nodes that take keyboard focus (and implies `flat`). | [`flat` boolean]; [`focusable` boolean] | query |
 | `ui.video_mixer.toggle` | Show or hide the video mixer window. | [`show` boolean] | changes |
+| `ui.scale.step` | Make the whole interface larger (`steps` above 0) or smaller (below 0) in steps of 10 %, or back to 100 % with `reset`; the scale is saved (`ui_scale`, 80 % to 200 %, on top of the system's own scale). | [`steps` integer -12–12]; [`reset` boolean] | changes |
+| `ui.deck.section` | On a deck too short for all its rows, show this one first (`pads`, `loops`, `grid`, `fx`, `stems`); the deck's section tabs do the same. FX and grid also need their row turned on (`deck.view`). | `deck` deck 1–4 or A–D; `section` one of pads, loops, grid, fx, stems | changes |
+| `ui.window.size` | Resize the window to `width` × `height` screen points, as the system counts them (before DjCraft's interface scale; at least the supported minimum, 1024 × 640). | `width` number 1024–7680; `height` number 640–4320 | changes |
 <!-- commands:window:end -->

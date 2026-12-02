@@ -110,6 +110,7 @@ For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets 
 
 ### Themes
 - Colours and recurring sizes are tokens: read them with `theme::tokens().<field>` (`apps/djcraft/src/ui/theme.rs`); no colour literals under `apps/djcraft/src` (a test scans for them). User themes: `<config dir>/themes/*.toml`, reference in `docs/THEMES.md`.
+- Sizes and type are tokens too (`size.*`, `space.*`, `stroke.*`, `type.*`, `font.*`): no numbers in layout calls under `apps/djcraft/src/ui/` (a second scan test, allowing 0, 1 and ratios). Layout that depends on the window's size lives in `apps/djcraft/src/ui/layout.rs` (columns, library height, which deck rows collapse behind section tabs); `apps/djcraft/src/layout_tests.rs` checks the window at 1024×640 to 4K, 100–200 % scale, 2 and 4 decks.
 
 ### Accessibility
 - Every control exposes a role, a translated name that starts with its visible label and names its deck or channel, and its value or state, through `apps/djcraft/src/ui/a11y.rs` (`a11y::slider`, `toggle`, `button`, `combo`, `meter`, `surface`, `Named::named`/`labelled`); a drawn slider or knob also takes `a11y::slider_keys`, a momentary control `a11y::key_hold`, a context menu `a11y::context_menu` (Shift+F10). `apps/djcraft/src/a11y_tests.rs` reads the AccessKit tree in 2- and 4-deck layouts and fails on a focusable node without a role or name, repeated names, Tab order, Escape in windows and the live region; `ui.accessibility_tree` returns the same tree to automation. Reference: `docs/ACCESSIBILITY.md`.

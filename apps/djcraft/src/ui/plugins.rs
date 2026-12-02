@@ -199,7 +199,7 @@ pub fn slot_panel(
                         .small()
                         .color(theme::tokens().dim),
                 );
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(1.6 * theme::tokens().list_h).show(ui, |ui| {
                     for (p, text) in params.iter().zip(texts.iter()) {
                         let v = values.get(&p.id).copied().unwrap_or(p.default);
                         if let Some(nv) = param_editor(ui, p, v, text.clone()) {

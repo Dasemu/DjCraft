@@ -127,8 +127,10 @@ fn device_row(app: &mut DjCraftApp, ui: &mut Ui) {
             .unwrap_or_else(|| tr("Pick a device").to_string());
         let mut picked = None;
         let current_name = current.clone();
-        let combo_a11y =
-            egui::ComboBox::from_id_salt("hid_dev").selected_text(current).width(320.0).show_ui(ui, |ui| {
+        let combo_a11y = egui::ComboBox::from_id_salt("hid_dev")
+            .selected_text(current)
+            .width(theme::tokens().field_lg + 2.0 * theme::tokens().space_lg)
+            .show_ui(ui, |ui| {
                 for d in &app.hid.devices {
                     let sel = app.hid.status.device.as_ref().is_some_and(|c| c.path == d.path);
                     if ui.selectable_label(sel, d.label()).clicked() {
@@ -280,48 +282,57 @@ fn live_view(app: &mut DjCraftApp, ui: &mut Ui) {
     let now = app.hid.monitor_now();
     let stream = app.hid_ui.stream;
     let bytes = app.hid.monitor.bytes(stream).to_vec();
-    egui::ScrollArea::vertical().id_salt("hid_bytes").max_height(150.0).show(ui, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            for (i, b) in bytes.iter().enumerate() {
-                let recent = app.hid.monitor.recent_bits(stream, i, now);
-                ui.vertical(|ui| {
-                    ui.set_width(58.0);
-                    let text = RichText::new(format!("{i:>3} {b:02X}")).monospace().small();
-                    ui.label(if recent != 0 {
-                        text.color(theme::tokens().warn).strong()
-                    } else {
-                        text.color(theme::tokens().text)
-                    });
-                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(56.0, 8.0), Sense::hover());
-                    for bit in 0..8u8 {
-                        let on = b >> (7 - bit) & 1 == 1;
-                        let hot = recent >> (7 - bit) & 1 == 1;
-                        let r = egui::Rect::from_min_size(
-                            rect.min + egui::vec2(f32::from(bit) * 7.0, 0.0),
-                            egui::vec2(6.0, 8.0),
+    egui::ScrollArea::vertical().id_salt("hid_bytes").max_height(0.75 * theme::tokens().list_h).show(
+        ui,
+        |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (i, b) in bytes.iter().enumerate() {
+                    let recent = app.hid.monitor.recent_bits(stream, i, now);
+                    ui.vertical(|ui| {
+                        ui.set_width(theme::tokens().col_md - theme::tokens().space_xs);
+                        let text = RichText::new(format!("{i:>3} {b:02X}")).monospace().small();
+                        ui.label(if recent != 0 {
+                            text.color(theme::tokens().warn).strong()
+                        } else {
+                            text.color(theme::tokens().text)
+                        });
+                        let (rect, resp) = ui.allocate_exact_size(
+                            egui::vec2(
+                                theme::tokens().col_md - theme::tokens().space_sm,
+                                2.0 * theme::tokens().space_sm,
+                            ),
+                            Sense::hover(),
                         );
-                        let fill: egui::Color32 =
-                            if on { theme::tokens().accent } else { theme::tokens().panel_light };
-                        ui.painter().rect_filled(r, 1.0, fill);
-                        if hot {
-                            ui.painter().rect_stroke(
-                                r,
-                                1.0,
-                                Stroke::new(1.5_f32, theme::tokens().warn),
-                                egui::StrokeKind::Outside,
+                        for bit in 0..8u8 {
+                            let on = b >> (7 - bit) & 1 == 1;
+                            let hot = recent >> (7 - bit) & 1 == 1;
+                            let r = egui::Rect::from_min_size(
+                                rect.min + egui::vec2(f32::from(bit) * 7.0, 0.0),
+                                egui::vec2(theme::tokens().space_md, 2.0 * theme::tokens().space_sm),
                             );
+                            let fill: egui::Color32 =
+                                if on { theme::tokens().accent } else { theme::tokens().panel_light };
+                            ui.painter().rect_filled(r, 1.0, fill);
+                            if hot {
+                                ui.painter().rect_stroke(
+                                    r,
+                                    1.0,
+                                    Stroke::new(0.75 * theme::tokens().stroke_medium, theme::tokens().warn),
+                                    egui::StrokeKind::Outside,
+                                );
+                            }
                         }
-                    }
-                    resp.on_hover_text(trf!(
-                        "byte {i}: {hex} = {bits} (bit 7 on the left)",
-                        i = i,
-                        hex = format!("{b:#04x}"),
-                        bits = format!("{b:08b}")
-                    ));
-                });
-            }
-        });
-    });
+                        resp.on_hover_text(trf!(
+                            "byte {i}: {hex} = {bits} (bit 7 on the left)",
+                            i = i,
+                            hex = format!("{b:#04x}"),
+                            bits = format!("{b:08b}")
+                        ));
+                    });
+                }
+            });
+        },
+    );
 }
 
 fn learn_section(app: &mut DjCraftApp, ui: &mut Ui) {
@@ -385,34 +396,37 @@ fn learn_section(app: &mut DjCraftApp, ui: &mut Ui) {
     for i in 0..8 {
         list.push((trf!("Hot cue {n}", n = i + 1), Action::HotCue { deck, index: i }));
     }
-    egui::ScrollArea::vertical().id_salt("hid_learn_actions").max_height(120.0).show(ui, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            for (label, action) in list {
-                let active = app.hid.learn.as_ref().is_some_and(|s| s.action == action);
-                if ui
-                    .add_enabled(app.hid.status.connected, egui::SelectableLabel::new(active, label))
-                    .clicked()
-                {
-                    if active {
-                        call(app, "hid.learn.cancel", json!({}));
-                    } else {
-                        let (name, deck, index, value) = action_to_fields(action);
-                        let mut params = json!({"action": name, "numbered": app.hid_ui.numbered});
-                        if let Some(d) = deck {
-                            params["deck"] = json!(d);
+    egui::ScrollArea::vertical().id_salt("hid_learn_actions").max_height(0.6 * theme::tokens().list_h).show(
+        ui,
+        |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (label, action) in list {
+                    let active = app.hid.learn.as_ref().is_some_and(|s| s.action == action);
+                    if ui
+                        .add_enabled(app.hid.status.connected, egui::SelectableLabel::new(active, label))
+                        .clicked()
+                    {
+                        if active {
+                            call(app, "hid.learn.cancel", json!({}));
+                        } else {
+                            let (name, deck, index, value) = action_to_fields(action);
+                            let mut params = json!({"action": name, "numbered": app.hid_ui.numbered});
+                            if let Some(d) = deck {
+                                params["deck"] = json!(d);
+                            }
+                            if let Some(i) = index {
+                                params["index"] = json!(i);
+                            }
+                            if let Some(v) = value {
+                                params["value"] = json!(v);
+                            }
+                            call(app, "hid.learn.start", params);
                         }
-                        if let Some(i) = index {
-                            params["index"] = json!(i);
-                        }
-                        if let Some(v) = value {
-                            params["value"] = json!(v);
-                        }
-                        call(app, "hid.learn.start", params);
                     }
                 }
-            }
-        });
-    });
+            });
+        },
+    );
 }
 
 fn led_section(app: &mut DjCraftApp, ui: &mut Ui) {
@@ -523,82 +537,89 @@ fn led_section(app: &mut DjCraftApp, ui: &mut Ui) {
 
 fn bindings(app: &mut DjCraftApp, ui: &mut Ui) {
     ui.collapsing(tr("Current bindings"), |ui| {
-        egui::ScrollArea::vertical().id_salt("hid_bindings").max_height(220.0).show(ui, |ui| {
-            let mut remove: Option<(&str, usize)> = None;
-            let mut set: Option<(usize, Value)> = None;
-            for (i, c) in app.hid.mapping.inputs.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(
-                            [
-                                c.report.map(|r| trf!("id {id}", id = r)).unwrap_or_default(),
-                                trf!(
-                                    "byte {byte} bit {bit} ×{width} {kind}",
-                                    byte = format!("{:<3}", c.byte),
-                                    bit = c.bit,
-                                    width = format!("{:<2}", c.width()),
-                                    kind = format!("{:?}", c.kind)
-                                ),
-                                if c.shift == Some(true) { tr("[shift]").to_string() } else { String::new() },
-                            ]
-                            .iter()
-                            .filter(|s| !s.is_empty())
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join(" "),
-                        )
-                        .monospace()
-                        .small(),
-                    );
-                    ui.label(RichText::new(c.parsed().label()).small());
-                    let mut invert = c.invert;
-                    if c.kind == InputKind::Button && ui.checkbox(&mut invert, tr("inverted")).changed() {
-                        set = Some((i, json!({"invert": invert})));
-                    }
-                    if c.kind == InputKind::Jog {
-                        let mut t = c.ticks_per_rev.unwrap_or(360);
-                        ui.label(tr("steps/turn"));
-                        let r = ui.add(egui::DragValue::new(&mut t).range(1..=65535));
-                        super::a11y::name(&r, &trf!("Steps per turn, input {n}", n = i + 1));
-                        if r.changed() {
-                            set = Some((i, json!({"steps_per_turn": t})));
+        egui::ScrollArea::vertical().id_salt("hid_bindings").max_height(1.1 * theme::tokens().list_h).show(
+            ui,
+            |ui| {
+                let mut remove: Option<(&str, usize)> = None;
+                let mut set: Option<(usize, Value)> = None;
+                for (i, c) in app.hid.mapping.inputs.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(
+                                [
+                                    c.report.map(|r| trf!("id {id}", id = r)).unwrap_or_default(),
+                                    trf!(
+                                        "byte {byte} bit {bit} ×{width} {kind}",
+                                        byte = format!("{:<3}", c.byte),
+                                        bit = c.bit,
+                                        width = format!("{:<2}", c.width()),
+                                        kind = format!("{:?}", c.kind)
+                                    ),
+                                    if c.shift == Some(true) {
+                                        tr("[shift]").to_string()
+                                    } else {
+                                        String::new()
+                                    },
+                                ]
+                                .iter()
+                                .filter(|s| !s.is_empty())
+                                .cloned()
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                            )
+                            .monospace()
+                            .small(),
+                        );
+                        ui.label(RichText::new(c.parsed().label()).small());
+                        let mut invert = c.invert;
+                        if c.kind == InputKind::Button && ui.checkbox(&mut invert, tr("inverted")).changed() {
+                            set = Some((i, json!({"invert": invert})));
                         }
-                    }
-                    let r = ui.small_button("✕");
-                    super::a11y::button(
-                        &r,
-                        &trf!("Remove input {n}: {action}", n = i + 1, action = c.parsed().label()),
-                    );
-                    if r.clicked() {
-                        remove = Some(("input", i));
-                    }
-                });
-            }
-            for (i, o) in app.hid.mapping.outputs.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(trf!(
-                            "out id {id} byte {byte} bit {bit}",
-                            id = o.report,
-                            byte = o.byte,
-                            bit = o.bit
-                        ))
-                        .monospace()
-                        .small(),
-                    );
-                    ui.label(RichText::new(tr(o.state.label())).small());
-                    if ui.small_button("✕").clicked() {
-                        remove = Some(("output", i));
-                    }
-                });
-            }
-            if let Some((i, mut params)) = set {
-                params["number"] = json!(i + 1);
-                call(app, "hid.binding.set", params);
-            }
-            if let Some((list, i)) = remove {
-                call(app, "hid.binding.remove", json!({"list": list, "number": i + 1}));
-            }
-        });
+                        if c.kind == InputKind::Jog {
+                            let mut t = c.ticks_per_rev.unwrap_or(360);
+                            ui.label(tr("steps/turn"));
+                            let r = ui.add(egui::DragValue::new(&mut t).range(1..=65535));
+                            super::a11y::name(&r, &trf!("Steps per turn, input {n}", n = i + 1));
+                            if r.changed() {
+                                set = Some((i, json!({"steps_per_turn": t})));
+                            }
+                        }
+                        let r = ui.small_button("✕");
+                        super::a11y::button(
+                            &r,
+                            &trf!("Remove input {n}: {action}", n = i + 1, action = c.parsed().label()),
+                        );
+                        if r.clicked() {
+                            remove = Some(("input", i));
+                        }
+                    });
+                }
+                for (i, o) in app.hid.mapping.outputs.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(trf!(
+                                "out id {id} byte {byte} bit {bit}",
+                                id = o.report,
+                                byte = o.byte,
+                                bit = o.bit
+                            ))
+                            .monospace()
+                            .small(),
+                        );
+                        ui.label(RichText::new(tr(o.state.label())).small());
+                        if ui.small_button("✕").clicked() {
+                            remove = Some(("output", i));
+                        }
+                    });
+                }
+                if let Some((i, mut params)) = set {
+                    params["number"] = json!(i + 1);
+                    call(app, "hid.binding.set", params);
+                }
+                if let Some((list, i)) = remove {
+                    call(app, "hid.binding.remove", json!({"list": list, "number": i + 1}));
+                }
+            },
+        );
     });
 }

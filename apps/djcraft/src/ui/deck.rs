@@ -1,5 +1,6 @@
 //! Deck panel: header, waveforms, jog wheel, transport, hot cues, loops, tempo, FX.
 
+use super::layout::{self, Section};
 use super::{a11y, deck_color, deck_name, fmt_time, theme, waveform, widgets};
 use crate::app::deck_letter;
 use crate::app::{DjCraftApp, AUTO_LOOP_SIZES};
@@ -12,26 +13,39 @@ use std::sync::atomic::Ordering;
 
 pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, height: f32) {
     let accent = deck_color(d);
+    let t = theme::tokens();
     let focused = app.focused_deck == d;
     let frame = theme::panel_frame().stroke(Stroke::new(
-        if focused { 2.0_f32 } else { 1.0_f32 },
-        if focused { accent } else { theme::tokens().border },
+        if focused { t.stroke_medium } else { t.stroke_thin },
+        if focused { accent } else { t.border },
     ));
-    let compact = height < 420.0;
     let width = ui.available_width();
+    // Layout: what fits this panel (`ui::layout::deck_plan`).
+    let plan = plan(app, d, height, width);
+    if (app.view.layout.deck_min_h[d] - plan.min_h).abs() > 0.5 {
+        app.view.layout.deck_min_h[d] = plan.min_h;
+        ui.ctx().request_repaint();
+    }
+    let inner_h = (height - layout::frame_overhead(t)).max(0.0);
     // Accessibility: the deck is a named region of the tree (and an F6 stop).
     let region = a11y::Region::Deck(d);
     let ctx = ui.ctx().clone();
     let resp = a11y::group(&ctx, region.id(), egui::accesskit::Role::Region, &region.name(), || {
         frame.show(ui, |ui| {
-            ui.set_min_height(height - 14.0);
-            ui.set_max_height(height - 14.0);
-            ui.set_max_width(width - 14.0);
+            ui.set_min_height(inner_h);
+            ui.set_max_height(inner_h);
+            ui.set_max_width(width - layout::frame_overhead(t));
+            let top = ui.cursor().top();
             header(app, ui, d, accent);
             super::video::deck_preview(app, ui, d);
-            waveforms(app, ui, d, accent, compact, height);
-            ui.add_space(4.0);
-            controls(app, ui, d, accent, compact);
+            let top_h = ui.cursor().top() - top;
+            if (app.view.layout.top_h[d] - top_h).abs() > 0.5 {
+                app.view.layout.top_h[d] = top_h;
+                ui.ctx().request_repaint();
+            }
+            waveforms(app, ui, d, accent, &plan);
+            ui.add_space(t.space_sm);
+            controls(app, ui, d, accent, &plan);
         })
     });
     app.view.a11y.region_rect(region, resp.response.rect);
@@ -52,6 +66,54 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, height: f32) {
     }
 }
 
+/// The deck's layout from the panel size and last frame's measurements.
+fn plan(app: &DjCraftApp, d: usize, height: f32, width: f32) -> layout::DeckPlan {
+    let t = theme::tokens();
+    let lv = &app.view.layout;
+    let compact = height < t.deck_compact_h;
+    let loaded = app.engine.shared().decks.get(d).is_some_and(|st| st.loaded.load(Ordering::Relaxed));
+    let deck = &app.decks[d];
+    let mut wanted = [false; 5];
+    wanted[Section::Pads.index()] = true;
+    wanted[Section::Loops.index()] = true;
+    wanted[Section::Grid.index()] = deck.perf.show_grid;
+    wanted[Section::Fx.index()] = deck.show_fx;
+    wanted[Section::Stems.index()] = app.config.stems.enabled && loaded;
+    let estimate = |s: Section| match s {
+        Section::Pads => {
+            if compact {
+                t.pad_compact_h
+            } else {
+                t.pad_h
+            }
+        }
+        Section::Loops => t.control_height,
+        Section::Grid => 2.0 * t.control_height + t.space_item_y,
+        Section::Fx => t.knob_md + t.font_small + 2.0 * t.control_height,
+        Section::Stems => super::stems::strip_height(),
+    };
+    let measured = |v: f32, e: f32| if v > 0.0 { v } else { e };
+    let mut input = layout::DeckInput {
+        height,
+        width,
+        top_h: measured(lv.top_h[d], t.font_readout + 3.0 * t.space_item_y),
+        transport_h: measured(lv.transport_h[d], if compact { t.transport_compact_h } else { t.transport_h }),
+        tabs_h: measured(lv.tabs_h[d], t.control_height),
+        wanted,
+        row_h: [0.0; 5],
+        pinned: lv.pinned[d],
+    };
+    // Two passes: the rows' wrapped heights depend on the width the first pass gives them.
+    let mut rows_w = width;
+    for _ in 0..2 {
+        for s in Section::ALL {
+            input.row_h[s.index()] = lv.row_h(d, s, rows_w, estimate(s), t.control_height);
+        }
+        rows_w = layout::deck_plan(&input, t).rows_w;
+    }
+    layout::deck_plan(&input, t)
+}
+
 fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let st = &app.engine.shared().decks[d];
     let sr = app.sample_rate() as f64;
@@ -66,40 +128,12 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let mut dvs_click = false;
     let mut eject = false;
 
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(deck_name(d)).strong().color(accent).size(theme::tokens().font_label));
-        dvs_click = super::dvs::deck_button(ui, &app.engine, d);
-        if st.master.load(Ordering::Relaxed) {
-            ui.label(RichText::new(tr("MASTER")).small().color(theme::tokens().warn).strong());
-        }
-        ui.add_space(6.0);
-        let title = if deck.loading {
-            tr("Loading…").to_string()
-        } else if let Some(e) = &deck.error {
-            format!("⚠ {}", msg(e))
-        } else if loaded {
-            deck.title.clone()
-        } else {
-            tr("No track loaded — drag a track here or press Enter").to_string()
-        };
-        let title_text = title.clone();
-        let title_label = ui.add(
-            egui::Label::new(
-                RichText::new(title).strong().size(theme::tokens().font_title).color(theme::tokens().text),
-            )
-            .sense(Sense::click()),
-        );
-        a11y::name(&title_label, &trf!("{title}, deck {deck}", title = title_text, deck = deck_letter(d)));
-        a11y::describe(&title_label, tr("Shift+F10: menu (eject)"));
-        a11y::context_menu(ui, &title_label, &mut |ui| {
-            if ui.add_enabled(loaded || deck.loading, egui::Button::new(tr("Eject track"))).clicked() {
-                eject = true;
-                ui.close_menu();
-            }
-        });
-        if !deck.artist.is_empty() && loaded {
-            ui.label(RichText::new(&deck.artist).color(theme::tokens().dim));
-        }
+    // Layout: the readouts (time, BPM, key) sit right of the title, or on a second line when
+    // the deck is too narrow for both; the title is cut short with an ellipsis, never overlapped.
+    let t = theme::tokens();
+    let readouts_w = app.view.layout.readouts_w[d];
+    let two_lines = loaded && ui.available_width() - readouts_w < 0.5 * t.deck_min_w;
+    let readouts = |ui: &mut egui::Ui| -> f32 {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if loaded {
                 let key = deck
@@ -136,8 +170,66 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
                     RichText::new(fmt_time(pos)).monospace().strong().size(theme::tokens().font_readout),
                 );
             }
+            ui.min_rect().width()
+        })
+        .inner
+    };
+    let mut measured = None;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(deck_name(d)).strong().color(accent).size(t.font_label));
+        dvs_click = super::dvs::deck_button(ui, &app.engine, d);
+        if st.master.load(Ordering::Relaxed) {
+            ui.label(RichText::new(tr("MASTER")).small().color(t.warn).strong());
+        }
+        ui.add_space(t.space_md);
+        let title = if deck.loading {
+            tr("Loading…").to_string()
+        } else if let Some(e) = &deck.error {
+            format!("⚠ {}", msg(e))
+        } else if loaded {
+            deck.title.clone()
+        } else {
+            tr("No track loaded — drag a track here or press Enter").to_string()
+        };
+        let title_text = title.clone();
+        let reserve = if two_lines || !loaded { 0.0 } else { readouts_w + t.space_md };
+        let title_w = (ui.available_width() - reserve).max(0.0);
+        let row = Vec2::new(title_w, t.interact_h);
+        ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
+            ui.set_max_width(title_w);
+            let title_label = ui.add(
+                egui::Label::new(RichText::new(title).strong().size(t.font_title).color(t.text))
+                    .truncate()
+                    .sense(Sense::click()),
+            );
+            a11y::name(
+                &title_label,
+                &trf!("{title}, deck {deck}", title = title_text, deck = deck_letter(d)),
+            );
+            a11y::describe(&title_label, tr("Shift+F10: menu (eject)"));
+            a11y::context_menu(ui, &title_label, &mut |ui| {
+                if ui.add_enabled(loaded || deck.loading, egui::Button::new(tr("Eject track"))).clicked() {
+                    eject = true;
+                    ui.close_menu();
+                }
+            });
+            if !deck.artist.is_empty() && loaded {
+                ui.add(egui::Label::new(RichText::new(&deck.artist).color(t.dim)).truncate());
+            }
         });
+        if !two_lines {
+            measured = Some(readouts(ui));
+        }
     });
+    if two_lines {
+        measured = Some(ui.horizontal(|ui| readouts(ui)).inner);
+    }
+    if let Some(w) = measured.filter(|_| loaded) {
+        if (app.view.layout.readouts_w[d] - w).abs() > 0.5 {
+            app.view.layout.readouts_w[d] = w;
+            ui.ctx().request_repaint();
+        }
+    }
     if dvs_click {
         app.run("deck.dvs_mode.cycle", json!({"deck": d + 1}));
     }
@@ -146,7 +238,7 @@ fn header(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     }
 }
 
-fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, compact: bool, height: f32) {
+fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, plan: &layout::DeckPlan) {
     let st = &app.engine.shared().decks[d];
     let sr = app.sample_rate() as f64;
     let pos = st.position.get() / sr;
@@ -195,8 +287,8 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     let zoom = app.decks[d].zoom_secs as f64;
 
     // Scrolling waveform.
-    let h = if compact { 64.0 } else { (height * 0.24).clamp(96.0, 170.0) };
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click_and_drag());
+    let (rect, resp) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), plan.wave_h), Sense::click_and_drag());
     waveform::scrolling(ui, rect, wave.as_deref(), pos, dur, zoom, accent, &markers);
     // Accessibility: the waveform is the deck's position slider; its keys seek and zoom.
     app.view.a11y.region_entry(a11y::Region::Deck(d), resp.id);
@@ -242,10 +334,7 @@ fn waveforms(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     }
 
     // Overview.
-    let (orect, _) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), if compact { 18.0 } else { 26.0 }),
-        Sense::hover(),
-    );
+    let (orect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), plan.overview_h), Sense::hover());
     let frac = if dur > 0.0 { pos / dur } else { 0.0 };
     let (seek, oresp) = waveform::overview(ui, d, orect, wave.as_deref(), frac, accent, &markers, dur);
     if let Some(f) = seek {
@@ -318,55 +407,106 @@ fn waveform_keys(resp: &egui::Response, d: usize, zoom: f32) -> Vec<(&'static st
     out
 }
 
-fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, compact: bool) {
-    let avail_h = ui.available_height();
+fn controls(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, plan: &layout::DeckPlan) {
+    let t = theme::tokens();
+    let compact = plan.compact;
     ui.horizontal_top(|ui| {
-        // Jog wheel.
-        // Leave room for the control column (~440 px with FX shown) and the tempo slider.
-        // (+70 for the pad mode selector)
-        let needed = if app.decks[d].show_fx { 440.0 } else { 400.0 } + 70.0 + 70.0;
-        let max_by_width = (ui.available_width() - needed).max(96.0);
-        let jog_size = if compact {
-            110.0_f32.min(max_by_width)
-        } else {
-            (avail_h - 10.0).clamp(96.0, 220.0).min(max_by_width)
-        };
-        jog_wheel(app, ui, d, accent, jog_size);
-        ui.add_space(6.0);
+        jog_wheel(app, ui, d, accent, plan.jog);
+        ui.add_space(t.space_md);
 
-        // Middle: transport + pads + loops.
-        ui.vertical(|ui| {
-            transport(app, ui, d, accent, compact);
-            ui.add_space(4.0);
-            super::pads::row(app, ui, d, compact, accent);
-            let show_grid = app.decks[d].perf.show_grid;
-            // Compact (4-deck) panels: the open grid editor's two rows take the loop row's place.
-            if !(compact && show_grid) {
-                ui.add_space(4.0);
-                loops(app, ui, d, accent);
+        // Middle: transport, then the sections that fit (the others behind the section tabs).
+        let size = Vec2::new(plan.rows_w, plan.controls_h);
+        ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
+            ui.set_max_width(plan.rows_w);
+            let h = ui.scope(|ui| transport(app, ui, d, accent, compact)).response.rect.height();
+            remember(ui, &mut app.view.layout.transport_h[d], h);
+            if plan.tabs {
+                ui.add_space(t.space_sm);
+                let h = ui.scope(|ui| section_tabs(app, ui, d, plan)).response.rect.height();
+                remember(ui, &mut app.view.layout.tabs_h[d], h);
             }
-            if show_grid {
-                ui.add_space(4.0);
-                super::grid_editor::rows(app, ui, d, compact);
-            }
-            // Compact (4-deck) panels have no room for both secondary rows, and none for the
-            // FX row when the panel is short: the FX toggle then only takes effect in 2-deck view.
-            if app.decks[d].show_fx && !(compact && (show_grid || avail_h < 170.0)) {
-                ui.add_space(4.0);
-                super::fx::chain(app, ui, djcraft_engine::FxTarget::Deck(d), accent);
-            }
-            // Stems: only when there is room left under the other rows.
-            if ui.available_height() >= super::stems::STRIP_HEIGHT_COMPACT {
-                ui.add_space(4.0);
-                super::stems::strip(app, ui, d, accent);
+            for s in Section::ALL {
+                if !plan.shows(s) {
+                    continue;
+                }
+                ui.add_space(t.space_sm);
+                let h = ui
+                    .scope(|ui| match s {
+                        Section::Pads => super::pads::row(app, ui, d, compact, accent),
+                        Section::Loops => loops(app, ui, d, accent),
+                        Section::Grid => super::grid_editor::rows(app, ui, d, compact),
+                        Section::Fx => super::fx::chain(app, ui, djcraft_engine::FxTarget::Deck(d), accent),
+                        Section::Stems => super::stems::strip(app, ui, d, accent),
+                    })
+                    .response
+                    .rect
+                    .height();
+                if app.view.layout.measure(d, s, h, plan.rows_w) {
+                    ui.ctx().request_repaint();
+                }
             }
         });
 
         // Right: tempo slider.
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            tempo_slider(app, ui, d, accent, avail_h);
+            tempo_slider(app, ui, d, accent, plan.controls_h);
         });
     });
+}
+
+/// Stores a measured height; a change asks for another frame so the layout settles.
+fn remember(ui: &egui::Ui, slot: &mut f32, h: f32) {
+    if (*slot - h).abs() > 0.5 {
+        *slot = h;
+        ui.ctx().request_repaint();
+    }
+}
+
+/// The tabs that open collapsed sections: one per section with something to show, lit when it is
+/// shown. Choosing one pins it (`ui.deck.section`), so it shows first.
+fn section_tabs(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, plan: &layout::DeckPlan) {
+    let letter = deck_letter(d);
+    let deck = &app.decks[d];
+    let loaded = app.engine.shared().decks.get(d).is_some_and(|st| st.loaded.load(Ordering::Relaxed));
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        for s in Section::ALL {
+            let (label, name, wanted) = match s {
+                Section::Pads => (tr("Pads"), trf!("Pads: show the pads, deck {deck}", deck = letter), true),
+                Section::Loops => {
+                    (tr("Loops"), trf!("Loops: show the loop row, deck {deck}", deck = letter), true)
+                }
+                Section::Grid => (
+                    tr("Grid"),
+                    trf!("Grid: show the beat grid editor, deck {deck}", deck = letter),
+                    deck.perf.show_grid,
+                ),
+                Section::Fx => (
+                    tr("Effects"),
+                    trf!("Effects: show the effect row, deck {deck}", deck = letter),
+                    deck.show_fx,
+                ),
+                Section::Stems => (
+                    tr("Stems"),
+                    trf!("Stems: show the stem strip, deck {deck}", deck = letter),
+                    app.config.stems.enabled && loaded,
+                ),
+            };
+            if !wanted {
+                continue;
+            }
+            let on = plan.shows(s);
+            let r = widgets::toggle(ui, label, on, theme::tokens().accent)
+                .on_hover_text(tr("Not every row fits this deck: choose the one to show"));
+            a11y::toggle(&r, &name, on);
+            if r.clicked() {
+                chosen = Some(s);
+            }
+        }
+    });
+    if let Some(s) = chosen {
+        app.run("ui.deck.section", json!({"deck": d + 1, "section": s.id()}));
+    }
 }
 
 fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, size: f32) {
@@ -374,23 +514,24 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     let sr = app.sample_rate() as f64;
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
     let center = rect.center();
-    let radius = size / 2.0 - 2.0;
+    let t = theme::tokens();
+    let radius = (size / 2.0 - t.stroke_medium).max(0.0);
     let painter = ui.painter();
-    painter.circle_filled(center, radius, theme::tokens().jog_rim);
+    painter.circle_filled(center, radius, t.jog_rim);
     painter.circle_stroke(
         center,
         radius,
-        Stroke::new(2.0_f32, if response.hovered() { accent } else { theme::tokens().border }),
+        Stroke::new(t.stroke_medium, if response.hovered() { accent } else { t.border }),
     );
-    painter.circle_filled(center, radius * 0.62, theme::tokens().jog_platter);
-    painter.circle_stroke(center, radius * 0.62, Stroke::new(1.0_f32, theme::tokens().border));
+    painter.circle_filled(center, radius * 0.62, t.jog_platter);
+    painter.circle_stroke(center, radius * 0.62, Stroke::new(t.stroke_thin, t.border));
     // Platter position marker: one revolution every 1.8 s (33⅓ rpm), like vinyl.
     let pos_secs = st.position.get() / sr;
     let angle = (pos_secs / 1.8 * std::f32::consts::TAU as f64) as f32 - std::f32::consts::FRAC_PI_2;
     let dir = Vec2::new(angle.cos(), angle.sin());
     painter.line_segment(
         [center + dir * (radius * 0.66), center + dir * (radius * 0.95)],
-        Stroke::new(3.0_f32, accent),
+        Stroke::new(t.stroke_thick, accent),
     );
     // Beat phase indicator (inner ring fill by bar phase).
     let bar = st.bar_phase.get();
@@ -400,7 +541,7 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             let a0 = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * i as f32 / n as f32;
             let lit = (bar * n as f32) as usize == i;
             let p = center + Vec2::new(a0.cos(), a0.sin()) * (radius * 0.5);
-            painter.circle_filled(p, 3.5, if lit { accent } else { theme::tokens().border });
+            painter.circle_filled(p, 1.75 * t.stroke_medium, if lit { accent } else { t.border });
         }
     }
     let label = if st.scratching.load(Ordering::Relaxed) {
@@ -410,13 +551,7 @@ fn jog_wheel(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     } else {
         ""
     };
-    painter.text(
-        center,
-        egui::Align2::CENTER_CENTER,
-        label,
-        egui::FontId::proportional(theme::tokens().font_small),
-        theme::tokens().dim,
-    );
+    painter.text(center, egui::Align2::CENTER_CENTER, label, theme::font(t.font_small), t.dim);
 
     // Interaction: inner area scratches, outer rim nudges.
     let scratching = st.scratching.load(Ordering::Relaxed);
@@ -515,12 +650,17 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
     let shared = app.engine.shared().clone();
     let st = &shared.decks[d];
     let playing = st.playing.load(Ordering::Relaxed);
-    // Narrower transport buttons in the 4-deck view, so the row fits beside the jog and tempo slider.
-    let size = if compact { Vec2::new(50.0, 30.0) } else { Vec2::new(64.0, 34.0) };
+    // Narrower transport buttons on compact decks, so the row fits beside the jog and tempo slider.
+    let t = theme::tokens();
+    let size = if compact {
+        Vec2::new(t.transport_compact_w, t.transport_compact_h)
+    } else {
+        Vec2::new(t.transport_w, t.transport_h)
+    };
     // Commands run after the row is drawn, so the widgets read one consistent state.
     let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
     let letter = deck_letter(d);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let cue = widgets::big_button(ui, tr("CUE"), false, theme::tokens().warn, size);
         a11y::button(&cue, &trf!("CUE, deck {deck}", deck = letter));
         // Keyboard: Space or Enter held on the focused button holds the cue, as the mouse does.
@@ -543,7 +683,7 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
             tr("SYNC"),
             synced,
             theme::tokens().good,
-            Vec2::new(if compact { 50.0 } else { 56.0 }, size.y),
+            Vec2::new(if compact { t.transport_compact_w } else { t.sync_w }, size.y),
         );
         a11y::toggle(&sync, &trf!("SYNC, deck {deck}", deck = letter), synced);
         a11y::describe(&sync, tr("Shift+F10: make this deck the master"));
@@ -593,6 +733,11 @@ fn transport(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32,
                     3 => ("deck.view", json!({"deck": d + 1, "fx": !on})),
                     _ => ("deck.view", json!({"deck": d + 1, "grid": !on})),
                 });
+                // Layout: a row just turned on shows first, even on a short deck.
+                if i >= 3 && !on {
+                    let section = if i == 3 { "fx" } else { "grid" };
+                    cmds.push(("ui.deck.section", json!({"deck": d + 1, "section": section})));
+                }
             }
         }
         let reversing = st.reverse.load(Ordering::Relaxed);
@@ -620,7 +765,8 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
     let mut cmds: Vec<(&'static str, serde_json::Value)> = Vec::new();
     let deck = json!({"deck": d + 1});
     let letter = deck_letter(d);
-    ui.horizontal(|ui| {
+    let t = theme::tokens();
+    ui.horizontal_wrapped(|ui| {
         let r = widgets::toggle(ui, tr("IN"), false, theme::tokens().good);
         a11y::button(&r, &trf!("IN: loop in, deck {deck}", deck = letter));
         if r.clicked() {
@@ -637,7 +783,7 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
         if r.clicked() {
             cmds.push(("deck.loop.reloop", deck.clone()));
         }
-        ui.add_space(6.0);
+        ui.add_space(t.space_md);
         let r = ui.small_button("½");
         a11y::button(&r, &trf!("Halve the loop, deck {deck}", deck = letter));
         if r.clicked() {
@@ -650,7 +796,7 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
             &trf!("LOOP {beats}", beats = label),
             active,
             theme::tokens().good,
-            Vec2::new(78.0, 22.0),
+            Vec2::new(t.loop_w, t.control_height),
         );
         a11y::toggle(&r, &trf!("LOOP {beats}: auto loop, deck {deck}", beats = label, deck = letter), active);
         if r.clicked() {
@@ -661,7 +807,7 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
         if r.clicked() {
             cmds.push(("deck.loop.double", deck.clone()));
         }
-        ui.add_space(6.0);
+        ui.add_space(t.space_md);
         let r = ui.small_button("◀ 4").on_hover_text(tr("Beat jump back"));
         a11y::button(&r, &trf!("Beat jump back 4, deck {deck}", deck = letter));
         if r.clicked() {
@@ -680,8 +826,9 @@ fn loops(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32) {
 }
 
 fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color32, avail_h: f32) {
+    let t = theme::tokens();
     ui.vertical(|ui| {
-        ui.set_width(54.0);
+        ui.set_width(t.tempo_w);
         let range = app.config.tempo_range;
         let pct = app.decks[d].tempo_slider * range;
         ui.label(RichText::new(format!("{pct:+.2}%")).monospace().small().color(if pct.abs() < 0.005 {
@@ -689,19 +836,26 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         } else {
             accent
         }));
-        let h = (avail_h - 64.0).max(60.0);
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, h), Sense::click_and_drag());
+        // The readout above and the range button and key knob below take the rest.
+        let h = (avail_h - layout::tempo_column_fixed(t)).max(2.0 * t.fader_handle);
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(t.tempo_fader_w, h), Sense::click_and_drag());
         let painter = ui.painter();
-        let track = Rect::from_center_size(rect.center(), Vec2::new(6.0, rect.height() - 10.0));
+        let track = Rect::from_center_size(rect.center(), Vec2::new(t.space_md, rect.height() - t.space_lg));
         painter.rect_filled(track, CornerRadius::same(theme::tokens().radius_sm), theme::tokens().well);
         painter.line_segment(
-            [Pos2::new(rect.left() + 8.0, rect.center().y), Pos2::new(rect.right() - 8.0, rect.center().y)],
-            Stroke::new(1.0_f32, theme::tokens().dim),
+            [
+                Pos2::new(rect.left() + 2.0 * t.space_sm, rect.center().y),
+                Pos2::new(rect.right() - 2.0 * t.space_sm, rect.center().y),
+            ],
+            Stroke::new(t.stroke_thin, t.dim),
         );
         // Slider value: top = slower (−), like hardware pitch faders.
-        let t = (app.decks[d].tempo_slider as f32 + 1.0) / 2.0; // 0..1, 0 = -range
-        let y = track.bottom() - t * track.height();
-        let handle = Rect::from_center_size(Pos2::new(rect.center().x, y), Vec2::new(30.0, 12.0));
+        let frac = (app.decks[d].tempo_slider as f32 + 1.0) / 2.0; // 0..1, 0 = -range
+        let y = track.bottom() - frac * track.height();
+        let handle = Rect::from_center_size(
+            Pos2::new(rect.center().x, y),
+            Vec2::new(t.tempo_fader_w - t.space_lg, t.fader_handle - t.space_xs),
+        );
         painter.rect_filled(
             handle,
             CornerRadius::same(theme::tokens().radius_sm),
@@ -710,13 +864,13 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         painter.rect_stroke(
             handle,
             CornerRadius::same(theme::tokens().radius_sm),
-            Stroke::new(1.0_f32, theme::tokens().border),
+            Stroke::new(t.stroke_thin, t.border),
             egui::StrokeKind::Inside,
         );
         if response.dragged() || response.clicked() {
             if let Some(p) = response.interact_pointer_pos() {
-                let t = ((track.bottom() - p.y) / track.height()).clamp(0.0, 1.0) as f64;
-                let mut v = t * 2.0 - 1.0;
+                let frac = ((track.bottom() - p.y) / track.height()).clamp(0.0, 1.0) as f64;
+                let mut v = frac * 2.0 - 1.0;
                 if v.abs() < 0.02 {
                     v = 0.0; // centre detent
                 }
@@ -748,7 +902,15 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         // Range selector.
         let idx = app.tempo_range_index();
         let range_label = format!("±{}%", TEMPO_RANGES[idx]);
-        let rr = ui.small_button(&range_label).on_hover_text(tr("Tempo range"));
+        // A full control height, so the button is not crowded under the fader (target spacing).
+        let rr = ui
+            .add(
+                egui::Button::new(range_label.as_str())
+                    .small()
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .min_size(Vec2::new(0.0, t.control_height)),
+            )
+            .on_hover_text(tr("Tempo range"));
         a11y::button(&rr, &trf!("{range}: tempo range, deck {deck}", range = range_label, deck = letter));
         if rr.clicked() {
             let next = TEMPO_RANGES[(idx + 1) % TEMPO_RANGES.len()];
@@ -756,7 +918,7 @@ fn tempo_slider(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize, accent: Color
         }
         // Pitch (key shift) in semitones when key lock is on.
         let mut semis = app.decks[d].pitch_semis;
-        let kr = widgets::knob_colored(ui, &mut semis, -12.0, 12.0, 0.0, tr("Key"), 26.0, accent, true);
+        let kr = widgets::knob_colored(ui, &mut semis, -12.0, 12.0, 0.0, tr("Key"), t.knob_sm, accent, true);
         let shift = semis.round() as i64;
         let text = match shift {
             0 => tr("no key shift").to_string(),

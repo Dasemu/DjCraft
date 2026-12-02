@@ -63,13 +63,16 @@ pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) -> bool {
     } else {
         theme::readable_on(mode_color(shown))
     });
-    let mut btn = egui::Button::new(label).min_size(Vec2::new(34.0, 16.0));
+    let mut btn = egui::Button::new(label).min_size(Vec2::new(
+        theme::tokens().knob_cell,
+        theme::tokens().interact_h - theme::tokens().space_xs,
+    ));
     if mode != DvsMode::Off {
         btn = btn.fill(mode_color(shown));
     }
     if mode == DvsMode::Absolute && shown != DvsMode::Absolute {
         // Requested absolute, running relative: outline in the absolute colour.
-        btn = btn.stroke(Stroke::new(1.5_f32, mode_color(DvsMode::Absolute)));
+        btn = btn.stroke(Stroke::new(0.75 * theme::tokens().stroke_medium, mode_color(DvsMode::Absolute)));
     }
     let resp = ui.add(btn).on_hover_text(trf!(
         "{mode}\nClick to cycle internal → absolute (DjCraft timecode) → relative → through.\n{signal}",
@@ -93,13 +96,17 @@ pub fn deck_button(ui: &mut egui::Ui, engine: &EngineHandle, d: usize) -> bool {
     super::a11y::describe(&resp, &format!("{} {signal_text}", mode_description(st)));
     let clicked = resp.clicked();
     if mode != DvsMode::Off {
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(1.5 * theme::tokens().space_md), Sense::hover());
         let c = if signal { theme::tokens().dvs_signal } else { theme::tokens().dvs_lost };
         if signal {
             ui.painter().circle_filled(rect.center(), 3.5, c);
         } else {
             // Hollow when the signal is lost, so the state does not rest on colour alone.
-            ui.painter().circle_stroke(rect.center(), 3.0, Stroke::new(1.5_f32, c));
+            ui.painter().circle_stroke(
+                rect.center(),
+                3.0,
+                Stroke::new(0.75 * theme::tokens().stroke_medium, c),
+            );
         }
     }
     clicked
@@ -129,7 +136,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     egui::Grid::new("dvs_input_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         ui.label(tr("Input device"));
         let current = app.config.audio.input_device.clone().unwrap_or_else(|| tr("None (no input)").into());
-        let combo_a11y = egui::ComboBox::from_id_salt("dvs_in_dev").selected_text(&current).width(300.0).show_ui(ui, |ui| {
+        let combo_a11y = egui::ComboBox::from_id_salt("dvs_in_dev").selected_text(&current).width(theme::tokens().field_lg).show_ui(ui, |ui| {
             if ui.selectable_label(app.config.audio.input_device.is_none(), tr("None (no input)")).clicked() {
                 super::dispatch::set_setting(app, "audio.input_device", serde_json::Value::Null);
             }
@@ -220,7 +227,7 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
     });
 
-    ui.add_space(4.0);
+    ui.add_space(theme::tokens().space_sm);
     ui.horizontal(|ui| {
         ui.label(tr("Deck"));
         for d in 0..app.visible_decks().min(NUM_DECKS) {
@@ -230,10 +237,10 @@ fn section_body(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     let d = app.view.dvs_deck.min(NUM_DECKS - 1);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
-            ui.set_max_width(330.0);
+            ui.set_max_width(1.1 * theme::tokens().field_lg);
             deck_settings(app, ui, d);
         });
-        ui.add_space(8.0);
+        ui.add_space(2.0 * theme::tokens().space_sm);
         scope(app, ui, d);
     });
     ui.ctx().request_repaint();
@@ -284,7 +291,7 @@ fn deck_settings(app: &mut DjCraftApp, ui: &mut egui::Ui, d: usize) {
 
         ui.label(tr("Timecode"));
         let fmt = s.format();
-        let combo_a11y = egui::ComboBox::from_id_salt(("dvs_fmt", d)).selected_text(tr(fmt.label())).width(240.0).show_ui(
+        let combo_a11y = egui::ComboBox::from_id_salt(("dvs_fmt", d)).selected_text(tr(fmt.label())).width(theme::tokens().field_md + 2.0 * theme::tokens().space_lg).show_ui(
             ui,
             |ui| {
                 for f in TimecodeFormat::ALL {

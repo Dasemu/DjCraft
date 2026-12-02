@@ -29,15 +29,18 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let title = tr("Settings");
     // Accessibility: the first control takes focus when the window opens.
     let mut entry: Option<egui::Response> = None;
-    let shown =
-        egui::Window::new(title).open(&mut open).default_width(520.0).collapsible(false).show(ctx, |ui| {
+    let shown = egui::Window::new(title)
+        .open(&mut open)
+        .default_width(theme::tokens().dialog_w)
+        .collapsible(false)
+        .show(ctx, |ui| {
             ui.heading(tr("Audio"));
             egui::Grid::new("audio_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                 ui.label(tr("Output device"));
                 let current = app.config.audio.device.clone().unwrap_or_else(|| tr("System default").into());
                 let combo = egui::ComboBox::from_id_salt("device")
                     .selected_text(&current)
-                    .width(300.0)
+                    .width(theme::tokens().field_lg)
                     .show_ui(ui, |ui| {
                         if ui
                             .selectable_label(app.config.audio.device.is_none(), tr("System default"))
@@ -177,16 +180,30 @@ fn settings_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                     }
                 });
                 ui.end_row();
+                // Layout: the interface scale, on top of the system's (Ctrl+plus / minus / 0).
                 ui.label(tr("UI scale"));
-                let mut scale = app.config.ui_scale;
-                if ui
-                    .add(egui::Slider::new(&mut scale, 0.8..=1.6).step_by(0.1))
-                    .labelled(tr("UI scale"))
-                    .changed()
-                {
-                    // The zoom follows the setting every frame (see `ui::draw`).
-                    set_setting(app, "ui_scale", scale);
-                }
+                ui.vertical(|ui| {
+                    let mut scale = super::layout::clamp_scale(app.config.ui_scale);
+                    let range = djcraft_session::config::UI_SCALE_MIN..=djcraft_session::config::UI_SCALE_MAX;
+                    if ui
+                        .add(egui::Slider::new(&mut scale, range).step_by(0.1))
+                        .labelled(tr("UI scale"))
+                        .changed()
+                    {
+                        // The zoom follows the setting every frame (see `ui::draw`).
+                        set_setting(app, "ui_scale", scale);
+                    }
+                    let system = ui.ctx().native_pixels_per_point().unwrap_or(1.0);
+                    ui.label(
+                        RichText::new(trf!(
+                            "System scale {system} %, shown at {total} % · Ctrl+plus / Ctrl+minus / Ctrl+0",
+                            system = format!("{:.0}", system * 100.0),
+                            total = format!("{:.0}", system * scale * 100.0)
+                        ))
+                        .small()
+                        .color(theme::tokens().dim),
+                    );
+                });
                 ui.end_row();
                 // Theme picker (see theme_picker.rs).
                 super::theme_picker::rows(app, ui);
@@ -251,7 +268,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
     let mut entry: Option<egui::Response> = None;
     let shown = egui::Window::new(tr("MIDI controller"))
         .open(&mut open)
-        .default_width(560.0)
+        .default_width(theme::tokens().dialog_w + 4.0 * theme::tokens().space_lg)
         .collapsible(false)
         .show(ctx, |ui| {
             // HID controllers: tab bar; the HID tab replaces the MIDI content.
@@ -266,7 +283,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 let mut chosen: Option<Option<String>> = None;
                 let combo = egui::ComboBox::from_id_salt("midi_dev")
                     .selected_text(&current)
-                    .width(260.0)
+                    .width(theme::tokens().field_md + 4.0 * theme::tokens().space_lg)
                     .show_ui(ui, |ui| {
                         if ui.selectable_label(app.config.midi_device.is_none(), tr("None")).clicked() {
                             chosen = Some(None);
@@ -372,7 +389,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                 }
             });
             let deck = app.midi.learn_deck;
-            egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(0.9 * theme::tokens().list_h).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for l in crate::window_commands::LEARNABLES {
                         let pads = if l.indexed { 1..=8usize } else { 1..=1 };
@@ -401,7 +418,7 @@ fn midi_window(app: &mut DjCraftApp, ctx: &egui::Context) {
             });
             ui.separator();
             ui.collapsing(tr("Current bindings"), |ui| {
-                egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(theme::tokens().list_h).show(ui, |ui| {
                     let mut remove: Option<usize> = None;
                     for (i, c) in app.midi.mapping.controls.iter().enumerate() {
                         ui.horizontal(|ui| {
@@ -504,6 +521,7 @@ fn shortcuts_window(app: &mut DjCraftApp, ctx: &egui::Context) {
                     (tr("Record"), "F5"),
                     (tr("Fullscreen"), "F11"),
                     (tr("Settings / MIDI"), "Ctrl+, / Ctrl+M"),
+                    (tr("Interface scale larger / smaller / 100 %"), "Ctrl++ / Ctrl+- / Ctrl+0"),
                     (tr("Shift (4 decks): keys target decks C/D"), "Shift"),
                     (tr("Waveform: drag = scratch, wheel = nudge, Ctrl+wheel = zoom"), ""),
                     (tr("Jog: inner = scratch, rim = nudge"), ""),

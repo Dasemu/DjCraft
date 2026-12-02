@@ -67,7 +67,7 @@
 #@msg	`{key}` must be a number above 0 up to 600	
 #@msg	`{key}` must be a number from 0 to 1024	
 #@msg	`{key}` must be a number from 0 to 600	
-#@msg	`{key}` must be a number from 0.8 to 1.6	
+#@msg	`{key}` must be a number from {min} to {max}	
 #@msg	`{key}` must be one of {values}	
 #@msg	`{name}` must be 1 or more	
 #@msg	`{name}` must be a non-empty path of at most {MAX_STRING} bytes	
@@ -182,6 +182,7 @@
 #@msg	Automix: skipping to the next track	
 #@msg	Automix: track not found in the library, skipped	
 #	B: crossfader side B, deck {deck}	
+#	back to 100 %	
 #	Back to the original tempo.	
 #@msg	bad colour	
 #@msg	bad number	
@@ -453,6 +454,7 @@
 #	Drop tracks here to add at the end	
 #	Dropped audio: {network} s (network) + {tap} s (tap)\n	
 #	Drums	
+#	DSP {load}%	
 #	Duration (s)	
 #	Duty	
 #	DVS mode	
@@ -466,8 +468,10 @@
 #	Effect parameter	
 #	Effect slots process	
 #	Effect {slot}, {owner}	
+#	Effects	
 #	Effects on single stems: a filter per stem and which stems each effect slot processes	
 #	Effects on the master output, after the mixer.	
+#	Effects: show the effect row, deck {deck}	
 #	Eject	
 #	Eject track	
 #	Empty a saved loop slot.	
@@ -555,6 +559,7 @@
 #	Genre	
 #	genre	
 #@msg	give `stems` or `stem`	
+#@msg	give `steps` or `reset`	
 #@msg	give `value` or `delta`	
 #	Give a playlist another name.	
 #@msg	give either `seconds` or `ms`	
@@ -568,8 +573,10 @@
 #	Goes to the next saved placement, or one screen width to the right if none is saved	
 #	Good	
 #	GRID	
+#	Grid	
 #	Grid tempo at the playhead	
 #	GRID: beat grid editor, deck {deck}	
+#	Grid: show the beat grid editor, deck {deck}	
 #	Halve every tempo of the grid	
 #	Halve loop	
 #	Halve the grid tempo, deck {deck}	
@@ -581,6 +588,7 @@
 #	Headphone volume	
 #	Headphones	
 #	height	
+#	height in points	
 #@msg	height must be 720 or 1080	
 #	height of the screen the window is on	
 #	Hi	
@@ -657,6 +665,8 @@
 #@msg	integer {min}–{max}	
 #	Interface language	
 #	Interface languages	
+#	Interface scale	
+#	Interface scale larger / smaller / 100 %	
 #	Internal	
 #	Invert phase	
 #	invert the right channel	
@@ -736,7 +746,7 @@
 #	Library	
 #	library folder	
 #	library folder; empty for all	
-#	Library height (drag)	
+#	Library height	
 #	Library state	
 #	library track id	
 #@msg	library: {e}	
@@ -805,6 +815,8 @@
 #	Loop ½ / ×2	
 #	Loop ×2	
 #	LOOPS	
+#	Loops	
+#	Loops: show the loop row, deck {deck}	
 #	Low	
 #	low-pass {percent} %	
 #	Low: low EQ, deck {deck}	
@@ -821,6 +833,7 @@
 #	Make the colour or brightness of side a or b's picture transparent, so the other side shows through: mode off, luma (as bright as the colour, e.g. black) or chroma (the colour's hue, e.g. a green screen); colour as #rrggbb; tolerance 0 to 1. Leave out what should stay as it is.	
 #	Make the deck the one shortcuts without a deck act on.	
 #	Make the deck the tempo master other decks sync to.	
+#	Make the whole interface larger (`steps` above 0) or smaller (below 0) in steps of 10 %, or back to 100 % with `reset`; the scale is saved (`ui_scale`, 80 % to 200 %, on top of the system's own scale).	
 #@msg	mapping export failed: {e}	
 #	mapping file	
 #	mapping file (.hid.toml)	
@@ -994,6 +1007,7 @@
 #	not an effect: not supported	
 #	Not available: {e}	
 #	Not connected	
+#	Not every row fits this deck: choose the one to show	
 #	Not ready: {e}	
 #	Nothing played yet	
 #	Now playing: {track}\n	
@@ -1009,6 +1023,7 @@
 #	off, luma or chroma	
 #	Off: the record has full control of speed (default).	
 #	ON	
+#	On a deck too short for all its rows, show this one first (`pads`, `loops`, `grid`, `fx`, `stems`); the deck's section tabs do the same. FX and grid also need their row turned on (`deck.view`).	
 #	on deck {deck}	
 #	on or off; leave out to toggle	
 #	On screen: {decks}	
@@ -1061,6 +1076,8 @@
 #	pad number, for hot_cue and sampler_pad	
 #	pad or slot number, for states that need one	
 #	Pad {pad}	
+#	Pads	
+#	Pads: show the pads, deck {deck}	
 #	parameter	
 #	parameter id	
 #@msg	parameters must be a JSON object	
@@ -1231,6 +1248,7 @@
 #	Reset the stem effects, deck {deck}	
 #	Reset to default	
 #	Reset: clear every mute and solo	
+#	Resize the window to `width` × `height` screen points, as the system counts them (before DjCraft's interface scale; at least the supported minimum, 1024 × 640).	
 #	Reso	
 #	Restore tempo	
 #	Retry	
@@ -1357,6 +1375,7 @@
 #	Shift+F10: make this deck the master	
 #	Shift+F10: menu (eject)	
 #	Shift+F10: menu (load, stop, loop, volume)	
+#	Show a deck section	
 #	Show a tab of the library sidebar: playlists, folders, history, sampler or queue.	
 #	Show artist and title on the output	
 #	Show effects	
@@ -1447,11 +1466,13 @@
 #@msg	Stems ready on deck {deck} (from cache)	
 #@msg	Stems ready on deck {deck} (in {seconds} s)	
 #	Stems unavailable: {e}	
+#	Stems: show the stem strip, deck {deck}	
 #	Stems: {which}	
 #	Stems: {which}: what effect {slot} processes, deck {deck}	
 #	Step a slot to the next effect.	
 #	Step the deck's timecode control mode: internal, absolute (DjCraft timecode only), relative, through.	
 #	Step to the next pad mode.	
+#	steps of 10 %; leave out with reset	
 #	Steps per turn, input {n}	
 #	steps/turn	
 #	stereo	
@@ -1479,6 +1500,7 @@
 #	Sync	
 #	SYNC, deck {deck}	
 #	System default	
+#	System scale {system} %, shown at {total} % · Ctrl+plus / Ctrl+minus / Ctrl+0	
 #	tab	
 #	Take a track out of a playlist.	
 #	TAP	
@@ -1546,6 +1568,7 @@
 #@msg	the queue has {rows} entries	
 #	The queue is empty. Right-click a track and choose "Add to queue", or press Ctrl+Enter.	
 #	The queued tracks in order.	
+#	the row to show	
 #	the rules	
 #@msg	the slot has no loaded plugin	
 #@msg	the slot holds no plugin	
@@ -1565,6 +1588,7 @@
 #	The video mixer settings, what is on screen (layers per deck) and every deck's movie: codec, size, whether its pictures decode and why not.	
 #@msg	The web site cannot contain line breaks or control characters.	
 #@msg	the window is not running	
+#	The window is smaller than {width} × {height} points: the decks scroll	
 #	The window's accessibility tree, as screen readers get it: each node's role, name, value, states (pressed, checked, disabled, expanded, selected, live), whether it is editable, adjustable and focusable, and its bounds in points. `flat` lists the nodes without nesting; `focusable` keeps only the nodes that take keyboard focus (and implies `flat`).	
 #	the words	
 #	Theme	
@@ -1648,6 +1672,7 @@
 #@msg	unknown pad mode	
 #@msg	unknown parameter `{name}`; its parameters are: {known}	
 #@msg	unknown pattern	
+#@msg	unknown section	
 #@msg	unknown state	
 #@msg	unknown stem	
 #@msg	unknown tab	
@@ -1656,6 +1681,7 @@
 #	Unload the deck's track.	
 #	Unmute all stems	
 #	Up/Down: select · Enter: load to the focused deck · Ctrl+Enter: add to the queue · Shift+F10: menu	
+#	Up/Down: taller or shorter (Shift: finer) · PageUp/PageDown: big steps · Home/End: shortest/tallest	
 #	Uptime: {uptime}\n	
 #	Use a timed lyrics file (LRC: lines such as [01:23.45] words) for the track on a deck, instead of the .lrc beside the track. Read through the session's file access; it lasts until another track loads on the deck.	
 #	Use channels 3/4 for headphone cue when available	
@@ -1727,8 +1753,10 @@
 #	Which stems this effect processes; the others pass it untouched	
 #	While the platter or waveform is held (`deck.jog.touch`), play at `velocity` times normal speed (negative: backwards).	
 #	width	
+#	width in points	
 #	width of the screen the window is on	
 #	Window at {pos}; its screen is {size} points.	
+#	Window size	
 #	Wipe left	
 #	Wipe right	
 #@msg	Without TLS the password and the stream are sent unencrypted.	
@@ -1794,6 +1822,7 @@
 #	{percent} % played	
 #	{percent} % towards B	
 #	{pictures} new pictures/s · decode {ms} ms	
+#	{points} points	
 #	{position} of {duration}	
 #	{position}, {state}	
 #	{range}: tempo range	

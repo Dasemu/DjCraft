@@ -146,7 +146,7 @@ pub fn scrolling(
                 }
                 painter.line_segment(
                     [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                    Stroke::new(1.5_f32, theme::with_alpha(c, 200)),
+                    Stroke::new(0.75 * theme::tokens().stroke_medium, theme::with_alpha(c, 200)),
                 );
                 painter.add(egui::Shape::convex_polygon(
                     vec![
@@ -178,7 +178,7 @@ pub fn scrolling(
                 Pos2::new(x0 + 3.0, rect.bottom() - 7.0),
                 egui::Align2::LEFT_BOTTOM,
                 label,
-                egui::FontId::proportional(theme::tokens().font_tiny),
+                theme::font(theme::tokens().font_tiny),
                 theme::with_alpha(theme::tokens().wave_loop, 200),
             );
         }
@@ -190,10 +190,16 @@ pub fn scrolling(
         if x >= rect.left() && x <= rect.right() {
             painter.line_segment(
                 [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                Stroke::new(2.0_f32, color),
+                Stroke::new(theme::tokens().stroke_medium, color),
             );
             painter.rect_filled(
-                Rect::from_min_size(Pos2::new(x, rect.top()), egui::vec2(14.0, 12.0)),
+                Rect::from_min_size(
+                    Pos2::new(x, rect.top()),
+                    egui::vec2(
+                        theme::tokens().fader_handle,
+                        theme::tokens().fader_handle - theme::tokens().space_xs,
+                    ),
+                ),
                 CornerRadius::same(theme::tokens().radius_xs),
                 color,
             );
@@ -202,19 +208,16 @@ pub fn scrolling(
                     Pos2::new(x + 7.0, rect.top() + 6.0),
                     egui::Align2::CENTER_CENTER,
                     l,
-                    egui::FontId::proportional(theme::tokens().font_tiny),
+                    theme::font(theme::tokens().font_tiny),
                     theme::readable_on(color),
                 );
             }
             if !name.is_empty() {
-                let galley = painter.layout_no_wrap(
-                    name.to_string(),
-                    egui::FontId::proportional(theme::tokens().font_small),
-                    color,
-                );
+                let galley =
+                    painter.layout_no_wrap(name.to_string(), theme::font(theme::tokens().font_small), color);
                 let bg = Rect::from_min_size(
                     Pos2::new(x + 15.0, rect.top()),
-                    galley.size() + egui::vec2(4.0, 0.0),
+                    galley.size() + egui::vec2(theme::tokens().space_sm, 0.0),
                 );
                 painter.rect_filled(
                     bg,
@@ -248,7 +251,7 @@ pub fn scrolling(
     let cx = rect.center().x;
     painter.line_segment(
         [Pos2::new(cx, rect.top()), Pos2::new(cx, rect.bottom())],
-        Stroke::new(2.0_f32, accent),
+        Stroke::new(theme::tokens().stroke_medium, accent),
     );
 
     // Beyond end of track shading.
@@ -414,7 +417,7 @@ pub fn overview(
     let px = rect.left() + position_frac as f32 * rect.width();
     painter.line_segment(
         [Pos2::new(px, rect.top()), Pos2::new(px, rect.bottom())],
-        Stroke::new(2.0_f32, accent),
+        Stroke::new(theme::tokens().stroke_medium, accent),
     );
 
     if response.clicked() || response.dragged() {
