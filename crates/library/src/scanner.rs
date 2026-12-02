@@ -56,18 +56,27 @@ pub struct Scanner {
 
 impl Scanner {
     /// Start scanning `roots` into `library` on a background thread.
-    pub fn start(roots: Vec<PathBuf>, library: Arc<Mutex<Library>>, events: Sender<ScanEvent>) -> Scanner {
+    ///
+    /// # Errors
+    /// Fails when the operating system cannot start the thread.
+    pub fn start(
+        roots: Vec<PathBuf>,
+        library: Arc<Mutex<Library>>,
+        events: Sender<ScanEvent>,
+    ) -> std::io::Result<Scanner> {
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel2 = cancel.clone();
         std::thread::Builder::new()
             .name("djcraft-scanner".into())
-            .spawn(move || run(roots, library, events, cancel2))
-            .expect("spawn scanner");
-        Scanner { cancel }
+            .spawn(move || run(roots, library, events, cancel2))?;
+        Ok(Scanner { cancel })
     }
 
     /// Analyse whatever is still unanalysed, without re-indexing.
-    pub fn analyze_pending(library: Arc<Mutex<Library>>, events: Sender<ScanEvent>) -> Scanner {
+    pub fn analyze_pending(
+        library: Arc<Mutex<Library>>,
+        events: Sender<ScanEvent>,
+    ) -> std::io::Result<Scanner> {
         Self::start(Vec::new(), library, events)
     }
 
@@ -177,7 +186,7 @@ mod tests {
 
         let lib = Arc::new(Mutex::new(Library::open_in_memory().unwrap()));
         let (tx, rx) = crossbeam_channel::unbounded();
-        let _scanner = Scanner::start(vec![dir.path().to_path_buf()], lib.clone(), tx);
+        let _scanner = Scanner::start(vec![dir.path().to_path_buf()], lib.clone(), tx).unwrap();
         let mut finished = false;
         for ev in rx.iter() {
             if let ScanEvent::Finished { cancelled } = ev {

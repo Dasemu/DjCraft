@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! Real-time safe DSP building blocks used by the DjCraft engine.
 //!
 //! Everything in this crate follows two rules:

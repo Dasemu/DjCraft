@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! Live streaming of the master bus to an Icecast server (`docs/BROADCAST.md`).
 //!
 //! * [`Broadcaster`]: the streaming thread. It takes the engine's broadcast ring (interleaved

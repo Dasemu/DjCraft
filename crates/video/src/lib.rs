@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! DjCraft video decks: open music videos, decode their pictures in pure Rust, and keep each
 //! deck's picture locked to its audio playhead; plus the video mixer's routing and transitions.
 //!
