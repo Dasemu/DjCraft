@@ -123,6 +123,8 @@ fn without_roots_the_channel_reads_and_writes_no_files() {
         ("render.start", json!({"path": s(&r.write.join("render.wav"))})),
         ("fx.plugin.scan", json!({"path": s(&r.read)})),
         ("midi.mapping.load", json!({"path": s(&file)})),
+        ("hid.mapping.load", json!({"path": s(&file)})),
+        ("hid.mapping.save", json!({"path": s(&r.write.join("pad.hid.toml"))})),
         ("midi.mapping.export", json!({"path": s(&r.write.join("map.toml"))})),
         ("ui.theme.export", json!({"path": s(&r.write.join("theme.toml"))})),
     ] {
@@ -160,6 +162,8 @@ fn with_roots_the_channel_stays_inside_them() {
         assert!(why.contains("outside the read roots"), "{path}: {why}");
         let why = r.refused("library.scan", json!({"path": path}));
         assert!(why.contains("outside the read roots"), "{path}: {why}");
+        let why = r.refused("hid.mapping.load", json!({"path": path}));
+        assert!(why.contains("outside the read roots"), "{path}: {why}");
     }
     assert!(r.app.decks[1].path.is_none(), "deck B must not have taken a path outside the roots");
 
@@ -173,6 +177,8 @@ fn with_roots_the_channel_stays_inside_them() {
     for path in &write_escapes {
         let why = r.refused("record.toggle", json!({"path": path}));
         assert!(why.contains("outside the write roots"), "{path}: {why}");
+        let why = r.refused("hid.mapping.save", json!({"path": path}));
+        assert!(why.contains("outside the write roots") || why.contains("no mapping"), "{path}: {why}");
     }
     assert!(!r.outside.join("rec.wav").exists() && !r.read.join("rec.wav").exists());
     r.allowed("record.toggle", json!({"path": s(&in_out)}));

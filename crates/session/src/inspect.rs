@@ -128,6 +128,7 @@ pub fn engine(s: &Session) -> Value {
         "recording_path": s.recording_path.as_ref().map(|p| p.display().to_string()),
         "recorded_secs": st.recorded_frames.load(Ordering::Relaxed) as f64 / f64::from(s.sample_rate().max(1)),
         "broadcasting": s.broadcast.broadcaster.is_some(),
+        "broadcast": crate::broadcast::inspect(s),
         "rendering": s.render_path().map(|p| p.display().to_string()),
     })
 }
@@ -180,5 +181,6 @@ pub fn session(s: &Session) -> Value {
         "status": s.status,
         "file_access": s.access.describe(),
         "video": crate::video::inspect(s),
+        "hid": crate::hid::inspect(s),
     })
 }

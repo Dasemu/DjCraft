@@ -6,6 +6,7 @@ pub mod deck;
 pub mod dispatch;
 pub mod dvs;
 pub mod fx;
+pub mod hid;
 pub mod import;
 pub mod mixer;
 pub mod pads;
@@ -133,8 +134,9 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     if ui.button("⚙ Settings").clicked() {
                         app.run("ui.settings.toggle", serde_json::json!({}));
                     }
-                    let midi_on = app.midi.conn.is_some();
-                    let active = app.midi.activity.elapsed().as_millis() < 150;
+                    let midi_on = app.midi.conn.is_some() || app.hid.status.connected; // MIDI or HID
+                    let active = app.midi.activity.elapsed().as_millis() < 150
+                        || app.hid.activity.elapsed().as_millis() < 150;
                     let midi_color = if active {
                         theme::tokens().good
                     } else if midi_on {
@@ -145,9 +147,9 @@ fn top_bar(app: &mut DjCraftApp, ctx: &egui::Context) {
                     if ui
                         .add(egui::Button::new(RichText::new("MIDI").color(midi_color)))
                         .on_hover_text(if midi_on {
-                            "MIDI connected (click for mapping)"
+                            "MIDI/HID controller connected (click for mapping)"
                         } else {
-                            "No MIDI device (click to set up)"
+                            "No MIDI or HID controller (click to set up)"
                         })
                         .clicked()
                     {

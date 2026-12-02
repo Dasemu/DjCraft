@@ -1,140 +1,222 @@
-//! Broadcast settings (persisted by the app inside its config file).
+//! Stream settings: where to connect, what to send, and the checks that run before connecting.
+//!
+//! Every text that ends up in an HTTP header is refused when it holds a control character, so a
+//! setting cannot inject header lines (RFC 9110 §5.5: field values are visible characters, space
+//! and tab; CR and LF end a field). Reading a settings file never fails because of this section:
+//! unknown or malformed values fall back to the defaults.
 
-use serde::{Deserialize, Serialize};
-use std::fmt;
+use serde::{Deserialize, Deserializer, Serialize};
 
-/// Offered encoder bitrates in kbit/s.
-pub const BITRATES: [u32; 4] = [128, 192, 256, 320];
-
-/// Server protocol.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum ServerType {
-    /// Icecast 2 (HTTP `PUT`, falling back to the legacy `SOURCE` method).
-    #[default]
-    Icecast,
-    /// Shoutcast v1 source protocol ("ICY": password line + `icy-*` headers, port + 1).
-    /// Useful with Icecast's Shoutcast-compatible listen socket; real Shoutcast
-    /// servers only accept MP3/AAC, see [`BroadcastConfig::warning`].
-    Shoutcast,
-}
-
-impl ServerType {
-    /// Display name.
-    pub fn label(self) -> &'static str {
-        match self {
-            ServerType::Icecast => "Icecast 2",
-            ServerType::Shoutcast => "Shoutcast v1 (ICY)",
-        }
-    }
-}
-
-/// Stream codec.
-///
-/// Only Ogg Vorbis for now: MP3/AAC encoders available to Rust are GPL/LGPL or
-/// patent-encumbered, which the project's licence policy rules out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+/// The audio formats a stream can be sent in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Codec {
-    /// Ogg Vorbis (average bitrate).
+    /// Ogg Vorbis (Vorbis I specification, RFC 3533 pages).
     #[default]
-    OggVorbis,
+    Vorbis,
+    /// Ogg Opus (RFC 6716 packets in RFC 7845 pages).
+    Opus,
+    /// MP3 (MPEG-1/2 Layer III frames, sent back to back).
+    Mp3,
 }
-
-/// All codecs, for UI lists.
-pub const CODECS: [Codec; 1] = [Codec::OggVorbis];
 
 impl Codec {
-    /// Display name.
+    /// Every format, in menu order.
+    pub const ALL: [Codec; 3] = [Codec::Vorbis, Codec::Opus, Codec::Mp3];
+
+    /// The name shown in menus.
     pub fn label(self) -> &'static str {
         match self {
-            Codec::OggVorbis => "Ogg Vorbis",
+            Codec::Vorbis => "Ogg Vorbis",
+            Codec::Opus => "Ogg Opus",
+            Codec::Mp3 => "MP3",
         }
     }
 
-    /// HTTP `Content-Type` of the stream.
+    /// The stable identifier used in settings files and automation.
+    pub fn id(self) -> &'static str {
+        match self {
+            Codec::Vorbis => "vorbis",
+            Codec::Opus => "opus",
+            Codec::Mp3 => "mp3",
+        }
+    }
+
+    /// The codec named `id` (case-insensitive; a few common spellings).
+    pub fn from_id(id: &str) -> Option<Codec> {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "vorbis" | "ogg" | "ogg_vorbis" | "oggvorbis" => Some(Codec::Vorbis),
+            "opus" | "ogg_opus" | "oggopus" => Some(Codec::Opus),
+            "mp3" | "mpeg" => Some(Codec::Mp3),
+            _ => None,
+        }
+    }
+
+    /// The `Content-Type` the server is told (RFC 5334 for Ogg, RFC 3003 for MP3).
     pub fn content_type(self) -> &'static str {
         match self {
-            Codec::OggVorbis => "application/ogg",
+            Codec::Vorbis | Codec::Opus => "application/ogg",
+            Codec::Mp3 => "audio/mpeg",
         }
+    }
+
+    /// Whether "now playing" travels inside the stream (a new Ogg logical stream with a new
+    /// comment header) rather than through the server's metadata request.
+    pub fn metadata_in_stream(self) -> bool {
+        matches!(self, Codec::Vorbis | Codec::Opus)
+    }
+
+    /// The bit rates offered, kbit/s, stereo.
+    pub fn bitrates(self) -> &'static [u32] {
+        match self {
+            // Vorbis is variable: the rate picks the quality whose nominal rate it is.
+            Codec::Vorbis => &[128, 192, 256, 320],
+            Codec::Opus => &[64, 96, 128, 160, 192, 256],
+            // MPEG-1 Layer III rates (ISO/IEC 11172-3 table), the ones worth streaming.
+            Codec::Mp3 => &[128, 160, 192, 256, 320],
+        }
+    }
+
+    /// The bit rate used when none is set.
+    pub fn default_bitrate(self) -> u32 {
+        match self {
+            Codec::Vorbis => 192,
+            Codec::Opus => 128,
+            Codec::Mp3 => 192,
+        }
+    }
+
+    /// The offered bit rate nearest `kbps`.
+    pub fn nearest_bitrate(self, kbps: u32) -> u32 {
+        self.bitrates().iter().copied().min_by_key(|r| r.abs_diff(kbps)).unwrap_or(self.default_bitrate())
     }
 }
 
-/// Everything needed to connect and describe a stream.
-///
-/// `Debug` never prints the password.
+impl<'de> Deserialize<'de> for Codec {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let any = Lenient::deserialize(d)?;
+        Ok(match any {
+            Lenient::Text(s) => Codec::from_id(&s).unwrap_or_default(),
+            _ => Codec::default(),
+        })
+    }
+}
+
+/// Any settings value, so a malformed one reads as the default instead of failing the file.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Lenient {
+    Number(u64),
+    Text(String),
+    Other(serde::de::IgnoredAny),
+}
+
+fn lenient_bitrate<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    Ok(match Lenient::deserialize(d)? {
+        Lenient::Number(n) => u32::try_from(n).unwrap_or(0),
+        Lenient::Text(s) => s.trim().trim_end_matches("kbps").trim().parse().unwrap_or(0),
+        Lenient::Other(_) => 0,
+    })
+}
+
+/// Whether this build can connect to `https` servers.
+pub const TLS_SUPPORTED: bool = true;
+
+/// Settings of the live stream. Stored in the application's settings file, the password in
+/// plain text; `Debug` never prints it.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BroadcastConfig {
-    /// Server protocol.
-    pub server: ServerType,
-    /// Host name or IP address.
+    /// Server host name or address, without scheme or path.
     pub host: String,
-    /// Port. For Shoutcast v1 this is the listener port; the source connects to `port + 1`.
+    /// Server port.
     pub port: u16,
-    /// Icecast mount point (e.g. `/live`). Ignored by Shoutcast v1.
+    /// Connect with TLS (an `https` mount).
+    pub tls: bool,
+    /// Mount point, e.g. `/live`.
     pub mount: String,
-    /// Icecast source user (normally `source`). Ignored by Shoutcast v1.
+    /// Source user name (normally `source`).
     pub user: String,
-    /// Source password. Stored in the config file; never logged.
+    /// Source password.
     pub password: String,
-    /// Stream name.
+    /// Stream name, shown by players and directories.
     pub name: String,
     /// Stream description.
     pub description: String,
     /// Genre.
     pub genre: String,
-    /// Web site shown in directories.
+    /// The stream's web site.
     pub url: String,
-    /// List the stream in public directories (yp).
-    pub public: bool,
-    /// Codec.
+    /// Audio format.
     pub codec: Codec,
-    /// Bitrate in kbit/s (one of [`BITRATES`]).
+    /// Bit rate in kbit/s; [`BroadcastConfig::bitrate_kbps`] gives the one used.
+    #[serde(deserialize_with = "lenient_bitrate")]
     pub bitrate: u32,
-    /// Send "now playing" metadata when the on-air track changes.
+    /// Allow the server to list the stream in public directories.
+    pub public: bool,
+    /// Send the on-air track's artist and title.
     pub send_metadata: bool,
 }
 
 impl Default for BroadcastConfig {
     fn default() -> Self {
         Self {
-            server: ServerType::Icecast,
             host: "localhost".into(),
             port: 8000,
+            tls: false,
             mount: "/live".into(),
             user: "source".into(),
             password: String::new(),
             name: "DjCraft live".into(),
-            description: "Live DJ set".into(),
-            genre: "Electronic".into(),
+            description: String::new(),
+            genre: String::new(),
             url: String::new(),
+            codec: Codec::Vorbis,
+            bitrate: Codec::Vorbis.default_bitrate(),
             public: false,
-            codec: Codec::OggVorbis,
-            bitrate: 192,
             send_metadata: true,
         }
     }
 }
 
-impl fmt::Debug for BroadcastConfig {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl std::fmt::Debug for BroadcastConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("BroadcastConfig")
-            .field("server", &self.server)
             .field("host", &self.host)
             .field("port", &self.port)
+            .field("tls", &self.tls)
             .field("mount", &self.mount)
             .field("user", &self.user)
-            .field("password", &if self.password.is_empty() { "" } else { "<redacted>" })
-            .field("name", &self.name)
+            .field("password", &if self.password.is_empty() { "" } else { "(set)" })
             .field("codec", &self.codec)
             .field("bitrate", &self.bitrate)
+            .field("public", &self.public)
+            .field("send_metadata", &self.send_metadata)
             .finish_non_exhaustive()
     }
 }
 
+/// A character allowed in a mount point: RFC 3986 `pchar` and `/`, without `%` (no escapes).
+fn mount_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "-._~!$&'()*+,;=:@/".contains(c)
+}
+
+/// Whether `s` holds a character that may not appear in a header value.
+fn has_control(s: &str) -> bool {
+    s.chars().any(|c| c.is_control())
+}
+
 impl BroadcastConfig {
-    /// Mount point normalised to start with `/`.
+    /// The bit rate used: the configured one, moved to the nearest one the format offers.
+    pub fn bitrate_kbps(&self) -> u32 {
+        if self.bitrate == 0 {
+            self.codec.default_bitrate()
+        } else {
+            self.codec.nearest_bitrate(self.bitrate)
+        }
+    }
+
+    /// The mount point as sent: with a leading `/`, surrounding spaces removed.
     pub fn mount_path(&self) -> String {
         let m = self.mount.trim();
         if m.starts_with('/') {
@@ -144,52 +226,80 @@ impl BroadcastConfig {
         }
     }
 
-    /// Bitrate snapped to the nearest supported value.
-    pub fn bitrate_kbps(&self) -> u32 {
-        *BITRATES.iter().min_by_key(|b| (**b as i64 - self.bitrate as i64).abs()).unwrap_or(&192)
+    /// The host as typed, trimmed.
+    pub fn host_name(&self) -> &str {
+        self.host.trim()
     }
 
-    /// The TCP port the source connection goes to.
-    pub fn source_port(&self) -> u16 {
-        match self.server {
-            ServerType::Icecast => self.port,
-            ServerType::Shoutcast => self.port.saturating_add(1),
-        }
+    /// The address listeners use, e.g. `http://localhost:8000/live`.
+    pub fn listen_url(&self) -> String {
+        let scheme = if self.tls { "https" } else { "http" };
+        let host = self.host_name();
+        // An IPv6 literal goes in brackets (RFC 3986 §3.2.2).
+        let host =
+            if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host.to_string() };
+        format!("{scheme}://{host}:{}{}", self.port, self.mount_path())
     }
 
-    /// Check the settings before connecting; returns a user-facing message.
+    /// Why the settings cannot be used to connect, as a sentence for the user.
     pub fn validate(&self) -> Result<(), String> {
-        if self.host.trim().is_empty() {
-            return Err("server host is empty".into());
+        let host = self.host_name();
+        if host.is_empty() {
+            return Err("Enter the server's host name or address.".into());
+        }
+        if host.contains("://") || host.contains('/') {
+            return Err("Enter only the host name (such as radio.example.org), without http:// or a path; the mount point goes in its own field.".into());
+        }
+        if host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err("The host name cannot contain spaces.".into());
         }
         if self.port == 0 {
-            return Err("server port is 0".into());
+            return Err("The port must be between 1 and 65535.".into());
+        }
+        if self.tls && !TLS_SUPPORTED {
+            return Err(
+                "This build cannot connect with TLS (https); turn TLS off or use a local relay.".into()
+            );
+        }
+        let mount = self.mount_path();
+        if mount.len() < 2 {
+            return Err("Enter a mount point, such as /live.".into());
+        }
+        if !mount.chars().all(mount_char) {
+            return Err("The mount point may only contain letters, digits and - . _ ~ / (no spaces).".into());
+        }
+        if self.user.trim().is_empty() {
+            return Err("Enter the source user name (normally \"source\").".into());
+        }
+        if self.user.contains(':') {
+            return Err("The user name cannot contain a colon.".into());
         }
         if self.password.is_empty() {
-            return Err("source password is empty".into());
+            return Err("Enter the source password.".into());
         }
-        if self.server == ServerType::Icecast && self.mount_path().len() < 2 {
-            return Err("mount point is empty".into());
-        }
-        if [&self.host, &self.mount, &self.user, &self.name, &self.description, &self.genre, &self.url]
-            .iter()
-            .any(|s| s.contains(['\r', '\n']))
-        {
-            return Err("settings must not contain line breaks".into());
+        for (field, value) in [
+            ("user name", &self.user),
+            ("password", &self.password),
+            ("stream name", &self.name),
+            ("description", &self.description),
+            ("genre", &self.genre),
+            ("web site", &self.url),
+        ] {
+            if has_control(value) {
+                return Err(format!("The {field} cannot contain line breaks or control characters."));
+            }
         }
         Ok(())
     }
 
-    /// A non-fatal compatibility warning to show next to the settings, if any.
-    pub fn warning(&self) -> Option<&'static str> {
-        match self.server {
-            ServerType::Shoutcast => Some(
-                "Shoutcast servers only accept MP3/AAC, which DjCraft cannot encode. \
-                 This mode works with servers that accept Ogg over the ICY protocol \
-                 (e.g. an Icecast shoutcast-mount).",
-            ),
-            ServerType::Icecast => None,
+    /// A caution to show next to valid settings, if any.
+    pub fn warning(&self) -> Option<String> {
+        let host = self.host_name().to_ascii_lowercase();
+        let local = host == "localhost" || host.starts_with("127.") || host == "::1" || host == "[::1]";
+        if !self.tls && !local {
+            return Some("Without TLS the password and the stream are sent unencrypted.".into());
         }
+        None
     }
 }
 
@@ -197,25 +307,52 @@ impl BroadcastConfig {
 mod tests {
     use super::*;
 
-    #[test]
-    fn debug_redacts_password() {
-        let cfg = BroadcastConfig { password: "hunter2".into(), ..Default::default() };
-        let s = format!("{cfg:?}");
-        assert!(!s.contains("hunter2"), "{s}");
-        assert!(s.contains("<redacted>"));
+    fn good() -> BroadcastConfig {
+        BroadcastConfig { password: "hackme".into(), ..Default::default() }
     }
 
     #[test]
-    fn validation_and_helpers() {
-        let mut cfg = BroadcastConfig { password: "pw".into(), mount: "live".into(), ..Default::default() };
-        assert!(cfg.validate().is_ok());
-        assert_eq!(cfg.mount_path(), "/live");
-        cfg.bitrate = 200;
-        assert_eq!(cfg.bitrate_kbps(), 192);
-        cfg.server = ServerType::Shoutcast;
-        assert_eq!(cfg.source_port(), 8001);
-        assert!(cfg.warning().is_some());
-        cfg.name = "evil\r\nX-Injected: 1".into();
-        assert!(cfg.validate().is_err());
+    fn header_injection_and_bad_addresses_are_refused() {
+        assert!(good().validate().is_ok());
+        for bad in [
+            BroadcastConfig { name: "x\r\nX-Evil: 1".into(), ..good() },
+            BroadcastConfig { password: "a\nb".into(), ..good() },
+            BroadcastConfig { host: "http://example.org".into(), ..good() },
+            BroadcastConfig { host: "".into(), ..good() },
+            BroadcastConfig { mount: "/my live".into(), ..good() },
+            BroadcastConfig { mount: "/".into(), ..good() },
+            BroadcastConfig { user: "a:b".into(), ..good() },
+            BroadcastConfig { password: String::new(), ..good() },
+            BroadcastConfig { port: 0, ..good() },
+        ] {
+            assert!(bad.validate().is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn malformed_settings_fall_back_instead_of_failing() {
+        #[derive(Deserialize)]
+        struct File {
+            broadcast: BroadcastConfig,
+        }
+        let text = "[broadcast]\nhost = \"radio.example\"\ncodec = \"Wav\"\nbitrate = \"Kbps192\"\nserver = \"Shoutcast\"\n";
+        let file: File = toml::from_str(text).unwrap();
+        assert_eq!(file.broadcast.host, "radio.example");
+        assert_eq!(file.broadcast.codec, Codec::default());
+        assert!(Codec::default().bitrates().contains(&file.broadcast.bitrate_kbps()));
+    }
+
+    #[test]
+    fn debug_hides_the_password() {
+        let text = format!("{:?}", good());
+        assert!(!text.contains("hackme"));
+    }
+
+    #[test]
+    fn bitrate_snaps_to_the_formats_menu() {
+        for codec in Codec::ALL {
+            let cfg = BroadcastConfig { codec, bitrate: 999, ..good() };
+            assert!(codec.bitrates().contains(&cfg.bitrate_kbps()));
+        }
     }
 }

@@ -137,14 +137,15 @@ roots folder by folder, so traversal (`in/../elsewhere`) and symlink escapes (a 
 root pointing outside) are refused, as is a path that only exists outside. A refusal is an
 ordinary error (`automation path rejected: … is outside the read roots (…)`). Not covered: the
 library database given with `--library` (the operator's choice), and broadcasting, which sends
-the master to the server in the (default) broadcast settings, not to a path. A path is checked and
+the master to the server in the broadcast settings (which `broadcast.configure` can change), not
+to a path. A path is checked and
 then opened: another program racing to swap a link in between is out of scope.
 
 ## Commands
 
 <!-- commands:session:begin -->
 
-144 session commands (`djcraft-cli commands` prints the current list). This table is
+164 session commands (`djcraft-cli commands` prints the current list). This table is
 generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-session docs` rewrites it.
 
 | Id | What it does | Parameters | Effect |
@@ -228,6 +229,9 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `automix.skip` | Mix into the next queued track now. | — | changes |
 | `record.toggle` | Start or stop recording the master to a WAV file (`path`, or a new file in the recordings folder). | [`path` path] | files |
 | `broadcast.toggle` | Start or stop streaming the master to the server in the broadcast settings. | [`on` boolean] | changes |
+| `broadcast.status` | Live stream state (idle, connecting, reconnecting, live, error), counters, the last error and the settings (without the password). | — | query |
+| `broadcast.configure` | Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect. | [`host` text]; [`port` integer 1–65535]; [`tls` boolean]; [`mount` text]; [`user` text]; [`password` text]; [`name` text]; [`description` text]; [`genre` text]; [`url` text]; [`format` one of vorbis, opus, mp3]; [`bitrate` integer 32–512]; [`public` boolean]; [`send_metadata` boolean] | changes |
+| `broadcast.now_playing` | Set the "now playing" title sent to listeners instead of the on-air deck's; leave `text` out or empty to follow the decks again. | [`text` text] | changes |
 | `video.state` | The video mixer settings, what is on screen (layers per deck) and every deck's movie: codec, size, whether its pictures decode and why not. | — | query |
 | `video.transition.set` | How the picture changes from side A to side B: cut, fade, wipe_left or wipe_right. | `transition` one of cut, fade, wipe_left, wipe_right | changes |
 | `video.transition.next` | Select the next video transition (cut, fade, wipe left, wipe right, then cut again). | — | changes |
@@ -251,6 +255,23 @@ generated from the registry; `DJCRAFT_UPDATE_DOCS=1 cargo test -p djcraft-sessio
 | `deck.stem.reset` | Clear every stem mute and solo (fader levels stay). | `deck` deck 1–4 or A–D | changes |
 | `deck.stem.state` | Separation status and the stem controls of a deck. | `deck` deck 1–4 or A–D | query |
 | `stems.enable` | Separate loaded tracks into stems (toggles unless `on` is given); applies to the next load. | [`on` boolean] | changes |
+| `hid.state` | HID controller support: whether this operating system has it, the connection, the active mapping with its bindings, and any learn or LED search in progress. | — | query |
+| `hid.devices` | List the HID interfaces that are attached (path, ids, product, usage page and usage). Fails with the reason where HID controllers are not supported (Windows and macOS: not yet) or the list cannot be read; an empty list means nothing is attached. | — | query |
+| `hid.open` | Connect to a HID device by its `path` from hid.devices: a saved mapping for it is loaded, otherwise an empty mapping is started to learn. The connection is made in the background; hid.state shows when it is up. | `device` text | changes |
+| `hid.close` | Disconnect the HID controller (its LEDs are switched off) and do not reconnect until a device or mapping is chosen again. | — | changes |
+| `hid.enable` | Switch HID controller support on or off (toggles unless `on` is given); off disconnects the controller. | [`on` boolean] | changes |
+| `hid.mapping.list` | The HID mappings (*.hid.toml) in the mappings folder. | — | query |
+| `hid.mapping.load` | Read a HID mapping file, make it the active one and connect to the device it is for. A mapping that asks for feature reports is refused. | `path` path | files |
+| `hid.mapping.save` | Write the active mapping to `path`; without it, to its own file in the mappings folder, where it is found again when its device is plugged in. | [`path` path] | files |
+| `hid.learn.start` | Learn which control of the connected device runs an action: call it, then move the control (press a button; sweep a fader; turn an encoder or jog). The result is bound in the active mapping; hid.state shows progress and the outcome in `message`. `action`, `deck`, `index` and `value` are as in mapping files. | `action` text; [`deck` deck 1–4 or A–D]; [`index` integer 1–64]; [`value` number -1000–1000]; [`numbered` boolean] | changes |
+| `hid.learn.cancel` | Stop learning a control. | — | changes |
+| `hid.led.start` | Start the LED finder: light one bit of an output report at a time (hid.led.step) until the right LED shows, then bind it with hid.led.accept. Only for devices that accept output reports. | `state` one of playing, cue, sync, master, keylock, slip, quantize, pfl, loop_active, hot_cue, fx_enabled, loaded, end_warning, beat, vu, vu_master, recording, sampler_pad, shift; [`deck` deck 1–4 or A–D]; [`index` integer 1–64]; [`report` integer 0–255]; [`length` integer 1–1024] | changes |
+| `hid.led.step` | Move the LED finder to another bit and light it (next, previous, or the first bit of the next byte). | [`move` one of next, previous, next_byte] | changes |
+| `hid.led.accept` | The LED that is lit belongs to the state: bind it in the active mapping. | — | changes |
+| `hid.led.stop` | Stop the LED search and switch its LED off. | — | changes |
+| `hid.led.test` | Light every bound output of the active mapping for one second. | — | changes |
+| `hid.binding.set` | Change a control of the active mapping by its number in hid.state: `invert` for a button that is active-low, `steps_per_turn` for the counter steps of one jog turn. | `number` integer 1–4096; [`invert` boolean]; [`steps_per_turn` integer 1–65535] | changes |
+| `hid.binding.remove` | Remove a control (`input`) or an LED (`output`) from the active mapping by its number in hid.state (counting from 1). | `list` one of input, output; `number` integer 1–4096 | changes |
 | `deck.scratch` | While the platter or waveform is held (`deck.jog.touch`), play at `velocity` times normal speed (negative: backwards). | `deck` deck 1–4 or A–D; `velocity` number -20–20 | changes |
 | `deck.nudge` | Play at `rate` times the tempo for a moment (0.5–2), as a turn of the jog rim does; 1 releases. | `deck` deck 1–4 or A–D; `rate` number 0.5–2 | changes |
 | `deck.seek.relative` | Move the playhead by `seconds` (negative: back). | `deck` deck 1–4 or A–D; `seconds` number -3600–3600 | changes |

@@ -1302,6 +1302,59 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             Ok(json!({"live": s.broadcast.broadcaster.is_some()}))
         },
     },
+    // ---- live streaming: status, settings, title ----
+    CommandSpec {
+        id: "broadcast.status",
+        label: "Broadcast status",
+        help: "Live stream state (idle, connecting, reconnecting, live, error), counters, the last error and the settings (without the password).",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(crate::broadcast::inspect(s)),
+    },
+    CommandSpec {
+        id: "broadcast.configure",
+        label: "Broadcast settings",
+        help: "Change the live stream settings given (others stay) and save them. Refused while live. Returns the settings and whether they are ready to connect.",
+        params: &[
+            opt("host", ParamType::Text, "server host name or address"),
+            opt("port", ParamType::Int { min: 1, max: 65_535 }, "server port"),
+            opt("tls", ParamType::Bool, "connect with TLS (https)"),
+            opt("mount", ParamType::Text, "mount point, such as /live"),
+            opt("user", ParamType::Text, "source user name"),
+            opt("password", ParamType::Text, "source password"),
+            opt("name", ParamType::Text, "stream name"),
+            opt("description", ParamType::Text, "stream description"),
+            opt("genre", ParamType::Text, "genre"),
+            opt("url", ParamType::Text, "the stream's web site"),
+            opt("format", ParamType::Choice(&crate::broadcast::CODEC_IDS), "vorbis, opus or mp3"),
+            opt("bitrate", ParamType::Int { min: 32, max: 512 }, "kbit/s (moved to the nearest one the format offers)"),
+            opt("public", ParamType::Bool, "allow listing in public directories"),
+            opt("send_metadata", ParamType::Bool, "send the on-air track's title"),
+        ],
+        effect: Effect::Changes,
+        enabled: |s| {
+            if s.broadcast.broadcaster.is_some() {
+                Err("disconnect before changing the broadcast settings".into())
+            } else {
+                Ok(())
+            }
+        },
+        run: |s, a| crate::broadcast::configure(s, a),
+    },
+    CommandSpec {
+        id: "broadcast.now_playing",
+        label: "Stream title",
+        help: "Set the \"now playing\" title sent to listeners instead of the on-air deck's; leave `text` out or empty to follow the decks again.",
+        params: &[opt("text", ParamType::Text, "the title, such as \"Artist - Title\"")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            crate::broadcast::set_title_override(s, a.opt_text("text"));
+            crate::broadcast::tick(s);
+            Ok(json!({"title_override": s.broadcast.title_override, "now_playing": s.broadcast.last_song}))
+        },
+    },
     // ------------------------------------------------------------------ video decks
     CommandSpec {
         id: "video.state",
@@ -1615,6 +1668,252 @@ pub static COMMANDS: &[CommandSpec<Session>] = &[
             s.config.stems.enabled = on;
             s.save_config();
             Ok(json!({"enabled": on}))
+        },
+    },
+    // ------------------------------------------------------------------ HID controllers
+    CommandSpec {
+        id: "hid.state",
+        label: "HID state",
+        help: "HID controller support: whether this operating system has it, the connection, the active mapping with its bindings, and any learn or LED search in progress.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| Ok(crate::hid::inspect(s)),
+    },
+    CommandSpec {
+        id: "hid.devices",
+        label: "HID devices",
+        help: "List the HID interfaces that are attached (path, ids, product, usage page and usage). Fails with the reason where HID controllers are not supported (Windows and macOS: not yet) or the list cannot be read; an empty list means nothing is attached.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| {
+            s.refresh_hid_devices()?;
+            Ok(crate::hid::devices_json(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.open",
+        label: "Open HID device",
+        help: "Connect to a HID device by its `path` from hid.devices: a saved mapping for it is loaded, otherwise an empty mapping is started to learn. The connection is made in the background; hid.state shows when it is up.",
+        params: &[req("device", ParamType::Text, "device path from hid.devices")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let wanted = a.text("device")?;
+            let device = s
+                .refresh_hid_devices()?
+                .iter()
+                .find(|d| d.path == wanted)
+                .cloned()
+                .ok_or("no attached HID device has that path (see hid.devices)")?;
+            s.hid_select_device(&device);
+            Ok(crate::hid::inspect(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.close",
+        label: "Close HID device",
+        help: "Disconnect the HID controller (its LEDs are switched off) and do not reconnect until a device or mapping is chosen again.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.close_hid();
+            Ok(crate::hid::inspect(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.enable",
+        label: "HID controllers",
+        help: "Switch HID controller support on or off (toggles unless `on` is given); off disconnects the controller.",
+        params: &[ON],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let on = toggle_or(a.opt_bool("on"), s.config.hid_enabled);
+            s.set_hid_enabled(on);
+            Ok(json!({"enabled": on}))
+        },
+    },
+    CommandSpec {
+        id: "hid.mapping.list",
+        label: "HID mappings",
+        help: "The HID mappings (*.hid.toml) in the mappings folder.",
+        params: &[],
+        effect: Effect::Query,
+        enabled: always,
+        run: |s, _| {
+            s.scan_hid_mappings();
+            Ok(crate::hid::mappings_json(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.mapping.load",
+        label: "Load HID mapping",
+        help: "Read a HID mapping file, make it the active one and connect to the device it is for. A mapping that asks for feature reports is refused.",
+        params: &[req("path", ParamType::Path, "mapping file (.hid.toml)")],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            s.load_hid_mapping(&a.path("path")?)?;
+            Ok(crate::hid::inspect(s))
+        },
+    },
+    CommandSpec {
+        id: "hid.mapping.save",
+        label: "Save HID mapping",
+        help: "Write the active mapping to `path`; without it, to its own file in the mappings folder, where it is found again when its device is plugged in.",
+        params: &[opt("path", ParamType::Path, "file to write (an export when outside the mappings folder)")],
+        effect: Effect::Files,
+        enabled: always,
+        run: |s, a| {
+            let path = a.opt_path("path");
+            let written = s.save_hid_mapping(path.as_deref())?;
+            Ok(json!({"path": written.display().to_string()}))
+        },
+    },
+    CommandSpec {
+        id: "hid.learn.start",
+        label: "HID learn",
+        help: "Learn which control of the connected device runs an action: call it, then move the control (press a button; sweep a fader; turn an encoder or jog). The result is bound in the active mapping; hid.state shows progress and the outcome in `message`. `action`, `deck`, `index` and `value` are as in mapping files.",
+        params: &[
+            req("action", ParamType::Text, "action name, e.g. play, hot_cue, jog, volume"),
+            opt("deck", ParamType::Deck, "deck, for deck actions"),
+            opt("index", ParamType::Int { min: 1, max: 64 }, "hot cue, pad, FX slot or sampler pad number"),
+            opt("value", ParamType::Number { min: -1000.0, max: 1000.0 }, "beats for loops and jumps"),
+            opt("numbered", ParamType::Bool, "the first byte of every report is a report id"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            if let Some(n) = a.opt_bool("numbered") {
+                s.hid.numbered = n;
+            }
+            let deck = a.opt_deck("deck").map(|d| d + 1);
+            let index = a.opt_int("index").and_then(|i| usize::try_from(i).ok());
+            let hint = s.start_hid_learn(a.text("action")?, deck, index, a.opt_number("value"))?;
+            Ok(json!({"learning": true, "hint": hint}))
+        },
+    },
+    CommandSpec {
+        id: "hid.learn.cancel",
+        label: "Cancel HID learn",
+        help: "Stop learning a control.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.cancel_hid_learn();
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.led.start",
+        label: "Find a LED",
+        help: "Start the LED finder: light one bit of an output report at a time (hid.led.step) until the right LED shows, then bind it with hid.led.accept. Only for devices that accept output reports.",
+        params: &[
+            req("state", ParamType::Choice(&crate::hid::STATE_NAMES), "the application state the LED shows"),
+            opt("deck", ParamType::Deck, "deck, for deck states (default 1)"),
+            opt("index", ParamType::Int { min: 1, max: 64 }, "hot cue, FX slot or pad number for indexed states"),
+            opt("report", ParamType::Int { min: 0, max: 255 }, "output report id (default 0: unnumbered)"),
+            opt("length", ParamType::Int { min: 1, max: 1024 }, "report length in bytes, id included (default 8)"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let state = crate::hid::state_by_name(a.text("state")?).ok_or("unknown state")?;
+            let to_usize = |v: i64| usize::try_from(v).unwrap_or(1);
+            s.start_led_finder(
+                state,
+                a.opt_deck("deck").map_or(1, |d| d + 1),
+                a.opt_int("index").map_or(1, to_usize),
+                a.opt_int("report").and_then(|r| u8::try_from(r).ok()).unwrap_or(0),
+                a.opt_int("length").map_or(8, to_usize),
+            )?;
+            Ok(crate::hid::inspect(s)["led_search"].clone())
+        },
+    },
+    CommandSpec {
+        id: "hid.led.step",
+        label: "Next LED candidate",
+        help: "Move the LED finder to another bit and light it (next, previous, or the first bit of the next byte).",
+        params: &[opt("move", ParamType::Choice(&["next", "previous", "next_byte"]), "next (default), previous or next_byte")],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            s.step_led_finder(a.opt_text("move").unwrap_or("next"))?;
+            Ok(crate::hid::inspect(s)["led_search"].clone())
+        },
+    },
+    CommandSpec {
+        id: "hid.led.accept",
+        label: "Bind the lit LED",
+        help: "The LED that is lit belongs to the state: bind it in the active mapping.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.accept_led_finder()?;
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.led.stop",
+        label: "Stop the LED finder",
+        help: "Stop the LED search and switch its LED off.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.stop_led_finder();
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.led.test",
+        label: "LED test",
+        help: "Light every bound output of the active mapping for one second.",
+        params: &[],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, _| {
+            s.start_hid_led_test()?;
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.binding.set",
+        label: "Change a HID control",
+        help: "Change a control of the active mapping by its number in hid.state: `invert` for a button that is active-low, `steps_per_turn` for the counter steps of one jog turn.",
+        params: &[
+            req("number", ParamType::Int { min: 1, max: 4096 }, "control number, from 1"),
+            opt("invert", ParamType::Bool, "button is active-low"),
+            opt("steps_per_turn", ParamType::Int { min: 1, max: 65535 }, "jog steps per turn"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let number = usize::try_from(a.int("number")?).map_err(|_| "bad number".to_string())?;
+            let steps = a.opt_int("steps_per_turn").and_then(|v| u32::try_from(v).ok());
+            s.set_hid_binding(number.saturating_sub(1), a.opt_bool("invert"), steps)?;
+            ok()
+        },
+    },
+    CommandSpec {
+        id: "hid.binding.remove",
+        label: "Remove a HID binding",
+        help: "Remove a control (`input`) or an LED (`output`) from the active mapping by its number in hid.state (counting from 1).",
+        params: &[
+            req("list", ParamType::Choice(&["input", "output"]), "input or output"),
+            req("number", ParamType::Int { min: 1, max: 4096 }, "binding number, from 1"),
+        ],
+        effect: Effect::Changes,
+        enabled: always,
+        run: |s, a| {
+            let number = usize::try_from(a.int("number")?).map_err(|_| "bad number".to_string())?;
+            s.remove_hid_binding(a.text("list")? == "input", number.saturating_sub(1))?;
+            ok()
         },
     },
 ];

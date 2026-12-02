@@ -30,3 +30,12 @@ SQLite
 
 The library database uses SQLite, compiled in through rusqlite's bundled build. SQLite is in the
 public domain (https://www.sqlite.org/copyright.html).
+
+TLS for live streaming
+
+https stream connections use rustls (Apache-2.0 OR ISC OR MIT) with the ring cryptography crate
+(Apache-2.0 AND ISC; it contains C and assembly code derived from BoringSSL, under ISC). Server
+certificates are checked against the Mozilla root certificates as packaged by the webpki-roots
+crate, which are made available under the Community Data License Agreement – Permissive, Version
+2.0 (CDLA-Permissive-2.0, https://cdla.dev/permissive-2-0/). All are linked unmodified at the
+versions pinned in Cargo.lock.

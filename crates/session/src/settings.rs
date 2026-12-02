@@ -13,7 +13,8 @@ use djcraft_engine::Command;
 use serde_json::{json, Value};
 
 /// Keys (or key prefixes) that other commands own.
-const ELSEWHERE: [(&str, &str); 5] = [
+const ELSEWHERE: [(&str, &str); 6] = [
+    ("broadcast", "use broadcast.configure"),
     ("theme", "use ui.theme.set"),
     ("midi_device", "use midi.device.set (desktop app)"),
     ("midi_output_device", "use midi.output_device.set (desktop app)"),
@@ -103,10 +104,6 @@ fn check_range(key: &str, value: &Value) -> Result<(), String> {
             Some(x) if (0.0..=1024.0).contains(&x) => Ok(()),
             _ => bad("a number from 0 to 1024"),
         },
-        "broadcast.port" => match value.as_i64() {
-            Some(p) if (1..=65_535).contains(&p) => Ok(()),
-            _ => bad("a port from 1 to 65535"),
-        },
         "automix.length" => match num {
             Some(x) if x > 0.0 && x <= 600.0 => Ok(()),
             _ => bad("a number above 0 up to 600"),
@@ -138,9 +135,6 @@ pub fn set(s: &mut Session, key: &str, value: &Value) -> Result<Value, String> {
     }
     if top == "video" {
         return Err(format!("`{key}` has its own command (video.*); see video.state"));
-    }
-    if s.broadcast.broadcaster.is_some() && top == "broadcast" {
-        return Err("disconnect the stream (broadcast.toggle) to change the broadcast settings".into());
     }
     check_range(key, value)?;
     if top == "dvs" {

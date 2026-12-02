@@ -65,6 +65,9 @@ pub struct DjCraftApp {
     pub session: Session,
     pub browser_ui: BrowserView,
     pub midi: MidiState,
+    // ---- HID controllers ----
+    /// Window state of the HID tab (the HID state itself is `session.hid`).
+    pub hid_ui: crate::ui::hid::HidUi,
     pub show_settings: bool,
     pub show_midi: bool,
     pub show_about: bool,
@@ -124,6 +127,7 @@ impl DjCraftApp {
                 feedback: Default::default(),
             },
             show_settings: false,
+            hid_ui: Default::default(),
             show_midi: false,
             show_about: false,
             show_shortcuts: false,
@@ -446,7 +450,7 @@ impl eframe::App for DjCraftApp {
     }
 }
 
-fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<f64>) {
+pub(crate) fn action_to_fields(a: Action) -> (String, Option<usize>, Option<usize>, Option<f64>) {
     use Action::{
         AutoLoop, BeatJump, BendDown, BendUp, BrowseDown, BrowseScroll, BrowseUp, Crossfader, Cue, CuePlay,
         DeleteHotCue, EqHigh, EqLow, EqMid, Filter, FxEnable, FxMix, FxNext, FxParam, Gain, HeadphoneMix,

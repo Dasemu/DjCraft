@@ -44,7 +44,7 @@ fn settings_change_by_name_and_are_checked() {
         ("audio.sample_rate", json!("fast")),
         ("limiter", json!("yes")),
         ("no.such.key", json!(1)),
-        ("broadcast", json!({})),
+        ("broadcast.host", json!("x")),
         ("theme", json!("club")),
         ("midi_device", json!("x")),
         ("video.caption", json!(false)),
@@ -58,7 +58,7 @@ fn settings_change_by_name_and_are_checked() {
 #[test]
 fn the_broadcast_password_is_never_read_back() {
     let mut s = session(FileAccess::Unconfined);
-    run(&mut s, "settings.set", json!({"key": "broadcast.password", "value": "hunter2"}));
+    run(&mut s, "broadcast.configure", json!({"password": "hunter2"}));
     assert_eq!(s.config.broadcast.password, "hunter2");
     let all = run(&mut s, "settings.get", empty()).to_string();
     assert!(!all.contains("hunter2"));

@@ -2,7 +2,7 @@
 
 use super::theme;
 use crate::app::DjCraftApp;
-use djcraft_broadcast::{BroadcastState, ServerType, BITRATES, CODECS};
+use djcraft_broadcast::{BroadcastState, Codec};
 use egui::RichText;
 
 fn fmt_uptime(secs: u64) -> String {
@@ -47,11 +47,8 @@ pub fn live_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     match &snap {
         None => {
             tip.push_str(&format!(
-                "Stream the master to {} {}:{}{}\nClick to go live. Configure in Settings → Broadcast.",
-                cfg.server.label(),
-                cfg.host,
-                cfg.port,
-                if cfg.server == ServerType::Icecast { cfg.mount_path() } else { String::new() }
+                "Stream the master to {}\nClick to go live. Configure in Settings → Broadcast.",
+                cfg.listen_url()
             ));
         }
         Some(s) => {
@@ -82,6 +79,9 @@ pub fn live_button(app: &mut DjCraftApp, ui: &mut egui::Ui) {
             }
             if let Some(np) = &s.now_playing {
                 tip.push_str(&format!("Now playing: {np}\n"));
+            }
+            if let Some(e) = &s.last_error {
+                tip.push_str(&format!("Last error: {e}\n"));
             }
             if let Some(e) = &s.metadata_error {
                 tip.push_str(&format!("Metadata error: {e}\n"));
@@ -114,32 +114,21 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         ui.add_enabled_ui(!live, |ui| {
             let cfg = &mut edited;
             egui::Grid::new("broadcast_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                ui.label("Server type");
-                ui.horizontal(|ui| {
-                    for t in [ServerType::Icecast, ServerType::Shoutcast] {
-                        changed |= ui.selectable_value(&mut cfg.server, t, t.label()).changed();
-                    }
-                });
-                ui.end_row();
-
                 ui.label("Host / port");
                 ui.horizontal(|ui| {
                     changed |=
                         ui.add(egui::TextEdit::singleline(&mut cfg.host).desired_width(220.0)).changed();
                     changed |= ui.add(egui::DragValue::new(&mut cfg.port).range(1..=65535)).changed();
+                    changed |= ui.checkbox(&mut cfg.tls, "TLS (https)").changed();
                 });
                 ui.end_row();
 
-                if cfg.server == ServerType::Icecast {
-                    ui.label("Mount point");
-                    changed |=
-                        ui.add(egui::TextEdit::singleline(&mut cfg.mount).desired_width(220.0)).changed();
-                    ui.end_row();
-                    ui.label("User");
-                    changed |=
-                        ui.add(egui::TextEdit::singleline(&mut cfg.user).desired_width(220.0)).changed();
-                    ui.end_row();
-                }
+                ui.label("Mount point");
+                changed |= ui.add(egui::TextEdit::singleline(&mut cfg.mount).desired_width(220.0)).changed();
+                ui.end_row();
+                ui.label("User");
+                changed |= ui.add(egui::TextEdit::singleline(&mut cfg.user).desired_width(220.0)).changed();
+                ui.end_row();
 
                 ui.label("Password");
                 changed |= ui
@@ -166,15 +155,18 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     egui::ComboBox::from_id_salt("bc_codec").selected_text(cfg.codec.label()).show_ui(
                         ui,
                         |ui| {
-                            for c in CODECS {
-                                changed |= ui.selectable_value(&mut cfg.codec, c, c.label()).changed();
+                            for c in Codec::ALL {
+                                if ui.selectable_value(&mut cfg.codec, c, c.label()).changed() {
+                                    cfg.bitrate = c.nearest_bitrate(cfg.bitrate);
+                                    changed = true;
+                                }
                             }
                         },
                     );
                     egui::ComboBox::from_id_salt("bc_bitrate")
                         .selected_text(format!("{} kbps", cfg.bitrate_kbps()))
                         .show_ui(ui, |ui| {
-                            for b in BITRATES {
+                            for &b in cfg.codec.bitrates() {
                                 changed |=
                                     ui.selectable_value(&mut cfg.bitrate, b, format!("{b} kbps")).changed();
                             }
@@ -207,6 +199,34 @@ pub fn settings_section(app: &mut DjCraftApp, ui: &mut egui::Ui) {
         }
     });
     if changed {
-        super::dispatch::set_changed(app, "broadcast", &before, &edited);
+        // `broadcast.configure` owns these settings (it validates and keeps the format and
+        // bitrate in step); send it what changed.
+        let mut p = serde_json::Map::new();
+        let (b, e) = (&before, &edited);
+        macro_rules! diff {
+            ($($f:ident),*) => {$( if b.$f != e.$f { p.insert(stringify!($f).into(), serde_json::json!(e.$f)); } )*};
+        }
+        diff!(
+            host,
+            port,
+            tls,
+            mount,
+            user,
+            password,
+            name,
+            description,
+            genre,
+            url,
+            bitrate,
+            public,
+            send_metadata
+        );
+        if b.codec != e.codec {
+            p.insert("format".into(), serde_json::json!(e.codec.id()));
+            p.remove("bitrate");
+        }
+        if !p.is_empty() {
+            app.run("broadcast.configure", serde_json::Value::Object(p));
+        }
     }
 }

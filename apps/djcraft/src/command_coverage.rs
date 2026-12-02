@@ -21,6 +21,10 @@ const AUTOMATION_ONLY: &[(&str, &str)] = &[
     ("fx.plugin.state", "a query: the slot panel draws the plugin's state"),
     ("video.state", "a query: the video mixer window draws the same state"),
     ("deck.stem.state", "a query: the stem strip draws the same state"),
+    ("hid.state", "a query: the HID tab draws the same state"),
+    ("hid.mapping.list", "a query: the HID tab lists the mappings"),
+    ("broadcast.status", "a query: the LIVE button and its tooltip show the same state"),
+    ("broadcast.now_playing", "no panel control yet: an override of the title sent to listeners"),
     ("settings.get", "a query: the settings window draws the same state"),
     ("ui.theme.list", "a query: the theme picker lists them"),
     ("session.advance", "renders time in an offline session; the window runs in real time"),
@@ -69,7 +73,7 @@ fn all_ids() -> BTreeSet<&'static str> {
 fn every_command_is_reachable_from_a_panel_a_shortcut_or_a_controller_or_is_listed_as_automation_only() {
     let midi = midi_bridge::reachable_command_ids();
     let source = window_ids();
-    let named = |id: &str| source.contains(&format!("\"{id}\""));
+    let named = |id: &str| source.contains(&format!("\"{id}\"")) || source.contains(&format!("\"{id} "));
     let mut missing = Vec::new();
     for id in all_ids() {
         let reachable = midi.contains(id) || named(id);

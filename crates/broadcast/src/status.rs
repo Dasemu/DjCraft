@@ -1,153 +1,117 @@
-//! Broadcast status shared between the streaming thread (writer) and the UI (reader).
+//! What the streaming thread reports: connection state, counters, the last error.
 
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// Connection state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// Connection state of a broadcast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum BroadcastState {
     /// Not streaming.
     #[default]
     Idle,
     /// First connection attempt in progress.
     Connecting,
-    /// Audio is flowing to the server.
-    Live,
-    /// Connection lost or refused; waiting to retry.
+    /// Connection lost or refused; waiting to try again.
     Reconnecting,
-    /// Stopped retrying (e.g. wrong password); see the message.
+    /// Sending audio.
+    Live,
+    /// Stopped trying (for example wrong credentials); the message says why.
     Error,
 }
 
 impl BroadcastState {
-    /// Short label.
+    /// A word for the user.
     pub fn label(self) -> &'static str {
         match self {
             BroadcastState::Idle => "off",
             BroadcastState::Connecting => "connecting",
-            BroadcastState::Live => "live",
             BroadcastState::Reconnecting => "reconnecting",
+            BroadcastState::Live => "live",
+            BroadcastState::Error => "error",
+        }
+    }
+
+    /// The identifier used in automation output.
+    pub fn id(self) -> &'static str {
+        match self {
+            BroadcastState::Idle => "idle",
+            BroadcastState::Connecting => "connecting",
+            BroadcastState::Reconnecting => "reconnecting",
+            BroadcastState::Live => "live",
             BroadcastState::Error => "error",
         }
     }
 }
 
-#[derive(Debug, Default)]
-struct Inner {
-    state: BroadcastState,
-    message: String,
-    live_since: Option<Instant>,
-    session_bytes: u64,
-    now_playing: Option<String>,
-    metadata_error: Option<String>,
-}
-
-/// Thread-safe status; cheap to read every UI frame.
-#[derive(Debug, Default)]
+/// A snapshot of a broadcast for the UI and automation.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct BroadcastStatus {
-    inner: Mutex<Inner>,
-    bytes_sent: AtomicU64,
-    dropped_frames: AtomicU64,
-    reconnects: AtomicU64,
-    buffered_bytes: AtomicU64,
-}
-
-/// A copy of the status at one instant.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct StatusSnapshot {
-    /// State.
     pub state: BroadcastState,
-    /// Last error / informational message (empty when none).
-    pub message: String,
-    /// Total encoded bytes written to the server (all sessions).
-    pub bytes_sent: u64,
-    /// Time since the current session went live.
+    /// Time since the current connection went live.
     pub uptime: Option<Duration>,
-    /// Average bitrate actually sent in this session (kbit/s).
-    pub kbps: f32,
-    /// Audio frames dropped by the streamer because the network could not keep up.
-    pub dropped_frames: u64,
-    /// Successful reconnections after a lost connection.
-    pub reconnects: u64,
+    /// Average rate sent on the current connection, kbit/s.
+    pub kbps: f64,
+    /// Bytes sent since the broadcast started (all connections).
+    pub bytes_sent: u64,
     /// Encoded bytes waiting to be sent.
     pub buffered_bytes: u64,
-    /// Last "now playing" text sent.
+    /// Frames (at the engine rate) left out because the network could not keep up.
+    pub dropped_frames: u64,
+    /// Connections lost or refused after the first attempt.
+    pub reconnects: u32,
+    /// The request method the server accepted (`PUT` or `SOURCE`).
+    pub method: Option<&'static str>,
+    /// The title last sent.
     pub now_playing: Option<String>,
-    /// Last metadata update error, if the most recent one failed.
+    /// Why the last title update failed, if it did.
     pub metadata_error: Option<String>,
+    /// The last connection error, kept while live again.
+    pub last_error: Option<String>,
+    /// What is happening, as a sentence.
+    pub message: String,
 }
 
-impl BroadcastStatus {
-    /// Fresh idle status.
-    pub fn new() -> Self {
-        Self::default()
+/// Shared between the streaming thread and the owner.
+#[derive(Default)]
+pub(crate) struct Shared {
+    inner: Mutex<(BroadcastStatus, Option<Instant>, u64)>,
+}
+
+impl Shared {
+    /// Changes the status under the lock.
+    pub fn update(&self, f: impl FnOnce(&mut BroadcastStatus)) {
+        f(&mut self.inner.lock().0);
     }
 
-    /// Snapshot for display.
-    pub fn snapshot(&self) -> StatusSnapshot {
+    /// Marks the start of a live connection.
+    pub fn went_live(&self, method: &'static str, message: String) {
+        let mut g = self.inner.lock();
+        g.0.state = BroadcastState::Live;
+        g.0.method = Some(method);
+        g.0.message = message;
+        g.1 = Some(Instant::now());
+        g.2 = g.0.bytes_sent;
+    }
+
+    /// Marks the end of a live connection.
+    pub fn not_live(&self, state: BroadcastState, message: String) {
+        let mut g = self.inner.lock();
+        g.0.state = state;
+        g.0.message = message;
+        g.1 = None;
+    }
+
+    pub fn snapshot(&self) -> BroadcastStatus {
         let g = self.inner.lock();
-        let uptime = g.live_since.map(|t| t.elapsed());
-        let kbps = match uptime {
-            Some(u) if u.as_secs_f32() > 0.5 => g.session_bytes as f32 * 8.0 / 1000.0 / u.as_secs_f32(),
-            _ => 0.0,
-        };
-        StatusSnapshot {
-            state: g.state,
-            message: g.message.clone(),
-            bytes_sent: self.bytes_sent.load(Ordering::Relaxed),
-            uptime,
-            kbps,
-            dropped_frames: self.dropped_frames.load(Ordering::Relaxed),
-            reconnects: self.reconnects.load(Ordering::Relaxed),
-            buffered_bytes: self.buffered_bytes.load(Ordering::Relaxed),
-            now_playing: g.now_playing.clone(),
-            metadata_error: g.metadata_error.clone(),
-        }
-    }
-
-    /// Current state.
-    pub fn state(&self) -> BroadcastState {
-        self.inner.lock().state
-    }
-
-    pub(crate) fn set(&self, state: BroadcastState, message: impl Into<String>) {
-        let mut g = self.inner.lock();
-        g.state = state;
-        g.message = message.into();
-        if state == BroadcastState::Live {
-            g.live_since = Some(Instant::now());
-            g.session_bytes = 0;
-        } else {
-            g.live_since = None;
-        }
-    }
-
-    pub(crate) fn add_sent(&self, n: u64) {
-        self.bytes_sent.fetch_add(n, Ordering::Relaxed);
-        self.inner.lock().session_bytes += n;
-    }
-
-    pub(crate) fn add_dropped(&self, frames: u64) {
-        self.dropped_frames.fetch_add(frames, Ordering::Relaxed);
-    }
-
-    pub(crate) fn add_reconnect(&self) {
-        self.reconnects.fetch_add(1, Ordering::Relaxed);
-    }
-
-    pub(crate) fn set_buffered(&self, n: u64) {
-        self.buffered_bytes.store(n, Ordering::Relaxed);
-    }
-
-    pub(crate) fn set_metadata(&self, song: &str, result: Result<(), String>) {
-        let mut g = self.inner.lock();
-        match result {
-            Ok(()) => {
-                g.now_playing = Some(song.to_string());
-                g.metadata_error = None;
+        let mut s = g.0.clone();
+        if let Some(since) = g.1 {
+            let up = since.elapsed();
+            s.uptime = Some(up);
+            let secs = up.as_secs_f64();
+            if secs > 0.5 {
+                s.kbps = s.bytes_sent.saturating_sub(g.2) as f64 * 8.0 / secs / 1000.0;
             }
-            Err(e) => g.metadata_error = Some(e),
         }
+        s
     }
 }

@@ -14,6 +14,7 @@ pub mod commands;
 pub mod config;
 pub mod control;
 pub mod dvs;
+pub mod hid;
 pub mod import;
 pub mod inspect;
 pub mod loader;
@@ -144,6 +145,9 @@ pub struct Session {
     pub video: video::VideoState,
     /// Library imports running in the background (live sessions).
     pub imports: import::ImportJobs,
+    // ---- HID controllers ----
+    /// HID controller connection, mapping and learn state.
+    pub hid: hid::HidState,
     pub access: FileAccess,
     pub persist_config: bool,
     render: render::Render,
@@ -204,6 +208,7 @@ impl Session {
             plugins: Default::default(),
             video: Default::default(),
             imports: Default::default(),
+            hid: Default::default(),
             paths,
             config,
             engine,
@@ -219,6 +224,7 @@ impl Session {
             stems: Default::default(),
         };
         session.push_initial_state();
+        session.init_hid(); // HID controllers
         if let Some(e) = session.audio_error.clone() {
             session.set_status(format!("No audio device ({e}). Running silently; check Settings → Audio"));
         }
@@ -420,6 +426,7 @@ impl Session {
         broadcast::tick(self);
         plugins::tick(self);
         video::tick(self);
+        self.hid_tick(); // HID controllers
         self.perf_housekeeping();
         if self.last_cue_save.elapsed() > Duration::from_secs(20) {
             self.save_all_cues();
@@ -505,6 +512,7 @@ impl Session {
         broadcast::stop(self);
         let _ = self.render.finish();
         plugins::on_exit(self);
+        self.shutdown_hid(); // HID controllers
         self.save_config();
     }
 
