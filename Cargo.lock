@@ -1339,7 +1339,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "crossbeam-channel",
@@ -1369,7 +1369,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-analysis"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "craft-audio",
  "djcraft-dsp",
@@ -1385,7 +1385,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-broadcast"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "craft-audio",
  "djcraft-i18n",
@@ -1401,7 +1401,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-clap-host"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "clap-sys",
  "djcraft-dsp",
@@ -1414,14 +1414,14 @@ dependencies = [
 
 [[package]]
 name = "djcraft-clap-test-plugin"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "clap-sys",
 ]
 
 [[package]]
 name = "djcraft-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "craft-mcp",
@@ -1441,14 +1441,14 @@ dependencies = [
 
 [[package]]
 name = "djcraft-dsp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rubato",
 ]
 
 [[package]]
 name = "djcraft-engine"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cpal",
  "djcraft-analysis",
@@ -1464,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-hid"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -1478,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-i18n"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "craft-i18n",
  "craft-i18n-build",
@@ -1487,7 +1487,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-library"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "crossbeam-channel",
@@ -1510,7 +1510,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-midi"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -1521,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-session"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "craft-audio",
@@ -1550,7 +1550,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-video"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "craft-media",
  "craft-video",
@@ -6087,7 +6087,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde_json",
 ]

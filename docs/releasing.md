@@ -1,5 +1,10 @@
 # Releasing DjCraft
 
+> Current flow: every merge into `main` is tagged `vX.Y.Z` by `.github/workflows/version.yml`, and
+> `.github/workflows/release.yml` builds the Linux x86_64 tarball for that tag. The signed
+> multi-platform pipeline described below (shared workflow, `release` branch) was replaced by it and
+> remains in the git history.
+
 A DjCraft release is built by GitHub Actions: `.github/workflows/release.yml` calls the ArtCraft
 suite's shared release workflow (`storytold/craft-common-actions/.github/workflows/release.yml@main`),
 which runs the scripts in `packaging/` on GitHub's runners and drafts a GitHub release. Nothing is

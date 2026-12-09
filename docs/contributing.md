@@ -6,7 +6,9 @@ repository; the `## This repository` section describes DjCraft.
 
 ## Workflow
 
-1. Fork and branch from `main`. `main` changes only through pull requests.
+1. Fork and branch from `development` as `feat/<topic>` or `fix/<topic>`, and open the pull request
+   against `development`. `main` holds releases (hotfixes branch from it as `hotfix/<topic>`); both
+   branches change only through pull requests.
 2. `cargo xtask ci` must pass. It runs what the pull-request gate runs on Linux, Windows and macOS:
    `cargo fmt --check`, `cargo clippy -D warnings`, the tests, and the `assets`, `layers` and
    `licences` checks.
