@@ -70,15 +70,20 @@ Layers, checked by `cargo xtask layers`; nothing below L6 depends on egui, efram
 
 | Layer | Crate | Role |
 |---|---|---|
-| L0 | `djcraft-dsp`, `djcraft-midi` | Real-time DSP (filters, EQ, effects, limiter, time-stretch); controller mappings and MIDI I/O |
-| L1 | `djcraft-analysis` | Decoding, tempo and beat grid, key, waveform, loudness |
+| L0 | `djcraft-i18n` | Interface text: the craft-i18n catalogs embedded from `CRAFT_I18N_DIR` at build time (none: English), the current language and the lookups (`tr`, `trf!`, `trn`, `en!`, `msg`), and the English key list (`i18n/en/djcraft.tsv`) |
+| L0 | `djcraft-dsp`, `djcraft-midi`, `djcraft-clap-test-plugin` | Real-time DSP (filters, EQ, effects, limiter, time-stretch, the hosted-plugin slot boundary); controller mappings and MIDI I/O; a test-only CLAP plugin the host tests load (never shipped) |
+| L1 | `djcraft-analysis`, `djcraft-clap-host` | Decoding, tempo and beat grid, key, waveform, loudness; the CLAP effect plugin host (`docs/PLUGINS.md`) |
+| L1 | `djcraft-hid` | HID controllers: own Linux hidraw backend (std only, no `unsafe`, no OS library; Windows and macOS report "not supported yet"), TOML mappings, report decoder, LED feedback, learn helpers (`docs/HID.md`); uses the L0 MIDI actions |
+| L1 | `djcraft-video` | Video decks: MP4/MOV and Matroska/WebM demux and pure-Rust picture decoding (craft-media, craft-video), per-deck decoder threads that follow the audio playhead, video mixer routing and transitions |
 | L2 | `djcraft-engine`, `djcraft-library`, `djcraft-broadcast` | Decks, mixer, sampler, recorder, timecode control and audio device I/O (cpal); the SQLite track library and importers; the Icecast source client |
+| L3 | `djcraft-session` | The headless session (engine + audio stream or offline engine, library, loader, deck/mixer/FX/sampler state, automix, broadcast glue), the command registry, the MIDI-to-command bridge, the control channel and file confinement for automation |
 | L5 | `djcraft-cli` (`apps/djcraft-cli`) | Headless command-line tool |
 | L6 | `djcraft` (`apps/djcraft`) | The desktop app (eframe/egui) |
 
 - Directories are `crates/<name>` and `apps/<name>`; packages are `djcraft-<name>` (the desktop app is `djcraft`). A new crate is registered in `LAYERS` in `xtask/src/main.rs`.
 - Threading contract (`docs/ARCHITECTURE.md`): the UI sends `Command`s to the audio thread through a lock-free queue, the audio thread publishes state through atomics in `SharedState`, and tracks are `Arc<Track>` that are never freed on the audio thread. Anything reachable from `Engine::process` must not allocate, lock, log or do I/O.
-- User-visible actions go through `DjCraftApp::handle_control` (`apps/djcraft/src/app.rs`), which keyboard shortcuts and MIDI share. A command registry with an automation interface (rule 14) does not exist yet; `ROADMAP.md` tracks it.
+- User-visible actions are registered commands (`crates/session/src/commands.rs` and `panel_commands.rs`; window-only ones in `apps/djcraft/src/ui_commands.rs` and `window_commands.rs`). Panels change state only with `app.run(id, params)` (`DjCraftApp` has no `DerefMut`; `ui::dispatch` tests scan for ways around the registry; `command_coverage` and `docs/automation.md` are checked against the registry; see `docs/automation.md`, Panels run commands). Keyboard shortcuts and MIDI dispatch them (`DjCraftApp::run` / `handle_control` via `djcraft_session::midi_bridge`), and so do `djcraft-cli run`, `djcraft-cli mcp` and the app's `--control` channel (`docs/automation.md`, `docs/control-protocol.md`). A new action is a new command there, not app code. The app holds a `Session` and derefs to it, so deck, mixer and library state has one copy.
+- Paths that automation commands read or write go through `Session::access` (`FileAccess`), which `djcraft-cli mcp` confines to its `--automation-read-root` / `--automation-write-root` and the desktop app's `--control` channel confines the same way (refusing every file without roots; `docs/control-protocol.md`).
 - Settings and the library live in the folders `djcraft_library::paths` resolves (`DJCRAFT_CONFIG_DIR` and `DJCRAFT_DATA_DIR` override them, which tests use). The application id is `ai.storyteller.djcraft`.
 - Progress: `ROADMAP.md`. Building and running: `docs/development.md`. Releases: `docs/releasing.md`.
 
@@ -86,7 +91,8 @@ Layers, checked by `cargo xtask layers`; nothing below L6 depends on egui, efram
 For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>`. Repository-wide: `cargo xtask layers`, `cargo xtask assets`, `cargo xtask licences`. `cargo xtask ci` runs all of them, as the pull-request gate does.
 
 ### Paths and conventions
-- `unsafe` is not allowed anywhere (`unsafe_code = "forbid"` for the workspace).
+- `unsafe` is not allowed anywhere (`unsafe_code = "forbid"` for the workspace) except in the FFI modules of two crates, which set `unsafe_code = "deny"` instead of inheriting the workspace lints: `crates/clap-host/src/ffi.rs` and `crates/clap-host/src/ffi/` (`djcraft-clap-host`, the CLAP plugin host) and `crates/clap-test-plugin/src/ffi.rs` (`djcraft-clap-test-plugin`, the test plugin). Every `unsafe` block there carries a `// SAFETY:` comment.
+- Never-crash lints: `clippy::unwrap_used`, `expect_used`, `panic`, `unimplemented`, `todo` and `unreachable` are `deny` in non-test code, set by a `#![deny(...)]` line at the top of every crate root (`lib.rs`, or `main.rs` for the two apps and `xtask`; the FFI crates too, which do not inherit `[workspace.lints]`). `clippy.toml` allows them inside `#[cfg(test)]` code and tests; integration tests and examples are separate targets the attribute does not reach. A new crate copies the line.
 - Tests need no audio or MIDI hardware: the engine is driven headless (`Engine::process` on a buffer) and signals are synthesised in the tests. With no sound device the app runs on a silent driver.
 - Attribution file: [`ATTRIBUTION.md`](ATTRIBUTION.md) (path, author, source, licence per asset); `cargo xtask assets` checks it. No audio files are committed: test and demo audio is synthesised.
 - Run: `cargo run --release -p djcraft -- [--add-folder DIR] [FILES...]`. Headless: `cargo run -p djcraft-cli -- analyze --json FILE`, `scan DIR`, `list`.
@@ -98,3 +104,13 @@ For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets 
 - Packaging scripts and metadata: `packaging/` (`env.sh`; `linux/`, `macos/`, `windows/`). Desktop entry and AppStream metadata: `packaging/linux/ai.storyteller.djcraft.*`. Windows installer: `packaging/windows/djcraft.wxs`, whose UpgradeCode and GUIDs must never change or be reused elsewhere.
 - Icons: `assets/icon.svg` is the source; `packaging/icons.sh` renders `assets/app-icon/` (re-run it after changing the SVG, and keep `ATTRIBUTION.md` rows for every file).
 - `packaging/lint-extra.sh` (also run by the packaging lint) checks every input passed to a shared workflow.
+
+### Text
+- User-facing text is English written through `djcraft_i18n` (`tr`, `trf!` with named placeholders, `trn` for counts; `en!` for messages automation also reads, shown with `msg`), never assembled from fragments; translations go to storytold/craft-i18n, not here. `i18n/en/djcraft.tsv` is generated (`DJCRAFT_UPDATE_DOCS=1 cargo test`); `docs/development.md` → "Text and translations".
+
+### Themes
+- Colours and recurring sizes are tokens: read them with `theme::tokens().<field>` (`apps/djcraft/src/ui/theme.rs`); no colour literals under `apps/djcraft/src` (a test scans for them). User themes: `<config dir>/themes/*.toml`, reference in `docs/THEMES.md`.
+- Sizes and type are tokens too (`size.*`, `space.*`, `stroke.*`, `type.*`, `font.*`): no numbers in layout calls under `apps/djcraft/src/ui/` (a second scan test, allowing 0, 1 and ratios). Layout that depends on the window's size lives in `apps/djcraft/src/ui/layout.rs` (columns, library height, which deck rows collapse behind section tabs); `apps/djcraft/src/layout_tests.rs` checks the window at 1024×640 to 4K, 100–200 % scale, 2 and 4 decks.
+
+### Accessibility
+- Every control exposes a role, a translated name that starts with its visible label and names its deck or channel, and its value or state, through `apps/djcraft/src/ui/a11y.rs` (`a11y::slider`, `toggle`, `button`, `combo`, `meter`, `surface`, `Named::named`/`labelled`); a drawn slider or knob also takes `a11y::slider_keys`, a momentary control `a11y::key_hold`, a context menu `a11y::context_menu` (Shift+F10). `apps/djcraft/src/a11y_tests.rs` reads the AccessKit tree in 2- and 4-deck layouts and fails on a focusable node without a role or name, repeated names, Tab order, Escape in windows and the live region; `ui.accessibility_tree` returns the same tree to automation. Reference: `docs/ACCESSIBILITY.md`.

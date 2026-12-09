@@ -108,8 +108,11 @@ pub enum Action {
     Automix,
     /// Start the next automix transition now.
     AutomixSkip,
-    /// Cycle the deck's DVS mode (internal → relative timecode → input through).
+    /// Cycle the deck's DVS mode (internal → absolute → relative timecode → input through).
     DvsMode { deck: usize },
+    /// Set the deck's DVS mode: 0 internal, 1 absolute, 2 relative, 3 through
+    /// (`dvs_internal`, `dvs_absolute`, `dvs_relative`, `dvs_through`).
+    DvsModeSet { deck: usize, mode: usize },
     // ---- performance pads ----
     /// Select the pad mode of a deck (0 hot cue, 1 roll, 2 slice, 3 keys, 4 saved loop).
     PadMode { deck: usize, mode: usize },
@@ -117,6 +120,34 @@ pub enum Action {
     PadModeNext { deck: usize },
     /// Performance pad `index` (0..8); what it does follows the deck's pad mode.
     Pad { deck: usize, index: usize },
+    // ---- stems ----
+    /// Stem fader (continuous); `stem` 0 vocals, 1 drums, 2 bass, 3 other.
+    StemGain { deck: usize, stem: usize },
+    /// Toggle a stem's mute.
+    StemMute { deck: usize, stem: usize },
+    /// Toggle a stem's solo.
+    StemSolo { deck: usize, stem: usize },
+    /// Toggle acapella (vocals only).
+    StemAcapella { deck: usize },
+    /// Toggle instrumental (everything but vocals).
+    StemInstrumental { deck: usize },
+    /// Filter knob on one stem (continuous; the centre is off); `stem` as for `StemGain`.
+    StemFilter { deck: usize, stem: usize },
+    /// Add or remove a stem from the stems FX slot `slot` (0..3) processes (a button; toggles).
+    StemFxRoute { deck: usize, slot: usize, stem: usize },
+    /// Every FX slot back to the whole signal and the stem filters off.
+    StemFxReset { deck: usize },
+    // ---- video decks ----
+    /// Video crossfader (used when the video mix is not linked to the audio crossfader).
+    VideoCrossfader,
+    /// Select the next video transition.
+    VideoTransition,
+    /// Show or hide the video output window.
+    VideoOutput,
+    /// Link the video mix to the audio crossfader, or give it its own fader.
+    VideoLink,
+    /// Show or hide the text overlay on the video output.
+    VideoOverlay,
     /// Mapping has no action (placeholder).
     None,
 }
@@ -142,6 +173,9 @@ impl Action {
                 | Action::FxMix { .. }
                 | Action::SamplerVolume
                 | Action::BrowseScroll
+                | Action::StemGain { .. }
+                | Action::StemFilter { .. }
+                | Action::VideoCrossfader
         )
     }
 
@@ -211,6 +245,11 @@ impl Action {
             "automix" => Action::Automix,
             "automix_skip" => Action::AutomixSkip,
             "dvs_mode" | "dvs" => Action::DvsMode { deck: d },
+            // Timecode control (DVS): direct mode buttons.
+            "dvs_internal" => Action::DvsModeSet { deck: d, mode: 0 },
+            "dvs_absolute" => Action::DvsModeSet { deck: d, mode: 1 },
+            "dvs_relative" => Action::DvsModeSet { deck: d, mode: 2 },
+            "dvs_through" => Action::DvsModeSet { deck: d, mode: 3 },
             "pad_mode" => Action::PadMode {
                 deck: d,
                 mode: (v as usize).saturating_sub(1).min(PAD_MODE_NAMES.len() - 1),
@@ -221,6 +260,33 @@ impl Action {
                 let mode = PAD_MODE_NAMES.iter().position(|m| other == format!("pad_mode_{m}"))?;
                 Action::PadMode { deck: d, mode }
             }
+            // ---- stems ----
+            "stem_acapella" | "acapella" => Action::StemAcapella { deck: d },
+            "stem_instrumental" | "instrumental" => Action::StemInstrumental { deck: d },
+            "stem_fx_reset" => Action::StemFxReset { deck: d },
+            other if other.starts_with("stem_") => {
+                // `stem_gain` / `stem_mute` / `stem_solo` with `index` 1-4, or the
+                // stem named in the action (`stem_mute_drums`).
+                let rest = &other["stem_".len()..];
+                let (kind, stem) = match rest.split_once('_') {
+                    Some((k, name)) => (k, STEM_NAMES.iter().position(|n| *n == name)?),
+                    None => (rest, i.min(STEM_NAMES.len() - 1)),
+                };
+                match kind {
+                    "gain" => Action::StemGain { deck: d, stem },
+                    "mute" => Action::StemMute { deck: d, stem },
+                    "solo" => Action::StemSolo { deck: d, stem },
+                    "filter" => Action::StemFilter { deck: d, stem },
+                    // `stem_fx_<stem>` with `index` = the FX slot (1-3).
+                    "fx" if rest.contains('_') => Action::StemFxRoute { deck: d, slot, stem },
+                    _ => return None,
+                }
+            }
+            "video_crossfader" => Action::VideoCrossfader,
+            "video_transition" => Action::VideoTransition,
+            "video_output" => Action::VideoOutput,
+            "video_link" => Action::VideoLink,
+            "video_overlay" => Action::VideoOverlay,
             "none" => Action::None,
             _ => return None,
         })
@@ -234,6 +300,9 @@ impl Action {
 
 /// Pad mode names as used in mapping files (`pad_mode_<name>`), in mode order.
 pub const PAD_MODE_NAMES: [&str; 5] = ["hot_cue", "roll", "slice", "keys", "saved_loop"];
+
+/// Stem names as used in mapping files (`stem_mute_<name>`), in stem order.
+pub const STEM_NAMES: [&str; 4] = ["vocals", "drums", "bass", "other"];
 
 /// An action together with the value that triggered it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -260,6 +329,21 @@ mod tests {
         assert_eq!(Action::parse("broadcast", None, None, None), Some(Action::Broadcast));
         assert_eq!(Action::parse("LIVE", None, None, None), Some(Action::Broadcast));
         assert!(!Action::Broadcast.is_continuous());
+    }
+
+    #[test]
+    fn video_actions_parse() {
+        assert_eq!(Action::parse("video_crossfader", None, None, None), Some(Action::VideoCrossfader));
+        assert!(Action::VideoCrossfader.is_continuous());
+        for (name, a) in [
+            ("video_transition", Action::VideoTransition),
+            ("video_output", Action::VideoOutput),
+            ("video_link", Action::VideoLink),
+            ("video_overlay", Action::VideoOverlay),
+        ] {
+            assert_eq!(Action::parse(name, None, None, None), Some(a));
+            assert!(!a.is_continuous());
+        }
     }
 
     #[test]
@@ -292,5 +376,43 @@ mod tests {
             Action::parse("hot_cue", Some(1), Some(1), None),
             Some(Action::HotCue { deck: 0, index: 0 })
         );
+    }
+
+    #[test]
+    fn parses_stem_effect_actions() {
+        assert_eq!(
+            Action::parse("stem_filter_bass", Some(2), None, None),
+            Some(Action::StemFilter { deck: 1, stem: 2 })
+        );
+        assert_eq!(
+            Action::parse("stem_fx_vocals", Some(1), Some(2), None),
+            Some(Action::StemFxRoute { deck: 0, slot: 1, stem: 0 })
+        );
+        assert_eq!(
+            Action::parse("stem_fx_reset", Some(3), None, None),
+            Some(Action::StemFxReset { deck: 2 })
+        );
+        assert!(Action::StemFilter { deck: 0, stem: 0 }.is_continuous());
+        assert!(!Action::StemFxRoute { deck: 0, slot: 0, stem: 0 }.is_continuous());
+    }
+
+    #[test]
+    fn parses_stem_actions() {
+        assert_eq!(
+            Action::parse("stem_gain", Some(2), Some(3), None),
+            Some(Action::StemGain { deck: 1, stem: 2 })
+        );
+        assert_eq!(
+            Action::parse("stem_mute_drums", Some(1), None, None),
+            Some(Action::StemMute { deck: 0, stem: 1 })
+        );
+        assert_eq!(
+            Action::parse("stem_solo", Some(1), Some(9), None),
+            Some(Action::StemSolo { deck: 0, stem: 3 })
+        );
+        assert_eq!(Action::parse("acapella", Some(2), None, None), Some(Action::StemAcapella { deck: 1 }));
+        assert_eq!(Action::parse("stem_mute_kazoo", Some(1), None, None), None);
+        assert!(Action::StemGain { deck: 0, stem: 0 }.is_continuous());
+        assert!(!Action::StemMute { deck: 0, stem: 0 }.is_continuous());
     }
 }

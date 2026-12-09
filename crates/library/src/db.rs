@@ -101,6 +101,29 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+-- Variable-tempo beat grids: the whole tempo map of tracks whose tempo moves (crate::tempo_maps).
+CREATE TABLE IF NOT EXISTS track_tempo_maps (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    data TEXT NOT NULL
+);
+-- Bars: which beat of a track's grid is beat 1, the beats per bar and the phrase phase
+-- (crate::tempo_maps). A track without a row reads as "first beat, 4/4, guessed".
+CREATE TABLE IF NOT EXISTS track_bars (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    beats_per_bar INTEGER NOT NULL DEFAULT 4,
+    bar_offset INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'guessed',
+    confidence REAL NOT NULL DEFAULT 0,
+    phrase_bars INTEGER NOT NULL DEFAULT 0,
+    phrase_offset INTEGER NOT NULL DEFAULT 0
+);
+-- Video decks: what the scanner found about a file's picture track (crate::video).
+CREATE TABLE IF NOT EXISTS track_video (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    has_video INTEGER NOT NULL DEFAULT 0,
+    decodable INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT ''
+);
 "#;
 
 /// The library database.
@@ -125,6 +148,8 @@ impl Library {
         }
         let conn = Connection::open(path)?;
         conn.execute_batch(SCHEMA)?;
+        crate::mix_points::init(&conn)?; // Automix mix points
+        crate::folders::migrate(&conn)?; // Library folders: missing tracks
         Ok(Self { conn })
     }
 
@@ -132,6 +157,8 @@ impl Library {
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
+        crate::mix_points::init(&conn)?; // Automix mix points
+        crate::folders::migrate(&conn)?; // Library folders: missing tracks
         Ok(Self { conn })
     }
 
@@ -150,7 +177,7 @@ impl Library {
         file_size: u64,
         mtime: i64,
     ) -> Result<(i64, bool)> {
-        let path_s = path.to_string_lossy().to_string();
+        let path_s = crate::folders::path_text(path);
         let existing: Option<(i64, i64, u64, bool)> = self
             .conn
             .query_row(
@@ -258,6 +285,15 @@ impl Library {
                 a.waveform.to_bytes()
             ],
         )?;
+        // Variable-tempo beat grids: the full map, unless an imported grid is protected.
+        if !self.grid_import_locked(id)? {
+            self.store_tempo_map(id, a.tempo_map.as_ref())?;
+            self.store_bars(id, a.bars.as_ref())?;
+        }
+        // Automix mix points (crate::mix_points): kept when the analysis has none.
+        if a.mix_points.is_some() {
+            self.set_mix_points(id, a.mix_points.as_ref())?;
+        }
         Ok(())
     }
 
@@ -326,7 +362,7 @@ impl Library {
         self.conn
             .query_row(
                 &format!("SELECT {} FROM tracks t WHERE path = ?1", TRACK_COLUMNS),
-                params![path.to_string_lossy().to_string()],
+                params![crate::folders::path_text(path)],
                 row_to_track,
             )
             .optional()
@@ -343,58 +379,9 @@ impl Library {
         Ok(blob.and_then(|b| WaveformSummary::from_bytes(&b)))
     }
 
-    /// Query tracks.
+    /// Query tracks (at most `q.limit`; [`Library::query_count`] says how many match in all).
     pub fn query(&self, q: &TrackQuery) -> Result<Vec<TrackRow>> {
-        let mut sql = format!("SELECT {} FROM tracks t", TRACK_COLUMNS);
-        let mut wheres: Vec<String> = Vec::new();
-        let mut args: Vec<rusqlite::types::Value> = Vec::new();
-        if let Some(pl) = q.playlist {
-            sql.push_str(" JOIN playlist_tracks pt ON pt.track_id = t.id");
-            wheres.push(format!("pt.playlist_id = ?{}", args.len() + 1));
-            args.push(pl.into());
-        }
-        let text = q.text.trim();
-        if !text.is_empty() {
-            for word in text.split_whitespace() {
-                let idx = args.len() + 1;
-                wheres.push(format!(
-                    "(t.title LIKE ?{idx} OR t.artist LIKE ?{idx} OR t.album LIKE ?{idx} OR t.genre LIKE ?{idx} OR t.comment LIKE ?{idx})"
-                ));
-                args.push(format!("%{}%", word.replace('%', "")).into());
-            }
-        }
-        if let Some(folder) = &q.folder {
-            wheres.push(format!("t.path LIKE ?{}", args.len() + 1));
-            args.push(format!("{}%", folder).into());
-        }
-        if let Some((lo, hi)) = q.bpm_range {
-            wheres.push(format!("t.bpm BETWEEN ?{} AND ?{}", args.len() + 1, args.len() + 2));
-            args.push((lo as f64).into());
-            args.push((hi as f64).into());
-        }
-        if let Some(k) = q.compatible_key {
-            // Same Camelot number ±1 with the same mode, or the same number in the other mode.
-            let n = camelot_num(&k);
-            let minus = (n - 2).rem_euclid(12) + 1;
-            let plus = n % 12 + 1;
-            wheres.push(format!(
-                "((t.key_minor = ?{a} AND t.key_camelot_num IN (?{b}, ?{c}, ?{d})) OR (t.key_minor = ?{e} AND t.key_camelot_num = ?{b}))",
-                a = args.len() + 1,
-                b = args.len() + 2,
-                c = args.len() + 3,
-                d = args.len() + 4,
-                e = args.len() + 5
-            ));
-            args.push((k.minor as i64).into());
-            args.push(n.into());
-            args.push(minus.into());
-            args.push(plus.into());
-            args.push(((!k.minor) as i64).into());
-        }
-        if !wheres.is_empty() {
-            sql.push_str(" WHERE ");
-            sql.push_str(&wheres.join(" AND "));
-        }
+        let (mut sql, args) = query_filter(q, &format!("SELECT {} FROM tracks t", TRACK_COLUMNS));
         let order = if q.playlist.is_some() && q.sort == SortBy::Added && !q.descending {
             "pt.position ASC".to_string()
         } else {
@@ -407,11 +394,18 @@ impl Library {
         };
         sql.push_str(" ORDER BY ");
         sql.push_str(&order);
-        sql.push_str(&format!(" LIMIT {}", q.limit.max(1)));
+        sql.push_str(&format!(" LIMIT {}", q.limit.clamp(1, i64::MAX as usize)));
 
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), row_to_track)?;
         Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    /// How many tracks match `q`, without its limit.
+    pub fn query_count(&self, q: &TrackQuery) -> Result<u64> {
+        let (sql, args) = query_filter(q, "SELECT COUNT(*) FROM tracks t");
+        let n: i64 = self.conn.query_row(&sql, rusqlite::params_from_iter(args.iter()), |r| r.get(0))?;
+        Ok(n.max(0) as u64)
     }
 
     /// Total number of tracks.
@@ -421,8 +415,9 @@ impl Library {
 
     /// Tracks that still need analysis: `(id, path)`.
     pub fn unanalyzed(&self) -> Result<Vec<(i64, String)>> {
-        let mut stmt =
-            self.conn.prepare("SELECT id, path FROM tracks WHERE analyzed = 0 ORDER BY added DESC")?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, path FROM tracks WHERE analyzed = 0 AND missing = 0 ORDER BY added DESC")?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
@@ -431,23 +426,6 @@ impl Library {
     pub fn remove_track(&mut self, id: i64) -> Result<()> {
         self.conn.execute("DELETE FROM tracks WHERE id = ?1", params![id])?;
         Ok(())
-    }
-
-    /// Remove tracks whose files no longer exist. Returns the number removed.
-    pub fn remove_missing(&mut self) -> Result<usize> {
-        let paths: Vec<(i64, String)> = {
-            let mut stmt = self.conn.prepare("SELECT id, path FROM tracks")?;
-            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            rows.filter_map(|r| r.ok()).collect()
-        };
-        let mut removed = 0;
-        for (id, p) in paths {
-            if !Path::new(&p).exists() {
-                self.remove_track(id)?;
-                removed += 1;
-            }
-        }
-        Ok(removed)
     }
 
     // ------------------------------------------------------------------
@@ -557,15 +535,14 @@ impl Library {
     pub fn add_root(&mut self, path: &Path) -> Result<()> {
         self.conn.execute(
             "INSERT OR IGNORE INTO roots (path) VALUES (?1)",
-            params![path.to_string_lossy().to_string()],
+            params![crate::folders::path_text(path)],
         )?;
         Ok(())
     }
 
     /// Remove a root folder (tracks are kept).
     pub fn remove_root(&mut self, path: &Path) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM roots WHERE path = ?1", params![path.to_string_lossy().to_string()])?;
+        self.conn.execute("DELETE FROM roots WHERE path = ?1", params![crate::folders::path_text(path)])?;
         Ok(())
     }
 
@@ -595,10 +572,72 @@ impl Library {
     }
 }
 
+/// The FROM/JOIN/WHERE part of a track query after `select`, and its parameters.
+fn query_filter(q: &TrackQuery, select: &str) -> (String, Vec<rusqlite::types::Value>) {
+    let mut sql = select.to_string();
+    let mut wheres: Vec<String> = Vec::new();
+    let mut args: Vec<rusqlite::types::Value> = Vec::new();
+    if let Some(pl) = q.playlist {
+        sql.push_str(" JOIN playlist_tracks pt ON pt.track_id = t.id");
+        wheres.push(format!("pt.playlist_id = ?{}", args.len() + 1));
+        args.push(pl.into());
+    }
+    let text = q.text.trim();
+    if !text.is_empty() {
+        for word in text.split_whitespace() {
+            let idx = args.len() + 1;
+            wheres.push(format!(
+                "(t.title LIKE ?{idx} OR t.artist LIKE ?{idx} OR t.album LIKE ?{idx} OR t.genre LIKE ?{idx} OR t.comment LIKE ?{idx})"
+            ));
+            args.push(format!("%{}%", word.replace('%', "")).into());
+        }
+    }
+    // Library folders: everything under the folder (a text range on the path index), not a LIKE
+    // pattern, so `_` and `%` in folder names and sibling folders sharing a prefix do not match.
+    if let Some(folder) = &q.folder {
+        let (lo, hi) = crate::folders::under(folder);
+        wheres.push(format!("t.path >= ?{} AND t.path < ?{}", args.len() + 1, args.len() + 2));
+        args.push(lo.into());
+        args.push(hi.into());
+    }
+    if q.only_missing {
+        wheres.push("t.missing = 1".to_string());
+    }
+    if let Some((lo, hi)) = q.bpm_range {
+        wheres.push(format!("t.bpm BETWEEN ?{} AND ?{}", args.len() + 1, args.len() + 2));
+        args.push((lo as f64).into());
+        args.push((hi as f64).into());
+    }
+    if let Some(k) = q.compatible_key {
+        // Same Camelot number ±1 with the same mode, or the same number in the other mode.
+        let n = camelot_num(&k);
+        let minus = (n - 2).rem_euclid(12) + 1;
+        let plus = n % 12 + 1;
+        wheres.push(format!(
+            "((t.key_minor = ?{a} AND t.key_camelot_num IN (?{b}, ?{c}, ?{d})) OR (t.key_minor = ?{e} AND t.key_camelot_num = ?{b}))",
+            a = args.len() + 1,
+            b = args.len() + 2,
+            c = args.len() + 3,
+            d = args.len() + 4,
+            e = args.len() + 5
+        ));
+        args.push((k.minor as i64).into());
+        args.push(n.into());
+        args.push(minus.into());
+        args.push(plus.into());
+        args.push(((!k.minor) as i64).into());
+    }
+    if !wheres.is_empty() {
+        sql.push_str(" WHERE ");
+        sql.push_str(&wheres.join(" AND "));
+    }
+    (sql, args)
+}
+
 pub(crate) const TRACK_COLUMNS: &str =
     "t.id, t.path, t.title, t.artist, t.album, t.genre, t.year, t.duration, t.bpm,
     t.key_root, t.key_minor, t.gain_db, t.first_beat, t.rating, t.play_count, t.last_played, t.added,
-    t.analyzed, t.file_size, t.mtime, t.bitrate, t.comment, t.color";
+    t.analyzed, t.file_size, t.mtime, t.bitrate, t.comment, t.color, t.missing";
 
 pub(crate) fn row_to_track(r: &Row<'_>) -> rusqlite::Result<TrackRow> {
     let key_root: Option<i64> = r.get(9)?;
@@ -630,6 +669,7 @@ pub(crate) fn row_to_track(r: &Row<'_>) -> rusqlite::Result<TrackRow> {
         bitrate_kbps: r.get::<_, Option<i64>>(20)?.map(|b| b as u32),
         comment: r.get(21)?,
         color: r.get::<_, i64>(22)? as u32,
+        missing: r.get::<_, i64>(23)? != 0,
     })
 }
 

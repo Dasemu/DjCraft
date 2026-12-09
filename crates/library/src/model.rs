@@ -50,6 +50,10 @@ pub struct TrackRow {
     pub comment: String,
     /// Colour tag 0xRRGGBB (0 = none).
     pub color: u32,
+    /// Library folders: the file was not found at the last scan of its folder (the row and
+    /// everything attached to it are kept; see `docs/LIBRARY.md`).
+    #[serde(default)]
+    pub missing: bool,
 }
 
 impl TrackRow {
@@ -180,6 +184,15 @@ pub struct TrackQuery {
     pub descending: bool,
     /// Max rows.
     pub limit: usize,
+    /// Library folders: only tracks whose file is missing.
+    #[serde(default)]
+    pub only_missing: bool,
+}
+
+impl TrackQuery {
+    /// Most rows the browser lists at once (the default `limit`). A bigger collection is listed
+    /// up to this many rows and the browser says how many match in all.
+    pub const ROW_CAP: usize = 100_000;
 }
 
 impl Default for TrackQuery {
@@ -192,7 +205,8 @@ impl Default for TrackQuery {
             compatible_key: None,
             sort: SortBy::Artist,
             descending: false,
-            limit: 5000,
+            limit: Self::ROW_CAP,
+            only_missing: false,
         }
     }
 }

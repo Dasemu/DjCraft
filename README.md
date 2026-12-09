@@ -45,31 +45,70 @@ Echo (tempo-synced), Flanger, Phaser, Reverb, BitCrusher, Gate (tempo-synced), L
 **Analysis** — automatic BPM + beat grid, musical key with **Camelot** notation, loudness-based auto gain,
 colour waveform; runs multi-threaded in the background while you play
 
-**Library** — SQLite database, folder scanning with tag reading (MP3/AAC/FLAC/OGG/WAV/AIFF/Opus),
+**Library** — SQLite database, folder scanning with tag reading (MP3/AAC/FLAC/OGG/WAV/AIFF/Opus/AC-3),
 playlists, history, ratings, instant search, **key-compatible** and **±BPM** filters, drag & drop to decks,
-cue points persist per track
+cue points persist per track. Library folders are checked again at start-up and every 15 minutes, only
+changed files are read, files that disappear are kept and marked missing (an unplugged drive loses nothing),
+and moved files keep their cues and playlists. See [docs/LIBRARY.md](docs/LIBRARY.md)
 
 **Control** — comprehensive keyboard shortcuts, **MIDI learn**, human-readable TOML mappings,
 generic 2-deck mapping included
 
 **Recording** — master bus to 32-bit float WAV, lock-free tap, never glitches the output
 
-**Performance** — beat grid editor with tap tempo, memory cues and saved loops with labels and colours,
+**Performance** — beat grid editor with tap tempo, **variable-tempo grids** for live recordings and tracks
+that drift (sync, loops and quantise follow the real beats), **bar detection** (loops, jumps and automix
+snap to bar lines when the downbeat is known), memory cues and saved loops with labels and colours,
 pad modes (hot cue, roll, slice, keys, saved loops). See [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
 **Queue and automix** — a prepare list, and automix with smooth, cut, fade and bass-swap transitions.
+Automix finds each track's mix points (skips silent heads and tails, finds fade-outs, starts on a bar),
+syncs tempo only within a set range (half and double tempo included), picks matching tracks by key, tempo
+and loudness when the queue runs dry, and plays a whole playlist with one click.
 See [docs/AUTOMIX.md](docs/AUTOMIX.md)
 
 **Library tools** — smart playlists, import from Rekordbox XML, iTunes XML, Serato crates and M3U, M3U8
 export. See [docs/LIBRARY.md](docs/LIBRARY.md)
 
-**Live streaming** — the master bus to an Icecast server as Ogg Vorbis, with reconnect and now-playing
-metadata. See [docs/BROADCAST.md](docs/BROADCAST.md)
+**Live streaming** — the master bus to an Icecast server as Ogg Vorbis, Ogg Opus or MP3, over TLS if the
+server offers it, with reconnect and now-playing metadata. See [docs/BROADCAST.md](docs/BROADCAST.md)
 
 **Timecode control (DVS)** — drive a deck from a timecode record (relative mode), or pass a turntable
-through the mixer. See [docs/DVS.md](docs/DVS.md)
+through the mixer. Absolute mode (needle position) works with DjCraft's own openly specified timecode
+signal, which the app (Settings) or `djcraft-cli timecode generate` writes for burning or cutting; the input may run at another
+sample rate and on another device's clock. See [docs/DVS.md](docs/DVS.md)
 
 **Controller feedback** — LEDs and meters follow the software over MIDI output
+
+**HID controllers** — controllers that speak HID instead of MIDI, with TOML mappings, learn and LED
+output. Linux only for now; Windows and macOS say so instead of showing an empty list. See
+[docs/HID.md](docs/HID.md)
+
+**Stems** — vocals, drums, bass and other separated on load, with per-stem gain, mute and solo and
+one-press acapella / instrumental, and **per-stem effects**: route any FX slot to chosen stems only and
+filter each stem. The separation is signal processing, not a neural model, so expect
+bleed between stems. See [docs/STEMS.md](docs/STEMS.md)
+
+**Plugin effects** — CLAP effect plugins in any FX slot; a plugin that fails is bypassed, not fatal.
+See [docs/PLUGINS.md](docs/PLUGINS.md)
+
+**Video decks** — load music videos (MP4, MOV, MKV, WebM with H.264, VP8, VP9, AV1 or Motion JPEG) on
+any deck; the picture follows the deck's audio through tempo changes, loops and scratching. A video
+mixer with cut, fade, wipe, pattern and on-the-beat transitions, keys, overlay text and synced lyrics
+(`.lrc`) drives a second output window. See [docs/VIDEO.md](docs/VIDEO.md)
+
+**Themes and layout** — dark, club, light and colour-blind themes built in, and your own as TOML files with
+live reload: colours, sizes and fonts are all tokens. The interface scales from 80 % to 200 % and the layout
+adapts to the window, from 1024×640 to 4K, folding deck rows behind tabs when space runs out. See [docs/THEMES.md](docs/THEMES.md)
+
+**Accessibility** — every control has a name, role and value for screen readers, works from the keyboard
+and shows a focus ring; changes are announced. Not yet tested with a real screen reader. See
+[docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
+
+**Automation** — every action is a registered command: run scripted mixes headless with
+`djcraft-cli run`, drive the app over a local control channel, or connect an agent through
+`djcraft-cli mcp` with file access confined to the folders you name. See
+[docs/automation.md](docs/automation.md)
 
 ## Install
 
@@ -86,7 +125,7 @@ cargo build --release
 ./target/release/djcraft-cli      # analyse tracks and manage the library without the GUI
 ```
 
-Requirements: Rust 1.85+. On Linux also `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
+Requirements: Rust 1.95+. On Linux also `libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libgtk-3-dev`
 (Debian/Ubuntu names). Windows and macOS need nothing beyond the Rust toolchain. See [docs/development.md](docs/development.md).
 
 ```bash

@@ -2,6 +2,7 @@
 
 use crate::track::Track;
 use djcraft_dsp::effects::FxKind;
+use djcraft_dsp::plugin::PluginEffect;
 use djcraft_dsp::util::CrossfaderCurve;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -72,10 +73,10 @@ pub enum Command {
     SetMaster(DeckId),
     /// Align phase to the master deck without changing tempo.
     PhaseAlign(DeckId),
-    /// Override the deck BPM (manual tap / edit).
-    SetBpm(DeckId, f64),
-    /// Move the beat grid anchor to the current position.
-    SetGridAnchorHere(DeckId),
+    // ---- variable-tempo beat grids ----
+    /// Replace the deck's beat grid with one built off the audio thread (grid edits, re-analysis;
+    /// `None` removes it). The previous grid comes back through the grid garbage queue.
+    SetGrid(DeckId, Option<Arc<djcraft_analysis::TempoMap>>),
 
     // ---- cues / loops ----------------------------------------------------
     /// Set the main cue point at the current position.
@@ -105,13 +106,7 @@ pub enum Command {
     /// Enable/disable quantise for cues and loops.
     SetQuantize(DeckId, bool),
 
-    // ---- performance pads / grid -----------------------------------------
-    /// Shift the beat grid anchor by a signed number of frames (grid nudge).
-    ShiftGrid(DeckId, f64),
-    /// Multiply the grid BPM (2.0 = double, 0.5 = halve), keeping the anchor.
-    ScaleBpm(DeckId, f64),
-    /// Add a signed amount to the grid BPM (fine adjust), keeping the anchor.
-    AdjustBpm(DeckId, f64),
+    // ---- performance pads ------------------------------------------------
     /// Recall a saved loop `(start, end)` in frames: activate it, jumping in
     /// (phase-preserving when quantised) if the playhead is outside. Recalling the
     /// loop that is already active exits it.
@@ -164,6 +159,19 @@ pub enum Command {
     /// Set a slot's dry/wet.
     FxMix(FxTarget, usize, f32),
 
+    // ---- hosted plugins (CLAP) -------------------------------------------
+    /// Put a hosted plugin, created and activated off the audio thread, in an effect slot. It
+    /// replaces the built-in effect until unloaded; the previous plugin (if any) comes back through
+    /// [`crate::EngineHandle::collect_plugin_garbage`].
+    FxLoadPlugin(FxTarget, usize, Box<dyn PluginEffect>),
+    /// Remove a slot's hosted plugin (it comes back through the plugin garbage queue); the slot
+    /// returns to its built-in effect.
+    FxUnloadPlugin(FxTarget, usize),
+    /// Set a hosted plugin's parameter (the plugin's own id and value).
+    FxPluginParam(FxTarget, usize, u32, f64),
+    /// Clear a slot's plugin failure (after an error) and run the plugin again.
+    FxPluginRetry(FxTarget, usize),
+
     // ---- sampler ---------------------------------------------------------
     /// Load a sample into a pad.
     SamplerLoad(usize, Arc<Track>),
@@ -193,6 +201,23 @@ pub enum Command {
     CycleDvsMode(DeckId),
     /// Timecode, input routing and pitch settings for a deck.
     SetDvsConfig(DeckId, crate::dvs::DvsDeckConfig),
+
+    // ---- stems ----
+    /// Stem fader gain 0..1.
+    SetStemGain(DeckId, crate::stems::Stem, f32),
+    /// Mute a stem.
+    SetStemMute(DeckId, crate::stems::Stem, bool),
+    /// Solo a stem (any solo silences the stems that are not soloed).
+    SetStemSolo(DeckId, crate::stems::Stem, bool),
+    /// Acapella / instrumental toggles and reset.
+    StemShortcut(DeckId, crate::stems::StemShortcut),
+    // ---- per-stem effects ----
+    /// Route an FX slot to a set of stems (bit `i` = stem index `i`; 0 or 15 = the whole signal).
+    SetStemFxRouting(DeckId, u8, u8),
+    /// Filter knob on one stem (−1..1; 0 = off).
+    SetStemFilter(DeckId, crate::stems::Stem, f32),
+    /// Routing back to "all" and stem filters off.
+    ResetStemFx(DeckId),
 
     // ---- misc ------------------------------------------------------------
     /// Stop everything (panic button).

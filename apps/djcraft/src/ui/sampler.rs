@@ -1,23 +1,30 @@
 //! Sampler pads UI.
 
+use super::a11y::{self, Named};
+use super::theme::hot_cue_colors;
 use super::{theme, widgets};
-use crate::app::{DjCraftApp, HOT_CUE_COLORS};
-use djcraft_engine::{Command, NUM_SAMPLER_PADS};
+use crate::app::DjCraftApp;
+use djcraft_engine::NUM_SAMPLER_PADS;
+use djcraft_i18n::{tr, trf};
 use egui::{RichText, Vec2};
+use serde_json::json;
 use std::sync::atomic::Ordering;
 
 pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("SAMPLER").strong().color(theme::ACCENT));
+        ui.label(RichText::new(tr("SAMPLER")).strong().color(theme::tokens().accent));
         let mut v = app.mixer.sampler_vol;
-        if widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, "Vol", 26.0).changed() {
-            app.mixer.sampler_vol = v;
-            app.send(Command::SamplerMasterVolume(v));
+        let r = widgets::knob(ui, &mut v, 0.0, 1.0, 0.8, tr("Vol"), 26.0);
+        a11y::slider(&r, &a11y::percent(tr("Vol: sampler volume"), v));
+        if r.changed() {
+            app.run("sampler.volume.set", json!({"value": v}));
         }
         ui.label(
-            RichText::new("Click a pad to play · right-click to load/stop · drag a library track onto a pad")
-                .small()
-                .color(theme::DIM),
+            RichText::new(tr(
+                "Click a pad to play · right-click to load/stop · drag a library track onto a pad",
+            ))
+            .small()
+            .color(theme::tokens().dim),
         );
     });
     let cols = 4;
@@ -37,45 +44,58 @@ pub fn panel(app: &mut DjCraftApp, ui: &mut egui::Ui) {
                     n.clone()
                 }
             } else {
-                format!("Pad {}", i + 1)
+                trf!("Pad {pad}", pad = i + 1)
             };
-            let color = HOT_CUE_COLORS[i % HOT_CUE_COLORS.len()];
+            let colors = hot_cue_colors();
+            let color = colors[i % colors.len()];
             let r = widgets::pad(ui, &name, color, playing, Vec2::new(w, 36.0));
+            let full = if loaded {
+                trf!("{name}: sampler pad {pad}", name = app.pads[i].name, pad = i + 1)
+            } else {
+                trf!("{name}: empty sampler pad, press to load a sample", name = name)
+            };
+            a11y::toggle(&r, &full, playing);
+            a11y::describe(&r, tr("Shift+F10: menu (load, stop, loop, volume)"));
             if r.clicked() {
                 if loaded {
-                    app.send(Command::SamplerTrigger(i));
+                    app.run("sampler.pad.trigger", json!({"pad": i + 1}));
                 } else if let Some(p) = rfd::FileDialog::new()
-                    .add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a", "aif", "aiff"])
+                    .add_filter(tr("Audio"), &["wav", "mp3", "flac", "ogg", "m4a", "aif", "aiff"])
                     .pick_file()
                 {
-                    app.load_sample(i, &p);
+                    app.run("sampler.pad.load", json!({"pad": i + 1, "path": super::dispatch::path_arg(&p)}));
                 }
             }
-            r.context_menu(|ui| {
-                if ui.button("Load sample…").clicked() {
+            a11y::context_menu(ui, &r, &mut |ui| {
+                if ui.button(tr("Load sample…")).clicked() {
                     if let Some(p) = rfd::FileDialog::new().pick_file() {
-                        app.load_sample(i, &p);
+                        app.run(
+                            "sampler.pad.load",
+                            json!({"pad": i + 1, "path": super::dispatch::path_arg(&p)}),
+                        );
                     }
                     ui.close_menu();
                 }
-                if ui.button("Stop").clicked() {
-                    app.send(Command::SamplerStop(i));
+                if ui.button(tr("Stop")).clicked() {
+                    app.run("sampler.pad.stop", json!({"pad": i + 1}));
                     ui.close_menu();
                 }
                 let mut looped = app.pads[i].looped;
-                if ui.checkbox(&mut looped, "Loop").changed() {
-                    app.pads[i].looped = looped;
-                    app.send(Command::SamplerLoop(i, looped));
+                if ui.checkbox(&mut looped, tr("Loop")).changed() {
+                    app.run("sampler.pad.loop", json!({"pad": i + 1, "on": looped}));
                 }
                 let mut vol = app.pads[i].volume;
-                if ui.add(egui::Slider::new(&mut vol, 0.0..=1.0).text("Volume")).changed() {
-                    app.pads[i].volume = vol;
-                    app.send(Command::SamplerVolume(i, vol));
+                if ui
+                    .add(egui::Slider::new(&mut vol, 0.0..=1.0).text(tr("Volume")))
+                    .labelled(&trf!("Volume, sampler pad {pad}", pad = i + 1))
+                    .changed()
+                {
+                    app.run("sampler.pad.volume", json!({"pad": i + 1, "value": vol}));
                 }
             });
             if let Some(id) = r.dnd_release_payload::<i64>() {
                 if let Some(row) = app.browser.rows.iter().find(|t| t.id == *id).cloned() {
-                    app.load_sample(i, std::path::Path::new(&row.path));
+                    app.run("sampler.pad.load", json!({"pad": i + 1, "path": row.path}));
                 }
             }
             if (i + 1) % cols == 0 {

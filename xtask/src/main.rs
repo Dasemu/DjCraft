@@ -1,3 +1,11 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! Repository tasks, run as `cargo xtask <task>`.
 //!
 //! * `ci`: everything the pull-request gate runs (fmt, clippy, tests, assets, layers, licences)
@@ -21,10 +29,18 @@ use std::process::{Command, ExitCode};
 const LAYERS: &[(&str, u8)] = &[
     ("djcraft-dsp", 0),
     ("djcraft-midi", 0),
+    ("djcraft-i18n", 0), // interface text and translations
+    ("djcraft-hid", 1),  // HID controllers
     ("djcraft-analysis", 1),
+    // Hosted plugins (CLAP): the FFI host, and the test plugin its tests load (never shipped).
+    ("djcraft-clap-host", 1),
+    ("djcraft-clap-test-plugin", 0),
+    // Video decks.
+    ("djcraft-video", 1),
     ("djcraft-broadcast", 2),
     ("djcraft-engine", 2),
     ("djcraft-library", 2),
+    ("djcraft-session", 3),
     ("djcraft-cli", 5),
     ("djcraft", 6),
 ];

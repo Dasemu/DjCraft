@@ -20,8 +20,10 @@ pub const MIN_BPM: f32 = 60.0;
 /// Highest tempo considered.
 pub const MAX_BPM: f32 = 200.0;
 
-const FFT_SIZE: usize = 1024;
-const HOP: usize = 512;
+/// STFT size of the onset envelope.
+pub(crate) const FFT_SIZE: usize = 1024;
+/// Hop of the onset envelope (one envelope frame per `HOP` samples).
+pub(crate) const HOP: usize = 512;
 
 /// Result of tempo detection.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -95,6 +97,12 @@ pub fn onset_envelope(mono: &[f32], sample_rate: u32) -> (Vec<f32>, f32) {
 /// Detect tempo and beat phase of a mono signal.
 pub fn detect(mono: &[f32], sample_rate: u32) -> BpmResult {
     let (env, fps) = onset_envelope(mono, sample_rate);
+    detect_from_envelope(&env, fps, sample_rate)
+}
+
+/// [`detect`] on an onset envelope from [`onset_envelope`] (so callers that need the envelope
+/// for more analysis compute it once).
+pub fn detect_from_envelope(env: &[f32], fps: f32, sample_rate: u32) -> BpmResult {
     if env.len() < (fps * 4.0) as usize {
         return BpmResult::default();
     }
@@ -163,7 +171,7 @@ pub fn detect(mono: &[f32], sample_rate: u32) -> BpmResult {
     let confidence = ((acf[best_lag] - mean_acf) / (acf[best_lag].abs() + 1e-6)).clamp(0.0, 1.0);
 
     // --- Fine refinement on a rigid grid --------------------------------------
-    let (bpm, phase_frames) = refine_grid(&env, fps, coarse_bpm);
+    let (bpm, phase_frames) = refine_grid(env, fps, coarse_bpm);
 
     // Fold to the DJ-friendly 70..=180 range.
     let mut bpm = bpm;

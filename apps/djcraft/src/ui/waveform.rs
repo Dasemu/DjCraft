@@ -1,16 +1,19 @@
 //! Waveform rendering: scrolling detail view and full-track overview.
 
-use super::theme;
-use crate::app::HOT_CUE_COLORS;
-use djcraft_analysis::WaveformSummary;
+use super::theme::hot_cue_colors;
+use super::{a11y, fmt_time, theme};
+use djcraft_analysis::{TempoMap, WaveformSummary};
+use djcraft_i18n::{tr, trf};
 use egui::{Color32, CornerRadius, Pos2, Rect, Stroke, Ui};
 
 pub struct WaveMarkers {
     pub cue: Option<f64>,
     pub hot_cues: Vec<Option<f64>>,
     pub loop_region: Option<(f64, f64)>,
-    pub grid_anchor: Option<f64>,
-    pub bpm: f64,
+    /// The deck's beat grid (constant or variable).
+    pub grid: Option<std::sync::Arc<TempoMap>>,
+    /// Mark the grid's anchors (while the grid editor is open).
+    pub show_anchors: bool,
     pub slip_position: Option<f64>,
     /// Per hot cue colour (parallel to `hot_cues`; falls back to the pad colour).
     pub hot_cue_colors: Vec<Color32>,
@@ -22,7 +25,8 @@ pub struct WaveMarkers {
 
 impl WaveMarkers {
     fn cue_color(&self, i: usize) -> Color32 {
-        self.hot_cue_colors.get(i).copied().unwrap_or(HOT_CUE_COLORS[i % HOT_CUE_COLORS.len()])
+        let defaults = hot_cue_colors();
+        self.hot_cue_colors.get(i).copied().unwrap_or(defaults[i % defaults.len()])
     }
 }
 
@@ -39,7 +43,7 @@ pub fn scrolling(
     markers: &WaveMarkers,
 ) {
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, CornerRadius::same(4), Color32::from_rgb(0x0b, 0x0c, 0x10));
+    painter.rect_filled(rect, CornerRadius::same(theme::tokens().radius_md), theme::tokens().wave_bg);
     let Some(wave) = wave else {
         return;
     };
@@ -62,11 +66,7 @@ pub fn scrolling(
                 Pos2::new(x1.min(rect.right()), rect.bottom()),
             );
             if r.width() > 0.0 {
-                painter.rect_filled(
-                    r,
-                    CornerRadius::ZERO,
-                    Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 36),
-                );
+                painter.rect_filled(r, CornerRadius::ZERO, theme::with_alpha(theme::tokens().wave_loop, 36));
             }
         }
     }
@@ -92,7 +92,11 @@ pub fn scrolling(
         let mi_h = mi as f32 / 255.0 * half_h;
         let hi_h = hi as f32 / 255.0 * half_h;
         // Draw tallest first so smaller bands overlay.
-        let mut bands = [(lo_h, theme::WAVE_LOW), (mi_h, theme::WAVE_MID), (hi_h, theme::WAVE_HIGH)];
+        let mut bands = [
+            (lo_h, theme::tokens().wave_low),
+            (mi_h, theme::tokens().wave_mid),
+            (hi_h, theme::tokens().wave_high),
+        ];
         bands.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         for (h, c) in bands {
             if h < 0.5 {
@@ -107,30 +111,52 @@ pub fn scrolling(
         b = end;
     }
 
-    // Beat grid.
-    if markers.bpm > 0.0 {
-        if let Some(anchor) = markers.grid_anchor {
-            let beat = 60.0 / markers.bpm;
-            let first = ((t0 - anchor) / beat).floor() as i64;
-            let last = (((t0 + window_secs) - anchor) / beat).ceil() as i64;
-            if (last - first) < 400 {
-                for k in first..=last {
-                    let t = anchor + k as f64 * beat;
-                    let x = rect.left() + ((t - t0) * px_per_sec) as f32;
-                    if x < rect.left() || x > rect.right() {
-                        continue;
-                    }
-                    let downbeat = k.rem_euclid(4) == 0;
-                    let (c, h) = if downbeat {
-                        (Color32::from_rgba_unmultiplied(255, 255, 255, 140), rect.height())
-                    } else {
-                        (Color32::from_rgba_unmultiplied(255, 255, 255, 50), rect.height() * 0.5)
-                    };
-                    painter.line_segment(
-                        [Pos2::new(x, mid_y - h / 2.0), Pos2::new(x, mid_y + h / 2.0)],
-                        Stroke::new(1.0_f32, c),
-                    );
+    // Beat grid: the real beat positions of the tempo map (a variable grid's beats are not
+    // evenly spaced).
+    if let Some(grid) = markers.grid.as_deref() {
+        let first = grid.beat_at(t0).floor() as i64;
+        let last = grid.beat_at(t0 + window_secs).ceil() as i64;
+        let mut seg = 0usize;
+        if (last - first) < 400 {
+            for k in first..=last {
+                let t = grid.secs_of_beat_hinted(k as f64, &mut seg);
+                let x = rect.left() + ((t - t0) * px_per_sec) as f32;
+                if x < rect.left() || x > rect.right() {
+                    continue;
                 }
+                let downbeat = grid.is_downbeat(k);
+                let (c, h) = if downbeat {
+                    (theme::with_alpha(theme::tokens().wave_beat, 140), rect.height())
+                } else {
+                    (theme::with_alpha(theme::tokens().wave_beat, 50), rect.height() * 0.5)
+                };
+                painter.line_segment(
+                    [Pos2::new(x, mid_y - h / 2.0), Pos2::new(x, mid_y + h / 2.0)],
+                    Stroke::new(1.0_f32, c),
+                );
+            }
+        }
+        // Anchors (grid editor open): a line with a flag at the top.
+        if markers.show_anchors {
+            let c = theme::tokens().warn;
+            for a in grid.anchors() {
+                let x = rect.left() + ((a.secs - t0) * px_per_sec) as f32;
+                if x < rect.left() || x > rect.right() {
+                    continue;
+                }
+                painter.line_segment(
+                    [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
+                    Stroke::new(0.75 * theme::tokens().stroke_medium, theme::with_alpha(c, 200)),
+                );
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        Pos2::new(x, rect.top()),
+                        Pos2::new(x + 7.0, rect.top() + 4.0),
+                        Pos2::new(x, rect.top() + 8.0),
+                    ],
+                    c,
+                    Stroke::NONE,
+                ));
             }
         }
     }
@@ -146,14 +172,14 @@ pub fn scrolling(
             Pos2::new(x0.max(rect.left()), rect.bottom() - 5.0),
             Pos2::new(x1.min(rect.right()), rect.bottom()),
         );
-        painter.rect_filled(band, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 90));
+        painter.rect_filled(band, CornerRadius::ZERO, theme::with_alpha(theme::tokens().wave_loop, 90));
         if !label.is_empty() && x0 >= rect.left() {
             painter.text(
                 Pos2::new(x0 + 3.0, rect.bottom() - 7.0),
                 egui::Align2::LEFT_BOTTOM,
                 label,
-                egui::FontId::proportional(9.0),
-                Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 200),
+                theme::font(theme::tokens().font_tiny),
+                theme::with_alpha(theme::tokens().wave_loop, 200),
             );
         }
     }
@@ -164,11 +190,17 @@ pub fn scrolling(
         if x >= rect.left() && x <= rect.right() {
             painter.line_segment(
                 [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                Stroke::new(2.0_f32, color),
+                Stroke::new(theme::tokens().stroke_medium, color),
             );
             painter.rect_filled(
-                Rect::from_min_size(Pos2::new(x, rect.top()), egui::vec2(14.0, 12.0)),
-                CornerRadius::same(2),
+                Rect::from_min_size(
+                    Pos2::new(x, rect.top()),
+                    egui::vec2(
+                        theme::tokens().fader_handle,
+                        theme::tokens().fader_handle - theme::tokens().space_xs,
+                    ),
+                ),
+                CornerRadius::same(theme::tokens().radius_xs),
                 color,
             );
             if let Some(l) = label {
@@ -176,24 +208,28 @@ pub fn scrolling(
                     Pos2::new(x + 7.0, rect.top() + 6.0),
                     egui::Align2::CENTER_CENTER,
                     l,
-                    egui::FontId::proportional(9.0),
-                    Color32::BLACK,
+                    theme::font(theme::tokens().font_tiny),
+                    theme::readable_on(color),
                 );
             }
             if !name.is_empty() {
                 let galley =
-                    painter.layout_no_wrap(name.to_string(), egui::FontId::proportional(10.0), color);
+                    painter.layout_no_wrap(name.to_string(), theme::font(theme::tokens().font_small), color);
                 let bg = Rect::from_min_size(
                     Pos2::new(x + 15.0, rect.top()),
-                    galley.size() + egui::vec2(4.0, 0.0),
+                    galley.size() + egui::vec2(theme::tokens().space_sm, 0.0),
                 );
-                painter.rect_filled(bg, CornerRadius::same(2), Color32::from_rgba_unmultiplied(0, 0, 0, 160));
+                painter.rect_filled(
+                    bg,
+                    CornerRadius::same(theme::tokens().radius_xs),
+                    theme::with_alpha(theme::tokens().wave_scrim, 160),
+                );
                 painter.galley(Pos2::new(x + 17.0, rect.top()), galley, color);
             }
         }
     };
     if let Some(c) = markers.cue {
-        marker(c, Color32::from_rgb(0xff, 0xd6, 0x00), Some("C".into()), "");
+        marker(c, theme::tokens().wave_cue, Some("C".into()), "");
     }
     for (i, hc) in markers.hot_cues.iter().enumerate() {
         if let Some(t) = hc {
@@ -206,7 +242,7 @@ pub fn scrolling(
         if x >= rect.left() && x <= rect.right() {
             painter.line_segment(
                 [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(0xff, 0xff, 0xff, 110)),
+                Stroke::new(1.0_f32, theme::with_alpha(theme::tokens().wave_slip, 110)),
             );
         }
     }
@@ -215,7 +251,7 @@ pub fn scrolling(
     let cx = rect.center().x;
     painter.line_segment(
         [Pos2::new(cx, rect.top()), Pos2::new(cx, rect.bottom())],
-        Stroke::new(2.0_f32, accent),
+        Stroke::new(theme::tokens().stroke_medium, accent),
     );
 
     // Beyond end of track shading.
@@ -224,13 +260,71 @@ pub fn scrolling(
         painter.rect_filled(
             Rect::from_min_max(Pos2::new(end_x.max(rect.left()), rect.top()), rect.max),
             CornerRadius::ZERO,
-            Color32::from_rgba_unmultiplied(0, 0, 0, 120),
+            theme::with_alpha(theme::tokens().wave_scrim, 120),
         );
     }
 }
 
+/// What the waveform's beat grid says, for its accessibility description, with the keys.
+pub fn describe_grid(grid: Option<&TempoMap>, loaded: bool) -> String {
+    let keys = tr("Left/Right: move 1 s (Shift: 0.1 s) · PageUp/PageDown: jump 4 beats · Home/End: start/end · + and −: zoom");
+    match grid {
+        Some(g) if g.is_variable() => trf!("Variable beat grid. {keys}", keys = keys),
+        Some(g) => trf!("Beat grid at {bpm} BPM. {keys}", bpm = format!("{:.2}", g.bpm_at(0.0)), keys = keys),
+        None if loaded => trf!("No beat grid. {keys}", keys = keys),
+        None => tr("No track loaded").to_string(),
+    }
+}
+
+/// The cue, hot cue and loop markers of the overview as accessibility nodes under it ("Hot cue 1
+/// at 0:32.0"), so they are not only coloured lines.
+pub fn marker_nodes(ctx: &egui::Context, parent: &egui::Response, markers: &WaveMarkers, duration: f64) {
+    if duration <= 0.0 {
+        return;
+    }
+    let rect = parent.rect;
+    let at = |t: f64| {
+        let x = rect.left() + (t / duration).clamp(0.0, 1.0) as f32 * rect.width();
+        Rect::from_min_max(Pos2::new(x - 1.0, rect.top()), Pos2::new(x + 1.0, rect.bottom()))
+    };
+    let mut nodes: Vec<(egui::Id, Rect, String)> = Vec::new();
+    if let Some(c) = markers.cue {
+        nodes.push((parent.id.with("cue"), at(c), trf!("Cue at {time}", time = fmt_time(c))));
+    }
+    for (i, hc) in markers.hot_cues.iter().enumerate() {
+        if let Some(t) = hc {
+            let label = markers.hot_cue_labels.get(i).map(String::as_str).unwrap_or("");
+            let name = if label.is_empty() {
+                trf!("Hot cue {n} at {time}", n = i + 1, time = fmt_time(*t))
+            } else {
+                trf!("Hot cue {n} at {time}: {label}", n = i + 1, time = fmt_time(*t), label = label)
+            };
+            nodes.push((parent.id.with(("hot_cue", i)), at(*t), name));
+        }
+    }
+    if let Some((s, e)) = markers.loop_region {
+        nodes.push((
+            parent.id.with("loop"),
+            at(s).union(at(e)),
+            trf!("Active loop from {start} to {end}", start = fmt_time(s), end = fmt_time(e)),
+        ));
+    }
+    for (i, (s, e, _)) in markers.saved_loops.iter().enumerate() {
+        nodes.push((
+            parent.id.with(("saved_loop", i)),
+            at(*s).union(at(*e)),
+            trf!("Saved loop from {start} to {end}", start = fmt_time(*s), end = fmt_time(*e)),
+        ));
+    }
+    ctx.with_accessibility_parent(parent.id, || {
+        for (id, r, name) in nodes {
+            a11y::surface(ctx, id, r, egui::accesskit::Role::Label, &name, None);
+        }
+    });
+}
+
 /// Draw the whole-track overview with the current position; returns a click
-/// position as a fraction if the user clicked/dragged.
+/// position as a fraction if the user clicked/dragged, and the overview's response.
 #[allow(clippy::too_many_arguments)]
 pub fn overview(
     ui: &mut Ui,
@@ -241,10 +335,10 @@ pub fn overview(
     accent: Color32,
     markers: &WaveMarkers,
     duration: f64,
-) -> Option<f64> {
+) -> (Option<f64>, egui::Response) {
     let response = ui.interact(rect, ui.id().with(("overview", id_salt)), egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, CornerRadius::same(3), Color32::from_rgb(0x0b, 0x0c, 0x10));
+    painter.rect_filled(rect, CornerRadius::same(theme::tokens().radius_sm), theme::tokens().wave_bg);
     if let Some(wave) = wave {
         if !wave.is_empty() {
             let n = wave.len();
@@ -264,9 +358,9 @@ pub fn overview(
                 let played = (c as f64 / cols as f64) < position_frac;
                 let dim = |col: Color32| if played { col } else { col.gamma_multiply(0.45) };
                 let mut bands = [
-                    (lo as f32 / 255.0 * half_h, theme::WAVE_LOW),
-                    (mi as f32 / 255.0 * half_h, theme::WAVE_MID),
-                    (hi as f32 / 255.0 * half_h, theme::WAVE_HIGH),
+                    (lo as f32 / 255.0 * half_h, theme::tokens().wave_low),
+                    (mi as f32 / 255.0 * half_h, theme::tokens().wave_mid),
+                    (hi as f32 / 255.0 * half_h, theme::tokens().wave_high),
                 ];
                 bands.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
                 for (h, col) in bands {
@@ -289,7 +383,7 @@ pub fn overview(
                     );
                 };
                 if let Some(c) = markers.cue {
-                    mark(c, Color32::from_rgb(0xff, 0xd6, 0x00));
+                    mark(c, theme::tokens().wave_cue);
                 }
                 for (s, e, _) in &markers.saved_loops {
                     let x0 = rect.left() + (s / duration) as f32 * rect.width();
@@ -300,7 +394,7 @@ pub fn overview(
                             Pos2::new(x1.max(x0 + 1.0), rect.bottom()),
                         ),
                         CornerRadius::ZERO,
-                        Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 28),
+                        theme::with_alpha(theme::tokens().wave_loop, 28),
                     );
                 }
                 for (i, hc) in markers.hot_cues.iter().enumerate() {
@@ -314,7 +408,7 @@ pub fn overview(
                     painter.rect_filled(
                         Rect::from_min_max(Pos2::new(x0, rect.top()), Pos2::new(x1, rect.bottom())),
                         CornerRadius::ZERO,
-                        Color32::from_rgba_unmultiplied(0x4c, 0xd9, 0x64, 60),
+                        theme::with_alpha(theme::tokens().wave_loop, 60),
                     );
                 }
             }
@@ -323,13 +417,13 @@ pub fn overview(
     let px = rect.left() + position_frac as f32 * rect.width();
     painter.line_segment(
         [Pos2::new(px, rect.top()), Pos2::new(px, rect.bottom())],
-        Stroke::new(2.0_f32, accent),
+        Stroke::new(theme::tokens().stroke_medium, accent),
     );
 
     if response.clicked() || response.dragged() {
         if let Some(p) = response.interact_pointer_pos() {
-            return Some(((p.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64);
+            return (Some(((p.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64), response);
         }
     }
-    None
+    (None, response)
 }

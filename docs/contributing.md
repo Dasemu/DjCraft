@@ -6,7 +6,9 @@ repository; the `## This repository` section describes DjCraft.
 
 ## Workflow
 
-1. Fork and branch from `main`. `main` changes only through pull requests.
+1. Fork and branch from `development` as `feat/<topic>` or `fix/<topic>`, and open the pull request
+   against `development`. `main` holds releases (hotfixes branch from it as `hotfix/<topic>`); both
+   branches change only through pull requests.
 2. `cargo xtask ci` must pass. It runs what the pull-request gate runs on Linux, Windows and macOS:
    `cargo fmt --check`, `cargo clippy -D warnings`, the tests, and the `assets`, `layers` and
    `licences` checks.
@@ -28,7 +30,9 @@ signals).
 
 ## Never crash
 
-Non-test code does not panic: no `unwrap()`, `expect()`, `panic!`, `unreachable!` or `todo!`.
+Non-test code does not panic: no `unwrap()`, `expect()`, `panic!`, `unreachable!` or `todo!`. The compiler enforces it: `clippy::unwrap_used`, `expect_used`, `panic`, `unimplemented`,
+`todo` and `unreachable` are `deny` through a `#![deny(...)]` line at the top of every crate root
+(copy it into a new crate); `clippy.toml` exempts test code. Fix the code, do not `allow` the lint.
 Files, tags, playlists, mappings and MIDI data are hostile input: check bounds, use checked
 arithmetic for sizes read from a file, and cap allocations sized by input. Return an error the user
 can act on.

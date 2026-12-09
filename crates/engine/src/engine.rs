@@ -9,6 +9,7 @@ use crate::sampler::Sampler;
 use crate::state::SharedState;
 use crate::track::Track;
 use djcraft_dsp::effects::{FxContext, FxSlot};
+use djcraft_dsp::plugin::PluginEffect;
 use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -25,6 +26,8 @@ pub const NUM_SAMPLER_PADS: usize = 12;
 pub const MAX_BLOCK_FRAMES: usize = 4096;
 const COMMAND_QUEUE: usize = 2048;
 const GARBAGE_QUEUE: usize = 256;
+/// Hosted plugins waiting to be dropped on the UI thread.
+const PLUGIN_GARBAGE_QUEUE: usize = 64;
 /// Recording ring: ~10 s at 48 kHz stereo.
 const RECORD_RING: usize = 1 << 20;
 /// Broadcast ring: ~10 s at 48 kHz stereo (absorbs encoder/network hiccups).
@@ -62,6 +65,12 @@ pub struct Engine {
     pfl: Vec<bool>,
     master_deck: Option<DeckId>,
     dvs: crate::dvs::Dvs,
+    // ---- hosted plugins (CLAP) ----
+    /// Plugins leaving a slot, dropped on the UI thread (never on the audio thread).
+    plugin_garbage_tx: rtrb::Producer<Box<dyn PluginEffect>>,
+    // ---- variable-tempo beat grids ----
+    /// Beat grids leaving a deck, dropped on the UI thread.
+    grid_garbage_tx: rtrb::Producer<Arc<djcraft_analysis::TempoMap>>,
 }
 
 /// UI-side handle: sends commands, reads state, manages recording and garbage.
@@ -74,6 +83,10 @@ pub struct EngineHandle {
     shared: Arc<SharedState>,
     sample_rate: u32,
     dvs_input: crate::dvs::DvsInputPort,
+    // ---- hosted plugins (CLAP) ----
+    plugin_garbage_rx: Mutex<rtrb::Consumer<Box<dyn PluginEffect>>>,
+    // ---- variable-tempo beat grids ----
+    grid_garbage_rx: Mutex<rtrb::Consumer<Arc<djcraft_analysis::TempoMap>>>,
 }
 
 impl Engine {
@@ -85,6 +98,10 @@ impl Engine {
         let (bc_tx, bc_rx) = rtrb::RingBuffer::<f32>::new(BROADCAST_RING);
         let shared = Arc::new(SharedState::new(NUM_DECKS, NUM_SAMPLER_PADS, sample_rate));
         let (dvs, dvs_input) = crate::dvs::Dvs::new(sample_rate, MAX_BLOCK_FRAMES, NUM_DECKS, shared.clone());
+        // Hosted plugins (CLAP).
+        let (plugin_garbage_tx, plugin_garbage_rx) = rtrb::RingBuffer::new(PLUGIN_GARBAGE_QUEUE);
+        // Variable-tempo beat grids.
+        let (grid_garbage_tx, grid_garbage_rx) = rtrb::RingBuffer::new(GARBAGE_QUEUE);
         let engine = Engine {
             sample_rate,
             decks: (0..NUM_DECKS).map(|_| Deck::new(sample_rate, MAX_BLOCK_FRAMES)).collect(),
@@ -107,6 +124,8 @@ impl Engine {
             pfl: vec![false; NUM_DECKS],
             master_deck: None,
             dvs,
+            plugin_garbage_tx,
+            grid_garbage_tx,
         };
         let handle = EngineHandle {
             cmd_tx: Mutex::new(cmd_tx),
@@ -117,6 +136,8 @@ impl Engine {
             shared,
             sample_rate,
             dvs_input,
+            plugin_garbage_rx: Mutex::new(plugin_garbage_rx),
+            grid_garbage_rx: Mutex::new(grid_garbage_rx),
         };
         (engine, handle)
     }
@@ -154,14 +175,18 @@ impl Engine {
         match cmd {
             LoadTrack(d, t) => {
                 if let Some(deck) = self.decks.get_mut(d) {
+                    let grid = deck.take_grid();
                     let old = deck.load(t);
                     self.discard(old);
+                    self.discard_grid(grid);
                 }
             }
             Eject(d) => {
                 if let Some(deck) = self.decks.get_mut(d) {
+                    let grid = deck.take_grid();
                     let old = deck.eject();
                     self.discard(old);
+                    self.discard_grid(grid);
                 }
             }
             Play(d) => self.with_deck(d, |k| k.play()),
@@ -201,8 +226,8 @@ impl Engine {
             Sync(d) => self.sync_deck(d, true),
             PhaseAlign(d) => self.sync_deck(d, false),
             SetMaster(d) => self.set_master(d),
-            SetBpm(d, bpm) => self.with_deck(d, |k| k.set_bpm(bpm)),
-            SetGridAnchorHere(d) => self.with_deck(d, |k| k.set_grid_anchor_here()),
+            // ---- variable-tempo beat grids ----
+            SetGrid(d, grid) => self.set_deck_grid(d, grid),
 
             SetCueHere(d) => self.with_deck(d, |k| k.set_cue_here()),
             SetCue(d, f) => self.with_deck(d, |k| k.set_cue(f)),
@@ -219,9 +244,6 @@ impl Engine {
             SetQuantize(d, on) => self.with_deck(d, |k| k.set_quantize(on)),
 
             // ---- performance pads / grid ----
-            ShiftGrid(d, frames) => self.with_deck(d, |k| k.shift_grid(frames)),
-            ScaleBpm(d, factor) => self.with_deck(d, |k| k.scale_bpm(factor)),
-            AdjustBpm(d, delta) => self.with_deck(d, |k| k.adjust_bpm(delta)),
             RecallLoop(d, s, e) => self.with_deck(d, |k| k.recall_loop(s, e)),
             LoopRoll(d, beats) => self.with_deck(d, |k| k.loop_roll(beats)),
             LoopRollRelease(d) => self.with_deck(d, |k| k.loop_roll_release()),
@@ -262,6 +284,19 @@ impl Engine {
                     s.set_mix(v);
                 }
             }
+            // ---- hosted plugins (CLAP) ----
+            FxLoadPlugin(t, slot, p) => self.load_plugin(t, slot, p),
+            FxUnloadPlugin(t, slot) => self.unload_plugin(t, slot),
+            FxPluginParam(t, slot, id, v) => {
+                if let Some(s) = self.fx_slot(t, slot) {
+                    s.set_plugin_param(id, v);
+                }
+            }
+            FxPluginRetry(t, slot) => {
+                if let Some(s) = self.fx_slot(t, slot) {
+                    s.retry_plugin();
+                }
+            }
 
             SamplerLoad(p, t) => {
                 let old = self.sampler.load(p, t);
@@ -285,6 +320,18 @@ impl Engine {
             SetDvsMode(d, m) => self.dvs.set_mode(d, m, &mut self.decks),
             CycleDvsMode(d) => self.dvs.cycle_mode(d, &mut self.decks),
             SetDvsConfig(d, c) => self.dvs.set_config(d, c),
+
+            // ---- stems ----
+            SetStemGain(d, st, g) => self.with_deck(d, |k| k.stem_mix_mut().set_gain(st, g)),
+            SetStemMute(d, st, on) => self.with_deck(d, |k| k.stem_mix_mut().set_mute(st, on)),
+            SetStemSolo(d, st, on) => self.with_deck(d, |k| k.stem_mix_mut().set_solo(st, on)),
+            StemShortcut(d, sc) => self.with_deck(d, |k| k.stem_mix_mut().shortcut(sc)),
+            // ---- per-stem effects ----
+            SetStemFxRouting(d, slot, bits) => self.with_deck(d, |k| {
+                k.stemfx_mut().set_routing(slot as usize, crate::stemfx::StemMask::from_bits(bits))
+            }),
+            SetStemFilter(d, st, p) => self.with_deck(d, |k| k.stemfx_mut().set_filter(st, p)),
+            ResetStemFx(d) => self.with_deck(d, |k| k.stemfx_mut().reset()),
 
             StopAll => {
                 for d in self.decks.iter_mut() {
@@ -346,62 +393,6 @@ impl Engine {
             })
     }
 
-    fn sync_deck(&mut self, d: DeckId, tempo_too: bool) {
-        if d >= self.decks.len() || self.decks[d].grid().is_none() {
-            return;
-        }
-        let Some(m) = self.resolve_master(d) else {
-            // Nobody to sync to: become the master.
-            self.set_master(d);
-            return;
-        };
-        let master_bpm = self.decks[m].effective_bpm();
-        let master_phase = self.decks[m].beat_phase();
-        let deck_grid = self.decks[d].grid().unwrap();
-        let deck = &mut self.decks[d];
-        if tempo_too && master_bpm > 0.0 {
-            deck.set_tempo(master_bpm / deck_grid.bpm);
-            deck.set_synced(true);
-        }
-        // Phase align by the shortest path.
-        let phase = deck.beat_phase();
-        let mut delta = master_phase - phase;
-        if delta > 0.5 {
-            delta -= 1.0;
-        } else if delta < -0.5 {
-            delta += 1.0;
-        }
-        let bf = deck_grid.beat_frames(self.sample_rate);
-        if delta.abs() > 1e-4 {
-            deck.seek_relative(delta * bf);
-        }
-        if self.master_deck.is_none() {
-            self.set_master(m);
-        }
-    }
-
-    /// Keep synced decks following the master's tempo changes.
-    fn follow_master(&mut self) {
-        let Some(m) = self.master_deck else {
-            return;
-        };
-        let master_bpm = self.decks.get(m).map(|k| k.effective_bpm()).unwrap_or(0.0);
-        if master_bpm <= 0.0 {
-            return;
-        }
-        for (i, deck) in self.decks.iter_mut().enumerate() {
-            if i == m || !deck.is_synced() {
-                continue;
-            }
-            if let Some(g) = deck.grid() {
-                let want = master_bpm / g.bpm;
-                if (want - deck.tempo()).abs() > 1e-6 {
-                    deck.set_tempo(want);
-                }
-            }
-        }
-    }
-
     /// Effective BPM of the master (or first playing) deck for master FX sync.
     fn master_bpm_phase(&self) -> (f32, f32) {
         let id = self
@@ -430,7 +421,6 @@ impl Engine {
         let channels = channels.max(1);
         let total_frames = out.len() / channels;
         self.drain_commands();
-        self.follow_master();
 
         let mut done = 0usize;
         while done < total_frames {
@@ -466,6 +456,8 @@ impl Engine {
     }
 
     fn render_block(&mut self, n: usize) {
+        // Synced decks follow the master's (local) tempo and beat, every block.
+        self.follow_master();
         self.dvs.begin_block(n, &mut self.decks);
         for (i, deck) in self.decks.iter_mut().enumerate() {
             if !self.dvs.render_through(i, deck, &mut self.deck_bufs[i][..n * 2]) {
@@ -488,7 +480,15 @@ impl Engine {
         }
 
         let (bpm, phase) = self.master_bpm_phase();
-        let ctx = FxContext { sample_rate: self.sample_rate as f32, bpm, beat_phase: phase };
+        // Hosted plugins (CLAP): the master chain follows the master deck's transport.
+        let (beat_position, playing) = self.master_transport();
+        let ctx = FxContext {
+            sample_rate: self.sample_rate as f32,
+            bpm,
+            beat_phase: phase,
+            beat_position,
+            playing,
+        };
         for fx in self.master_fx.iter_mut() {
             fx.process(&mut self.master_buf[..n * 2], &ctx);
         }
@@ -587,6 +587,9 @@ impl EngineHandle {
 
     /// Drop tracks the audio thread has released. Call once per UI frame.
     pub fn collect_garbage(&self) -> usize {
+        // Hosted plugins (CLAP) and beat grids leave the engine the same way.
+        self.collect_plugin_garbage();
+        self.collect_grid_garbage();
         let mut rx = self.garbage_rx.lock();
         let mut n = 0;
         while rx.pop().is_ok() {
@@ -663,10 +666,16 @@ impl EngineHandle {
     }
 }
 
+/// Hosted plugins (CLAP) in effect slots.
+mod hosted_fx;
+
+/// Variable-tempo beat grids: grid hand-over and tempo/phase sync.
+mod grid_sync;
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::track::BeatGrid;
+    use djcraft_analysis::TempoMap;
 
     fn tone_track(sr: u32, secs: f64, bpm: f64, freq: f32) -> Arc<Track> {
         let frames = (sr as f64 * secs) as usize;
@@ -676,7 +685,7 @@ mod tests {
             t.samples[i * 2] = s;
             t.samples[i * 2 + 1] = s;
         }
-        t.beatgrid = Some(BeatGrid { bpm, first_beat_frame: 0.0 });
+        t.beatgrid = TempoMap::constant(bpm, 0.0).map(Arc::new);
         Arc::new(t)
     }
 

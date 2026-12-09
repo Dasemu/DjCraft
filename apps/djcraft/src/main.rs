@@ -1,18 +1,41 @@
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unimplemented,
+    clippy::todo,
+    clippy::unreachable
+)]
 //! DjCraft — open-source DJ software.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Accessibility: the tree as JSON (`ui.accessibility_tree`) and its tests.
+#[cfg(test)]
+mod a11y_tests;
+mod a11y_tree;
 mod app;
-mod automix;
-mod broadcast;
-mod config;
-mod dvs;
+#[cfg(test)]
+mod command_coverage;
+#[cfg(test)]
+mod control_tests;
+// Translations: the English key list for craft-i18n (`i18n/en/djcraft.tsv`).
+#[cfg(test)]
+mod i18n_keys;
 mod keyboard;
-mod loader;
+mod layout_commands; // Layout: interface scale, deck sections, window size
+#[cfg(test)]
+mod layout_tests;
 mod midi_feedback;
 mod performance;
-mod queue_ctl;
+mod themes;
 mod ui;
+mod ui_commands;
+mod video;
+mod window_commands;
+
+// Session modules the window code uses by their old paths (`crate::config::…`).
+use djcraft_session::{automix, config, plugins, stems};
 
 /// Command-line options.
 #[derive(Debug, Default, Clone)]
@@ -23,6 +46,12 @@ pub struct CliArgs {
     pub add_folders: Vec<std::path::PathBuf>,
     /// Library imports requested on the command line, in order.
     pub imports: Vec<(djcraft_library::import::ImportKind, std::path::PathBuf)>,
+    /// `--control PORT`: serve the control channel on 127.0.0.1 (off by default).
+    pub control_port: Option<u16>,
+    /// `--automation-read-root DIR` (repeatable): folders the control channel may read.
+    pub read_roots: Vec<std::path::PathBuf>,
+    /// `--automation-write-root DIR` (repeatable): folders the control channel may write.
+    pub write_roots: Vec<std::path::PathBuf>,
 }
 
 fn parse_args() -> CliArgs {
@@ -32,9 +61,13 @@ fn parse_args() -> CliArgs {
         let s = a.to_string_lossy();
         match s.as_ref() {
             "-h" | "--help" => {
+                djcraft_i18n::set_language(djcraft_i18n::AUTO).ok();
                 println!(
-                    "DjCraft {}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  --import-rekordbox <XML>  import a Rekordbox XML export\n  --import-itunes <XML>     import an iTunes / Apple Music Library.xml\n  --import-m3u <FILE>       import an M3U / M3U8 playlist\n  --import-serato <DIR>     import Serato crates (_Serato_ folder or its drive)\n  -h, --help          show this help\n  -V, --version       show version",
-                    env!("CARGO_PKG_VERSION")
+                    "{}",
+                    djcraft_i18n::trf!(
+                        "DjCraft {version}\n\nUsage: djcraft [OPTIONS] [FILES...]\n\n  FILES               audio files to load into decks A, B, C, D\n  --add-folder <DIR>  add a folder to the library and scan it\n  --import-rekordbox <XML>  import a Rekordbox XML export\n  --import-itunes <XML>     import an iTunes / Apple Music Library.xml\n  --import-m3u <FILE>       import an M3U / M3U8 playlist\n  --import-serato <DIR>     import Serato crates (_Serato_ folder or its drive)\n  --control <PORT>    serve the JSON control channel on 127.0.0.1 (0 = any free port)\n  --automation-read-root <DIR>   folder the control channel may read (repeatable)\n  --automation-write-root <DIR>  folder the control channel may write (repeatable)\n  -h, --help          show this help\n  -V, --version       show version",
+                        version = env!("CARGO_PKG_VERSION")
+                    )
                 );
                 std::process::exit(0);
             }
@@ -42,6 +75,24 @@ fn parse_args() -> CliArgs {
                 println!("djcraft {}", djcraft_library::build_info::describe());
                 std::process::exit(0);
             }
+            "--control" => match args.next().and_then(|p| p.to_string_lossy().parse::<u16>().ok()) {
+                Some(port) => out.control_port = Some(port),
+                None => {
+                    eprintln!(
+                        "djcraft: {}",
+                        djcraft_i18n::tr("--control needs a port number (0 = any free port)")
+                    );
+                    std::process::exit(2);
+                }
+            },
+            "--automation-read-root" | "--automation-write-root" => match args.next() {
+                Some(d) if s.as_ref() == "--automation-read-root" => out.read_roots.push(d.into()),
+                Some(d) => out.write_roots.push(d.into()),
+                None => {
+                    eprintln!("djcraft: {}", djcraft_i18n::trf!("{option} needs a folder", option = s));
+                    std::process::exit(2);
+                }
+            },
             "--add-folder" => {
                 if let Some(d) = args.next() {
                     out.add_folders.push(d.into());
@@ -74,7 +125,7 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title("DjCraft")
             .with_inner_size([1600.0, 920.0])
-            .with_min_inner_size([1100.0, 680.0])
+            .with_min_inner_size([ui::layout::MIN_WINDOW_W, ui::layout::MIN_WINDOW_H])
             .with_app_id(djcraft_library::paths::APP_ID),
         vsync: true,
         ..Default::default()

@@ -24,37 +24,67 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
 - **Loudness**: auto gain from EBU R128 integrated loudness, with loudness range and true peak
 - **Release pipeline**: packages for Linux, Windows and macOS through the suite's shared workflow
   (`docs/releasing.md`), and the `djcraft-cli` headless tool
+- **Command registry and automation**: every action is a registered command; `djcraft-cli run` and
+  `mcp`, and the app's control channel (`docs/automation.md`, `docs/control-protocol.md`)
+- **Stems** (vocals/drums/bass/other) with per-stem gain, mute and solo (`docs/STEMS.md`)
+- **Plugin effects**: CLAP effect plugins in the FX slots (`docs/PLUGINS.md`)
+- **Video decks**: music videos on any deck, video mixer with cut, fade and wipe transitions, output
+  window (`docs/VIDEO.md`)
+- **Themes** from tokens, four built in, user themes in TOML (`docs/THEMES.md`)
+- **Variable-tempo beat grids** for live recordings (`docs/PERFORMANCE.md`)
+- **Timecode**: input resampling, and absolute mode with DjCraft's own timecode signal (`docs/DVS.md`)
+- **HID controllers** on Linux (`docs/HID.md`)
+- **Streaming**: Ogg Opus, MP3 and TLS, in a clean-room rewrite of the client (`docs/BROADCAST.md`)
+- **Opus and AC-3 decoding** through `craft-audio`
+- **Panels through commands**, and a confined control channel (`docs/automation.md`)
+- **Video**: pattern, additive and on-the-beat transitions, keys, overlay text and synced lyrics
+  from `.lrc` files (`docs/VIDEO.md`)
+- **Translations**: every interface string goes through craft-i18n with English keys; the key list
+  for translators is `i18n/en/djcraft.tsv` (`docs/development.md`)
+- **Accessibility**: names, roles, values, keyboard operation, focus and announcements for every
+  control (`docs/ACCESSIBILITY.md`)
+- **Per-stem effects**: FX slots routed to chosen stems, a filter per stem (`docs/STEMS.md`)
+- **Size and font tokens, interface scale and an adaptive layout** from 1024x640 to 4K
+  (`docs/THEMES.md`)
+- **Bar detection** with a confidence, and bar-aware loops, jumps and automix (`docs/PERFORMANCE.md`)
+- **Timecode file** written from the desktop app in the background (`docs/DVS.md`)
+- **Library folders**: incremental and automatic rescans, missing tracks kept, moved files relinked,
+  folder tree, no 5,000-row cap (`docs/LIBRARY.md`)
+- **Automix mix points**, tempo-sync range, matching-track refill and "Automix this list"
+  (`docs/AUTOMIX.md`)
+- **Never-crash lints**: `unwrap`, `expect`, `panic`, `todo`, `unimplemented` and `unreachable` are
+  denied outside tests in every crate
 
 ## Next
 
-- **Variable-tempo beat grids** for live recordings
-- **Stems** (vocals/drums/bass/other), with per-stem faders and FX
-- **Video mixing** (GPU compositing, transitions, text/karaoke)
-- **Streaming**: MP3/AAC needs an encoder under an allowed licence; TLS; real Shoutcast servers
-- **Controller feedback** for HID devices (screens, jog displays)
-- **Skins/themes** defined in TOML, resizable layouts
-- **Timecode**: absolute (needle position) mode; input resampling
-- **Serato** track metadata import (only crate membership is imported today)
-- Plugin FX hosting (CLAP first)
+- **Automix and library**: checked with a real collection and real music (only synthetic tracks so
+  far); file-system notifications instead of the periodic check
+- **Beat grids**: bar detection checked against real music (only synthetic patterns so far);
+  metres other than 4/4 and 3/4 are set by hand
+- **Stems**: a neural separation backend behind the existing `StemSeparator` trait
+- **Video**: a real monitor list for the output window (egui exposes none today; placements are
+  saved by position), word-level lyric timing
+- **Streaming**: AAC (the suite ships no AAC encoder yet)
+- **HID**: Windows and macOS backends; feature reports; screens and jog displays
+- **Plugins**: plugin windows (GUIs), instruments, and formats other than CLAP
 
 ## ArtCraft suite integration
 
 DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, in this order:
 
-- **Never-crash lints**: deny `clippy::unwrap_used`, `expect_used`, `panic`, `todo`, `unreachable`
-  in every production crate root and fix what they report
-- **Command registry**: every user-visible action becomes a registered command (id, label,
-  shortcut, params, `enabled`, `run`) that the UI, keyboard, MIDI and CLI all dispatch
-- **Automation interface**: JSON control channel and `djcraft-cli mcp` with confined file access
-  (`--automation-read-root` / `--automation-write-root`), on the suite's control protocol
-- **Shared libraries**: move audio decoding and waveform peaks onto `craft-audio`, and reuse
-  craft-libs UI components where they exist, instead of app-local copies
-- **Translations** through craft-i18n with English keys
-- **Theme tokens**: colours, sizes and fonts from tokens, so every suite theme applies
-- **Accessibility**: keyboard reach, roles and names for every control, contrast
+- **Shared libraries**: `craft-audio` decodes Opus and AC-3 and encodes the streams; the other
+  formats stay on Symphonia, and loudness and resampling stay local, until the shared versions are
+  as fast (measurements in `docs/ARCHITECTURE.md`). Reuse craft-libs UI components where they exist
+- **Translations**: a DjCraft catalog in storytold/craft-i18n (the interface is English until one
+  exists); error details from the lower crates are not translated yet
+- **Accessibility**: a test with real screen readers on each system; remappable single-key
+  shortcuts; following the system's high-contrast, text-size and reduced-motion settings
 - **Web build** (`apps/djcraft-web`) once the engine has a Web Audio backend
 
 ## Non-goals
 
+- Formats and signals with no public specification: the cue and loop metadata some DJ programs
+  write into files, the position codes of commercial timecode records, and the legacy Shoutcast
+  source protocol. The suite's clean-room rules do not allow implementing them from memory.
 - Proprietary content delivery or subscriptions. Streaming-service catalogues depend on the services'
   terms and are not planned unless an open API exists.

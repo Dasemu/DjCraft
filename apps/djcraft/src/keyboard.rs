@@ -1,9 +1,10 @@
 //! Keyboard shortcuts. See docs/KEYBOARD.md.
 
 use crate::app::DjCraftApp;
-use djcraft_engine::Command;
+use crate::ui::a11y;
 use djcraft_midi::{Action, ControlEvent};
 use egui::Key;
+use serde_json::json;
 
 fn ev(action: Action, pressed: bool) -> ControlEvent {
     ControlEvent { action, value: if pressed { 1.0 } else { 0.0 }, relative: false, pressed, shift: false }
@@ -55,11 +56,64 @@ fn deck_bindings(deck: usize) -> Vec<(Key, Action)> {
     }
 }
 
+/// Keys a focused control uses itself (buttons: Space and Enter; sliders, knobs, rows: the
+/// arrows, PageUp/PageDown, Home/End). Their global shortcuts apply only when no control has
+/// keyboard focus (docs/KEYBOARD.md, "Focus and shortcuts").
+fn used_by_focused_control(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Space
+            | Key::Enter
+            | Key::Tab
+            | Key::ArrowUp
+            | Key::ArrowDown
+            | Key::ArrowLeft
+            | Key::ArrowRight
+            | Key::PageUp
+            | Key::PageDown
+            | Key::Home
+            | Key::End
+    )
+}
+
+/// Closes a window by its registered command (Escape).
+fn close_window(app: &mut DjCraftApp, w: a11y::Window) {
+    let hide = json!({"show": false});
+    match w {
+        a11y::Window::Settings => app.run("ui.settings.toggle", hide),
+        a11y::Window::Midi => app.run("ui.midi.toggle", hide),
+        a11y::Window::Shortcuts => app.run("ui.shortcuts.toggle", hide),
+        a11y::Window::About => app.run("ui.about.toggle", hide),
+        a11y::Window::VideoMixer => app.run("ui.video_mixer.toggle", hide),
+        a11y::Window::VideoOutput => app.run("video.output.show", hide),
+        // The smart playlist editor is window state with nothing to save: closing it cancels.
+        a11y::Window::SmartPlaylist => app.browser_ui.smart.close_editor(),
+        // Library folders: closing the confirmation does nothing.
+        a11y::Window::LibraryFolders => app.browser_ui.folders.close_confirm(),
+    }
+}
+
 pub fn handle(app: &mut DjCraftApp, ctx: &egui::Context) {
+    // F6 / Shift+F6 move between regions from anywhere, a text field included.
+    let f6 = ctx.input(|i| {
+        i.events.iter().find_map(|e| match e {
+            egui::Event::Key { key: Key::F6, pressed: true, repeat: false, modifiers, .. } => {
+                Some(modifiers.shift)
+            }
+            _ => None,
+        })
+    });
+    if let Some(backwards) = f6 {
+        a11y::cycle_region(app, ctx, backwards);
+    }
     // Don't steal keys from text fields.
-    if ctx.wants_keyboard_input() {
+    if a11y::editing_text(ctx) {
         return;
     }
+    // Accessibility: a focused control keeps its own keys (see `used_by_focused_control`).
+    // Escape: egui has already taken focus off the control that had it this frame.
+    let control_focused = ctx.memory(|m| m.focused()).is_some();
+    let had_focus = app.view.a11y.last_focus.is_some();
     let (pressed, released, mods) = ctx.input(|i| {
         let mut p = Vec::new();
         let mut r = Vec::new();
@@ -82,96 +136,69 @@ pub fn handle(app: &mut DjCraftApp, ctx: &egui::Context) {
     let right_deck = if mods.shift && app.visible_decks() == 4 { 3 } else { 1 };
     let left_deck = if mods.shift && app.visible_decks() == 4 { 2 } else { 0 };
 
+    let deck_json = |d: usize| json!(d + 1);
     for key in pressed {
         // Global shortcuts.
         if mods.ctrl || mods.command {
             match key {
-                Key::L => app.load_selected_to_deck(0),
-                Key::R => app.load_selected_to_deck(1),
-                Key::Comma => app.show_settings = !app.show_settings,
-                Key::M => app.show_midi = !app.show_midi,
-                Key::Enter => app.queue_add_selected(),
-                Key::Q => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Key::L => app.run("deck.load.selected", json!({"deck": 1})),
+                Key::R => app.run("deck.load.selected", json!({"deck": 2})),
+                Key::Comma => app.run("ui.settings.toggle", json!({})),
+                Key::M => app.run("ui.midi.toggle", json!({})),
+                Key::Enter => app.run("queue.add.selected", json!({})),
+                Key::Q => app.run("app.quit", json!({})),
+                // Layout: the interface scale.
+                Key::Plus | Key::Equals => app.run("ui.scale.step", json!({"steps": 1})),
+                Key::Minus => app.run("ui.scale.step", json!({"steps": -1})),
+                Key::Num0 => app.run("ui.scale.step", json!({"reset": true})),
                 _ => {}
             }
             continue;
         }
         match key {
-            Key::Space => {
-                let d = app.focused_deck;
-                app.send(Command::TogglePlay(d));
-                continue;
-            }
-            Key::Tab => {
-                app.focused_deck = (app.focused_deck + 1) % app.visible_decks();
-                continue;
-            }
-            Key::Enter => {
-                let d = app.focused_deck;
-                app.load_selected_to_deck(d);
-                continue;
-            }
-            Key::ArrowUp => {
-                app.browse_move(-1);
-                continue;
-            }
-            Key::ArrowDown => {
-                app.browse_move(1);
-                continue;
-            }
-            Key::PageUp => {
-                app.browse_move(-10);
-                continue;
-            }
-            Key::PageDown => {
-                app.browse_move(10);
-                continue;
-            }
-            Key::ArrowLeft => {
-                let v = app.mixer.crossfader - 0.05;
-                app.set_crossfader(v);
-                continue;
-            }
-            Key::ArrowRight => {
-                let v = app.mixer.crossfader + 0.05;
-                app.set_crossfader(v);
-                continue;
-            }
-            Key::F11 => {
-                app.fullscreen = !app.fullscreen;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(app.fullscreen));
-                continue;
-            }
-            Key::F1 => {
-                app.show_shortcuts = !app.show_shortcuts;
-                continue;
-            }
-            Key::A => {
-                app.set_bend(left_deck, -1);
-                continue;
-            }
-            Key::S => {
-                app.set_bend(left_deck, 1);
-                continue;
-            }
-            Key::OpenBracket => {
-                app.set_bend(right_deck, -1);
-                continue;
-            }
-            Key::CloseBracket => {
-                app.set_bend(right_deck, 1);
-                continue;
-            }
-            Key::F5 => {
-                app.toggle_recording();
-                continue;
-            }
+            // F6 / Shift+F6: the next / previous region (deck, mixer, library); the deck there
+            // becomes the focused deck.
+            Key::F6 => continue, // handled above
+            // Escape: closes the window focus is in (focus goes back to what opened it); with
+            // no window and no focused control, clears the search.
             Key::Escape => {
-                app.browser.query.text.clear();
-                app.browser.dirty = true;
+                if let Some(w) = a11y::escape_target(app, ctx) {
+                    close_window(app, w);
+                } else if !had_focus {
+                    app.run("library.search", json!({"text": ""}));
+                }
                 continue;
             }
+            k if control_focused && used_by_focused_control(k) => continue,
             _ => {}
+        }
+        let global = match key {
+            Key::Space => Some(("deck.play", json!({"deck": deck_json(app.focused_deck)}))),
+            Key::Enter => Some(("deck.load.selected", json!({"deck": deck_json(app.focused_deck)}))),
+            Key::ArrowUp => Some(("library.browse", json!({"delta": -1}))),
+            Key::ArrowDown => Some(("library.browse", json!({"delta": 1}))),
+            Key::PageUp => Some(("library.browse", json!({"delta": -10}))),
+            Key::PageDown => Some(("library.browse", json!({"delta": 10}))),
+            Key::ArrowLeft => Some((
+                "mixer.crossfader.set",
+                json!({"value": (app.mixer.crossfader - 0.05).clamp(0.0, 1.0)}),
+            )),
+            Key::ArrowRight => Some((
+                "mixer.crossfader.set",
+                json!({"value": (app.mixer.crossfader + 0.05).clamp(0.0, 1.0)}),
+            )),
+            Key::F11 => Some(("ui.fullscreen.toggle", json!({}))),
+            Key::F1 => Some(("ui.shortcuts.toggle", json!({}))),
+            Key::A => Some(("deck.bend", json!({"deck": deck_json(left_deck), "direction": -1}))),
+            Key::S => Some(("deck.bend", json!({"deck": deck_json(left_deck), "direction": 1}))),
+            Key::OpenBracket => Some(("deck.bend", json!({"deck": deck_json(right_deck), "direction": -1}))),
+            Key::CloseBracket => Some(("deck.bend", json!({"deck": deck_json(right_deck), "direction": 1}))),
+            Key::F5 => Some(("record.toggle", json!({}))),
+            _ => None,
+        };
+        if let Some((id, params)) = global {
+            app.run(id, params);
+            continue;
         }
         for (k, a) in deck_bindings(0) {
             if k == key {
@@ -188,8 +215,10 @@ pub fn handle(app: &mut DjCraftApp, ctx: &egui::Context) {
     }
     for key in released {
         match key {
-            Key::A | Key::S => app.set_bend(left_deck, 0),
-            Key::OpenBracket | Key::CloseBracket => app.set_bend(right_deck, 0),
+            Key::A | Key::S => app.run("deck.bend", json!({"deck": deck_json(left_deck), "direction": 0})),
+            Key::OpenBracket | Key::CloseBracket => {
+                app.run("deck.bend", json!({"deck": deck_json(right_deck), "direction": 0}))
+            }
             _ => {}
         }
         for (k, a) in deck_bindings(0) {
