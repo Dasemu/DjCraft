@@ -6,11 +6,10 @@ DjCraft es una aplicación de DJ profesional construida desde cero con un objeti
 paquetes comerciales, con un motor de audio en tiempo real sin bloqueos, sin telemetría, sin suscripciones
 y con un código que se puede leer en una tarde.
 
-DjCraft sigue las convenciones de la familia [ArtCraft](https://getartcraft.com/) de Crafting Apps
-(PhotoCraft, SoundCraft y el resto): Rust puro, el mismo layout de repositorio, las reglas comunes de
-[`AGENTS.md`](AGENTS.md), el CI compartido de
-[craft-common-actions](https://github.com/storytold/craft-common-actions) y la licencia dual
-MIT / Apache-2.0.
+DjCraft forma parte de [FerroApps](https://github.com/FerroApps), una familia de aplicaciones de
+escritorio nativas en Rust (Ferrogram, Ferrocord, FerroSurf, explorer.rs): Rust puro, las reglas de
+[`AGENTS.md`](AGENTS.md), ramas `main`/`development` con versionado y releases automáticos, y la
+licencia dual MIT / Apache-2.0.
 
 ## Funciones
 
@@ -104,12 +103,12 @@ acceso a ficheros limitado a las carpetas que indiques. Ver [docs/automation.md]
 ## Instalación
 
 Binarios para Windows, macOS (Intel y Apple Silicon) y Linux en la página de
-[Releases](https://github.com/Dasemu/DjCraft/releases).
+[Releases](https://github.com/FerroApps/DjCraft/releases).
 
 ### Compilar desde el código
 
 ```bash
-git clone https://github.com/Dasemu/DjCraft.git
+git clone https://github.com/FerroApps/DjCraft.git
 cd DjCraft
 cargo build --release
 ./target/release/djcraft          # la aplicación de escritorio

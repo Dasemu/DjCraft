@@ -2,7 +2,7 @@
 <!-- DjCraft MSI (WiX v5), built by package.ps1. Adapted from storytold/soundcraft
      packaging/windows/soundcraft.wxs (MIT OR Apache-2.0) with DjCraft's own UpgradeCode and
      component GUIDs: never copy them into another product. install-policy.json records the
-     identity and registrations that storytold/craft-common-actions windows-install-policy checks. -->
+     identity and registrations; packaging/lint-extra.sh checks the UpgradeCode and install folder. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="DjCraft" Manufacturer="DjCraft contributors" Version="$(var.Version)" UpgradeCode="D1DA8CFE-811C-4A3F-83F2-BF24CC3DD38A" Scope="perUserOrMachine" Compressed="yes" Language="1033">
     <SummaryInformation Description="DjCraft DJ software" Manufacturer="DjCraft contributors" />
@@ -14,12 +14,12 @@
 
     <Icon Id="DjcraftIcon.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="DjcraftIcon.ico" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Dasemu/DjCraft" />
-    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/Dasemu/DjCraft/releases" />
-    <Property Id="ARPHELPLINK" Value="https://github.com/Dasemu/DjCraft/issues" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/FerroApps/DjCraft" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/FerroApps/DjCraft/releases" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/FerroApps/DjCraft/issues" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="CraftSuiteFolder" Name="ArtCraft">
+      <Directory Id="CraftSuiteFolder" Name="FerroApps">
         <Directory Id="INSTALLFOLDER" Name="DjCraft" />
       </Directory>
     </StandardDirectory>

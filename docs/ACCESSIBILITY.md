@@ -4,7 +4,7 @@ DjCraft draws its own interface with egui. Screen readers, braille displays, mag
 control reach it only through the AccessKit tree the window publishes (UI Automation on Windows,
 NSAccessibility on macOS, AT-SPI on Linux), its keyboard focus and its colours. This page says what
 the window provides, which keys work on which control, what is known not to work, and how to read
-the tree. The rules are AGENTS.md rule 21 and the suite's `standards/accessibility.md`.
+the tree. The rules are AGENTS.md rule 21.
 
 ## Status
 
@@ -117,7 +117,7 @@ Each node has `role`, `name`, `value`, `numeric` (`value`, `min`, `max`), `descr
 cells, `cell` (`row`, `column`). eframe hands each frame's tree to the platform adapter and not to
 the app, so the command draws the window once more off screen with the same state, size, focus and
 open windows and returns that frame's tree; nothing is announced and no command runs during that
-pass. Take the tree together with every screenshot, as the suite standard asks.
+pass. Take the tree together with every screenshot, as AGENTS.md rule 21 asks.
 
 In tests, `a11y_tests::rig` builds the window on a silent in-memory session with AccessKit on,
 `Rig::frame` runs one frame with input events, and `Rig::nodes` / `Rig::focused` read the tree.
@@ -156,5 +156,4 @@ tests fail on a focusable node without a role or name and on repeated names.
 * Stock egui windows have a title-bar close button whose name comes from egui.
 * The system's high-contrast, text-size and reduced-motion settings are not followed
   automatically; the colour-blind and light themes and `ui_scale` are manual.
-* Windows' own platform report (UI Automation through Axe.Windows), which the suite's standard
-  asks CI to check, is not set up for DjCraft.
+* Windows' own platform report (UI Automation through Axe.Windows) is not checked in CI.

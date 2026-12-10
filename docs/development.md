@@ -53,7 +53,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 cargo xtask layers                              # crate layering (UI toolkit only in the app)
 cargo xtask assets                              # every asset has a row in ATTRIBUTION.md
-cargo xtask licences                            # every dependency's licence is on the suite allowlist
+cargo xtask licences                            # every dependency's licence is on the allowlist
 cargo run -p djcraft-midi --example export_default_mapping > my-mapping.toml
 cargo run -p djcraft-cli -- analyze --json track.flac
 ```
@@ -63,7 +63,7 @@ Release builds use fat LTO and a single codegen unit.
 
 ## Text and translations
 
-Every text a person reads goes through the suite's translation system (`crates/i18n`,
+Every text a person reads goes through the translation system (`crates/i18n`,
 `djcraft-i18n`, over craft-libs' `craft-i18n`), with the English as the key:
 
 - In the window and the CLI: `tr("Settings")` for a fixed text, `trf!("Loaded to deck {deck}",
@@ -80,16 +80,15 @@ Every text a person reads goes through the suite's translation system (`crates/i
 A test scans `apps/djcraft/src/ui/` for literals drawn without a lookup
 (`ui/text_scan.rs`). The English keys for translators are generated into
 `i18n/en/djcraft.tsv` (`DJCRAFT_UPDATE_DOCS=1 cargo test` regenerates it; a test fails when it is
-stale). Translations are not added here: they go into storytold/craft-i18n as
-`locales/<locale>/djcraft.tsv`. To build with them, point `CRAFT_I18N_DIR` at an absolute path to a
-craft-i18n checkout; without it (the default, and CI) the interface is English. The language follows
+stale). Translations are catalogs in the craft-i18n format
+(`locales/<locale>/djcraft.tsv`, read by `craft-i18n-build` from storytold/craft-libs). To build with
+them, point `CRAFT_I18N_DIR` at an absolute path to a folder of catalogs; without it (the default, and CI) the interface is English. The language follows
 the system unless Settings → Language (`language.set`) chooses one; the change takes effect at once.
 
 ## Headless / CI
 
 When no audio device can be opened, DjCraft starts a silent fallback driver so the whole application
-(library, analysis, MIDI, UI) keeps working. CI runs `cargo xtask ci` on Linux, Windows and macOS through the shared gate workflow of
-[craft-common-actions](https://github.com/storytold/craft-common-actions).
+(library, analysis, MIDI, UI) keeps working. CI (`.github/workflows/ci.yml`) runs `cargo xtask ci` on Linux on every push and pull request.
 
 ## Folders
 

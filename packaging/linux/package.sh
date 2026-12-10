@@ -24,7 +24,7 @@ set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 HERE="$ROOT/packaging/linux"
-APP_ID=ai.storyteller.djcraft
+APP_ID=dev.ferro.djcraft
 
 SKIP_BUILD=0
 FORMATS="appimage deb rpm tar"
@@ -48,7 +48,7 @@ case "$ARCH" in
   riscv64) DEB_ARCH=riscv64 ;;
   *) echo "unsupported architecture $ARCH" >&2; exit 2 ;;
 esac
-export DJCRAFT_MAINTAINER="${DJCRAFT_MAINTAINER:-DjCraft contributors <https://github.com/Dasemu/DjCraft/issues>}"
+export DJCRAFT_MAINTAINER="${DJCRAFT_MAINTAINER:-DjCraft contributors <https://github.com/FerroApps/DjCraft/issues>}"
 # The oldest glibc the binaries run on: the build host's, unless the workflow names it.
 GLIBC_FLOOR="${GLIBC_FLOOR:-$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{ print $2 }')}"
 [[ "$GLIBC_FLOOR" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "error: could not tell the glibc version (set GLIBC_FLOOR)" >&2; exit 1; }

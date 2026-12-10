@@ -13,7 +13,7 @@ section: sound
 priority: optional
 maintainer: ${DJCRAFT_MAINTAINER}
 vendor: DjCraft contributors
-homepage: https://github.com/Dasemu/DjCraft
+homepage: https://github.com/FerroApps/DjCraft
 license: MIT OR Apache-2.0
 description: |-
   Open-source DJ software. Mix tracks on up to four decks with tempo sync,

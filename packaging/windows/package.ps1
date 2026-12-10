@@ -5,8 +5,8 @@
 .DESCRIPTION
   Produces, in $env:DIST (default: dist/release):
     djcraft-<version>-windows-<arch>.msi            installer (WiX v5): for the current user under
-                                                    %LOCALAPPDATA%\Programs\ArtCraft\DjCraft, or for
-                                                    everyone under Program Files\ArtCraft\DjCraft
+                                                    %LOCALAPPDATA%\Programs\FerroApps\DjCraft, or for
+                                                    everyone under Program Files\FerroApps\DjCraft
     djcraft-<version>-windows-<arch>-portable.zip   djcraft.exe + djcraft-cli.exe
 
   The binaries link the C runtime statically (+crt-static), so neither the MSI nor the zip needs
@@ -99,7 +99,7 @@ function Invoke-Sign([string[]] $Files) {
   if ($env:CRAFT_SIGN_SCRIPT) {
     & $env:CRAFT_SIGN_SCRIPT @Files
   } else {
-    & (Join-Path $PSScriptRoot 'sign.ps1') -ProductName 'DjCraft' -ProductUrl 'https://github.com/Dasemu/DjCraft' @Files
+    & (Join-Path $PSScriptRoot 'sign.ps1') -ProductName 'DjCraft' -ProductUrl 'https://github.com/FerroApps/DjCraft' @Files
   }
 }
 

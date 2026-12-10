@@ -554,7 +554,7 @@ fn about_window(app: &mut DjCraftApp, ctx: &egui::Context) {
         ui.label(trf!("Version {version}", version = djcraft_library::build_info::describe()));
         ui.label(tr("Open-source DJ software written in Rust."));
         ui.label(tr("Lock-free real-time engine · WSOLA key lock · BPM & key analysis · MIDI learn"));
-        entry = Some(ui.hyperlink_to("github.com/Dasemu/DjCraft", "https://github.com/Dasemu/DjCraft"));
+        entry = Some(ui.hyperlink_to("github.com/FerroApps/DjCraft", "https://github.com/FerroApps/DjCraft"));
         ui.label(RichText::new(tr("MIT OR Apache-2.0")).small().color(theme::tokens().dim));
     });
     if let (Some(w), Some(e)) = (shown, entry) {

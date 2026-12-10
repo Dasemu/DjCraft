@@ -8,7 +8,7 @@ version = "1.0.1"
 edition = "2021"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/Dasemu/DjCraft"
+repository = "https://github.com/FerroApps/DjCraft"
 authors = ["DjCraft contributors"]
 
 [workspace.dependencies]
@@ -21,7 +21,7 @@ djcraft-broadcast = { path = "crates/broadcast" }
 djcraft-hid = { path = "crates/hid" }
 djcraft-session = { path = "crates/session" }
 # Translations: begin
-# Interface text through the suite's translation system (rule 16): the lookup, fallback and plural
+# Interface text through the translation system (rule 16): the lookup, fallback and plural
 # rules (craft-i18n) and the build-time embedding of the optional catalogs (craft-i18n-build), from
 # storytold/craft-libs at the workspace's one rev.
 djcraft-i18n = { path = "crates/i18n" }

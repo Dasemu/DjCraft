@@ -3,8 +3,10 @@ Copyright (c) 2026 The DjCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
-ArtCraft and the names of the other Crafting Apps are trademarks of their owners. This repository
-contains none of their logos or brand assets.
+DjCraft is part of FerroApps (https://github.com/FerroApps). Some packaging scripts and the CLAP
+host's FFI layer are adapted from MIT OR Apache-2.0 projects by the ArtCraft Team (storytold), and
+several libraries come from storytold/craft-libs; ATTRIBUTION.md lists them. ArtCraft and its app
+names are trademarks of their owners; this repository contains none of their logos or brand assets.
 
 Third-party material
 

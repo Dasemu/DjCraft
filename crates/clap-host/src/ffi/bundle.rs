@@ -197,7 +197,7 @@ impl Bundle {
             host_data: Arc::as_ptr(&state).cast_mut().cast::<c_void>(),
             name: c"DjCraft".as_ptr(),
             vendor: c"DjCraft contributors".as_ptr(),
-            url: c"https://github.com/Dasemu/DjCraft".as_ptr(),
+            url: c"https://github.com/FerroApps/DjCraft".as_ptr(),
             version: c"0.1.0".as_ptr(),
             get_extension: Some(host_get_extension),
             request_restart: Some(host_request_restart),

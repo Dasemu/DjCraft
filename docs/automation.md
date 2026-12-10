@@ -15,7 +15,7 @@ mixer window).
 
 ## Panels run commands
 
-Every control in every panel does its work by running a registered command (suite rule 14), the
+Every control in every panel does its work by running a registered command (AGENTS.md rule 14), the
 same one a controller, a shortcut, `djcraft-cli` or the control channel runs: a fader drag is
 `mixer.channel.volume.set`, a click on a hot cue pad is `deck.pad`, a settings checkbox is
 `settings.set`. A panel reads state from the session and changes it only with `app.run(id, params)`,

@@ -2,12 +2,12 @@
 <!-- AppStream metadata (software centres). Template: packaging/linux/package.sh substitutes
      @VERSION@ and @DATE@ from Cargo.toml and the build date. -->
 <component type="desktop-application">
-  <id>ai.storyteller.djcraft</id>
+  <id>dev.ferro.djcraft</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
   <name>DjCraft</name>
   <summary>Mix music on decks with tempo sync and key lock</summary>
-  <developer id="ai.storyteller">
+  <developer id="dev.ferro">
     <name>DjCraft contributors</name>
   </developer>
   <description>
@@ -23,12 +23,12 @@
       <li>A command-line tool, djcraft-cli, that analyses tracks and manages the same library</li>
     </ul>
   </description>
-  <launchable type="desktop-id">ai.storyteller.djcraft.desktop</launchable>
-  <icon type="stock">ai.storyteller.djcraft</icon>
+  <launchable type="desktop-id">dev.ferro.djcraft.desktop</launchable>
+  <icon type="stock">dev.ferro.djcraft</icon>
   <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, where the release builds): no
        vcs-browser. -->
-  <url type="homepage">https://github.com/Dasemu/DjCraft</url>
-  <url type="bugtracker">https://github.com/Dasemu/DjCraft/issues</url>
+  <url type="homepage">https://github.com/FerroApps/DjCraft</url>
+  <url type="bugtracker">https://github.com/FerroApps/DjCraft/issues</url>
   <categories>
     <category>AudioVideo</category>
     <category>Audio</category>

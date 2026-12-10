@@ -19,7 +19,7 @@
   <key>CFBundleExecutable</key>
   <string>DjCraft</string>
   <key>CFBundleIdentifier</key>
-  <string>ai.storyteller.djcraft</string>
+  <string>dev.ferro.djcraft</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundlePackageType</key>

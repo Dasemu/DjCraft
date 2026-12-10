@@ -2,8 +2,8 @@
 # Regenerate every packaged app icon from assets/icon.svg (the original artwork, also shown in the
 # README) into assets/app-icon/:
 #
-#   hicolor/<N>x<N>/apps/ai.storyteller.djcraft.png   Linux icon theme, 16 to 512 px
-#   hicolor/scalable/apps/ai.storyteller.djcraft.svg  Linux icon theme, scalable (a copy of the SVG)
+#   hicolor/<N>x<N>/apps/dev.ferro.djcraft.png   Linux icon theme, 16 to 512 px
+#   hicolor/scalable/apps/dev.ferro.djcraft.svg  Linux icon theme, scalable (a copy of the SVG)
 #   djcraft.ico                                       Windows (installer, shortcuts, Add/Remove)
 #   djcraft.icns                                      macOS app bundle, on Apple's icon grid
 #
@@ -16,7 +16,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SVG="$ROOT/assets/icon.svg"
 DIR="$ROOT/assets/app-icon"
-ID="ai.storyteller.djcraft"
+ID="dev.ferro.djcraft"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
