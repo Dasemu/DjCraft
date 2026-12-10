@@ -19,3 +19,17 @@ if not code or code.group(1) != policy["upgradeCode"]:
     sys.exit("error: djcraft.wxs and install-policy.json disagree on the UpgradeCode")
 print("windows installer identity: ok")
 PY
+
+# New installs go to FerroApps\DjCraft (per user under Programs, per machine under Program Files).
+python3 - "$ROOT" <<'PY'
+import re, sys
+root = sys.argv[1]
+wxs = open(f"{root}/packaging/windows/djcraft.wxs", encoding="utf-8").read()
+wxi = open(f"{root}/packaging/windows/install-policy.wxi", encoding="utf-8").read()
+if not re.search(r'<Directory Id="CraftSuiteFolder" Name="FerroApps">\s*<Directory Id="INSTALLFOLDER" Name="DjCraft"', wxs):
+    sys.exit("error: djcraft.wxs must install into FerroApps\\DjCraft")
+defaults = re.findall(r'Id="INSTALLFOLDER" Action="CraftDefault\w+" Value="([^"]+)"', wxi)
+if not defaults or any(not v.endswith("\\FerroApps\\DjCraft\\") for v in defaults):
+    sys.exit(f"error: install-policy.wxi default folders must end in FerroApps\\DjCraft: {defaults}")
+print(f"windows install folder: ok ({len(defaults)} defaults)")
+PY

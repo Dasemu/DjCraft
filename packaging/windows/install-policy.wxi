@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <!-- Adapted from storytold/soundcraft packaging/windows/install-policy.wxi (MIT OR Apache-2.0): the
-       suite's dual-scope installation policy, checked by storytold/craft-common-actions
-       windows-install-policy. -->
+       suite's dual-scope installation policy; packaging/lint-extra.sh checks its default folders
+       (FerroApps\DjCraft). -->
   <!-- Choose scope before launch checks and directory costing. Never move an existing copy. -->
   <!-- Only for me leaves ALLUSERS unset. Publishing ALLUSERS=2 here makes FindRelatedProducts treat the run as
        per-machine and skip the existing per-user copy, so an interactive upgrade installs beside it

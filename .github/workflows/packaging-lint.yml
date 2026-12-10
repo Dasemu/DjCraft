@@ -1,6 +1,7 @@
 # Quick static checks for the release pipeline (seconds to minutes, no Rust build): the packaging
 # shell scripts, the Linux desktop/AppStream metadata, the workflows' inputs against the shared
-# workflows they call, and the Windows installer's installation policy.
+# workflows they call, and the Windows installer's identity and install folder (FerroApps\DjCraft;
+# packaging/lint-extra.sh replaces the ArtCraft suite's compiled install-policy check).
 name: Packaging lint
 
 on:
@@ -38,8 +39,3 @@ jobs:
           appstreamcli validate --no-net --explain "$RUNNER_TEMP/dev.ferro.djcraft.metainfo.xml"
       - name: DjCraft's own checks
         run: bash packaging/lint-extra.sh
-
-  windows-install-policy:
-    # Builds non-installable MSI fixtures from packaging/windows and checks the compiled scope,
-    # folder and registration contract (install-policy.json) without building the app.
-    uses: storytold/craft-common-actions/.github/workflows/windows-install-policy.yml@main
