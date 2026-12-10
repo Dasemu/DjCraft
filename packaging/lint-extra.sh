@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# DjCraft's own packaging checks, run by .github/workflows/packaging-lint.yml after the suite's
-# shared lint (its extra-checks-script input). Runs anywhere with python3 and PyYAML.
+# DjCraft's own packaging checks, run by .github/workflows/packaging-lint.yml (job lint).
+# Runs anywhere with python3 and PyYAML.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 

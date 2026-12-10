@@ -25,11 +25,11 @@ permissions:
 
 jobs:
   windows-arm64:
-    # Tracks @main, like the other suite workflows, so suite-wide fixes reach DjCraft without a PR.
+    # Still the shared ARM64 install test from storytold/craft-common-actions (no local equivalent yet).
     uses: storytold/craft-common-actions/.github/workflows/windows-arm64.yml@main
     with:
       app-name: djcraft
       app-dir: DjCraft
       app-title: DjCraft
-      install-relative-path: Programs/ArtCraft/DjCraft
+      install-relative-path: Programs/FerroApps/DjCraft
       install-scope: perUser

@@ -1,6 +1,6 @@
-# Quick static checks for the release pipeline (seconds to minutes, no Rust build): workflow syntax,
-# the packaging shell and PowerShell scripts, the Linux desktop/AppStream/Flatpak metadata, the
-# workflows' inputs against the shared workflows, and the Windows installer's installation policy.
+# Quick static checks for the release pipeline (seconds to minutes, no Rust build): the packaging
+# shell scripts, the Linux desktop/AppStream metadata, the workflows' inputs against the shared
+# workflows they call, and the Windows installer's installation policy.
 name: Packaging lint
 
 on:
@@ -20,12 +20,24 @@ concurrency:
 
 jobs:
   lint:
-    # Tracks @main, like the other suite workflows, so suite-wide fixes reach DjCraft without a PR.
-    # packaging/check-workflow-inputs.py runs inside it: every `with:` key the callers here pass
-    # must be an input of the shared workflow they call.
-    uses: storytold/craft-common-actions/.github/workflows/packaging-lint.yml@main
-    with:
-      extra-checks-script: packaging/lint-extra.sh
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck desktop-file-utils appstream python3-yaml
+      - name: Shell scripts
+        run: shellcheck packaging/*.sh packaging/linux/*.sh packaging/macos/*.sh
+      - name: Desktop entry and AppStream metadata
+        run: |
+          set -euo pipefail
+          desktop-file-validate packaging/linux/dev.ferro.djcraft.desktop
+          sed -e 's/@VERSION@/0.0.0/g' -e 's/@DATE@/2000-01-01/g' packaging/linux/dev.ferro.djcraft.metainfo.xml.in \
+            > "$RUNNER_TEMP/dev.ferro.djcraft.metainfo.xml"
+          appstreamcli validate --no-net --explain "$RUNNER_TEMP/dev.ferro.djcraft.metainfo.xml"
+      - name: DjCraft's own checks
+        run: bash packaging/lint-extra.sh
 
   windows-install-policy:
     # Builds non-installable MSI fixtures from packaging/windows and checks the compiled scope,

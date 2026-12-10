@@ -23,6 +23,16 @@ concurrency:
 
 jobs:
   house-rules:
-    uses: storytold/craft-common-actions/.github/workflows/house-rules.yml@main
-    with:
-      rust: true
+    # DjCraft's own rules (AGENTS.md): CLAUDE.md loads them, and rules 1-37 keep their numbers,
+    # because code comments cite them ("AGENTS.md rule 21").
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check AGENTS.md and CLAUDE.md
+        run: |
+          set -euo pipefail
+          head -n1 CLAUDE.md | grep -qx '@AGENTS.md' || { echo "::error::CLAUDE.md must start with @AGENTS.md"; exit 1; }
+          grep -q '^## This repository$' AGENTS.md || { echo "::error::AGENTS.md lacks '## This repository'"; exit 1; }
+          got=$(grep -oE '^[0-9]+\. ' AGENTS.md | tr -d '. ' | head -n 37 | paste -sd ' ')
+          want=$(seq 1 37 | paste -sd ' ')
+          [ "$got" = "$want" ] || { echo "::error::AGENTS.md rules must be numbered 1-37 in order"; exit 1; }
