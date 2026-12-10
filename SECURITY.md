@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Report a vulnerability privately through this repository's
-[security advisories](https://github.com/Dasemu/DjCraft/security/advisories/new). Do not open a
+[security advisories](https://github.com/FerroApps/DjCraft/security/advisories/new). Do not open a
 public issue or pull request for it, and do not post details in a discussion or chat.
 
 Please include what you can of: the affected version or commit, the platform, a file or a sequence

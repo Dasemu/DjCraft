@@ -1,5 +1,5 @@
-//! Dependency licence check against the suite allowlist
-//! (`standards/licences.md` in storytold/craft-contrib).
+//! Dependency licence check against DjCraft's allowlist
+//! (first taken from `standards/licences.md` in storytold/craft-contrib).
 
 use serde_json::Value;
 

@@ -1,5 +1,5 @@
-//! Embeds the optional craft-i18n catalogs (storytold/craft-i18n) named by `CRAFT_I18N_DIR`, as
-//! the suite's `craft-i18n-build` does for every Crafting App: `locales/<locale>/djcraft.tsv` and
+//! Embeds the optional translation catalogs (craft-i18n format) named by `CRAFT_I18N_DIR`, with
+//! `craft-i18n-build` (storytold/craft-libs): `locales/<locale>/djcraft.tsv` and
 //! the shared `common.tsv` of each locale that has DjCraft's catalog. Unset (CI, a plain
 //! checkout), the table is empty and the interface is English. `CRAFT_I18N_REQUIRED=1` turns a
 //! missing checkout into an error, for release builds.

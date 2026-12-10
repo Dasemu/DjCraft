@@ -20,7 +20,7 @@
   timestamp server, ...). Optional overrides: WINDOWS_TIMESTAMP_URL, SIGNTOOL (path to signtool.exe).
 
 .EXAMPLE
-  pwsh packaging/windows/sign.ps1 -ProductName DjCraft -ProductUrl https://github.com/Dasemu/DjCraft dist/app.exe
+  pwsh packaging/windows/sign.ps1 -ProductName DjCraft -ProductUrl https://github.com/FerroApps/DjCraft dist/app.exe
 
 .NOTES
   A copy of storytold/craft-common-actions actions/setup-windows-signing/sign.ps1 (MIT OR

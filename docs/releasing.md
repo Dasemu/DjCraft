@@ -5,8 +5,8 @@
 > multi-platform pipeline described below (shared workflow, `release` branch) was replaced by it and
 > remains in the git history.
 
-A DjCraft release is built by GitHub Actions: `.github/workflows/release.yml` calls the ArtCraft
-suite's shared release workflow (`storytold/craft-common-actions/.github/workflows/release.yml@main`),
+The pipeline below is the earlier one, kept for reference: `.github/workflows/release.yml` called a
+shared release workflow (`storytold/craft-common-actions/.github/workflows/release.yml@main`),
 which runs the scripts in `packaging/` on GitHub's runners and drafts a GitHub release. Nothing is
 published until a maintainer publishes the draft.
 
@@ -17,7 +17,7 @@ published until a maintainer publishes the draft.
 | Linux x86_64, aarch64 | `packaging/linux/package.sh` on Ubuntu 22.04 (glibc 2.35) | `djcraft-<v>-linux-<arch>.AppImage` (+ `.zsync`), `.deb`, `.rpm`, `.tar.gz` |
 | Linux riscv64 | `packaging/linux/package.sh --formats "deb rpm tar"`, cross-compiled on Ubuntu 24.04 (glibc 2.39) | `djcraft-<v>-linux-riscv64.deb`, `.rpm`, `.tar.gz` |
 | Flatpak x86_64, aarch64 | `packaging/linux/flatpak-bundle.sh`, from the Linux tarball | `djcraft-<v>-linux-<arch>.flatpak` |
-| Arch Linux x86_64, aarch64 | the shared `arch-package` action, from the Linux tarball | `djcraft-<v>-linux-<arch>.pkg.tar.zst` (package name `ai.storyteller.djcraft`) |
+| Arch Linux x86_64, aarch64 | the shared `arch-package` action, from the Linux tarball | `djcraft-<v>-linux-<arch>.pkg.tar.zst` (package name `dev.ferro.djcraft`) |
 | Windows x64, arm64 | `packaging/windows/package.ps1` (WiX 5), arm64 on GitHub's Windows 11 Arm runner | `djcraft-<v>-windows-<arch>.msi`, `djcraft-<v>-windows-<arch>-portable.zip` |
 | macOS universal (Apple silicon + Intel) | `packaging/macos/package.sh`, then `packaging/macos/verify.sh`, on `macos-15` | `djcraft-<v>-macos-universal.dmg`, `djcraft-cli-<v>-macos-universal.zip` |
 

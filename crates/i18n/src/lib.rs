@@ -6,7 +6,7 @@
     clippy::todo,
     clippy::unreachable
 )]
-//! DjCraft's interface text, through the suite's translation system (suite rule 16).
+//! DjCraft's interface text, through the translation system (AGENTS.md rule 16).
 //!
 //! Text in code is English, and the English is the key: the catalogs of
 //! [storytold/craft-i18n](https://github.com/storytold/craft-i18n) (`locales/<locale>/djcraft.tsv`

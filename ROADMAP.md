@@ -22,8 +22,8 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
 - **Controller feedback**: MIDI output for LEDs and meters (`docs/MIDI.md`)
 - **Timecode control (DVS)**, relative mode, and input pass-through (`docs/DVS.md`)
 - **Loudness**: auto gain from EBU R128 integrated loudness, with loudness range and true peak
-- **Release pipeline**: packages for Linux, Windows and macOS through the suite's shared workflow
-  (`docs/releasing.md`), and the `djcraft-cli` headless tool
+- **Release pipeline**: Linux x86_64 tarball on every release tag (`docs/releasing.md`), and the
+  `djcraft-cli` headless tool
 - **Command registry and automation**: every action is a registered command; `djcraft-cli run` and
   `mcp`, and the app's control channel (`docs/automation.md`, `docs/control-protocol.md`)
 - **Stems** (vocals/drums/bass/other) with per-stem gain, mute and solo (`docs/STEMS.md`)
@@ -64,18 +64,23 @@ Feature parity with commercial DJ suites is the goal; this is where DjCraft stan
 - **Stems**: a neural separation backend behind the existing `StemSeparator` trait
 - **Video**: a real monitor list for the output window (egui exposes none today; placements are
   saved by position), word-level lyric timing
-- **Streaming**: AAC (the suite ships no AAC encoder yet)
+- **Streaming**: AAC (craft-audio has no AAC encoder yet)
 - **HID**: Windows and macOS backends; feature reports; screens and jog displays
 - **Plugins**: plugin windows (GUIs), instruments, and formats other than CLAP
 
-## ArtCraft suite integration
+## FerroApps integration
 
-DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, in this order:
+DjCraft follows the FerroApps branch, versioning and release flow. Still to do, in this order:
+
+- **Install and updates** like the other FerroApps: `install.sh` and an in-app updater from the
+  GitHub releases
+- **Packages** for Windows and macOS again (the scripts in `packaging/` still build them; the
+  release workflow only ships the Linux tarball)
 
 - **Shared libraries**: `craft-audio` decodes Opus and AC-3 and encodes the streams; the other
   formats stay on Symphonia, and loudness and resampling stay local, until the shared versions are
   as fast (measurements in `docs/ARCHITECTURE.md`). Reuse craft-libs UI components where they exist
-- **Translations**: a DjCraft catalog in storytold/craft-i18n (the interface is English until one
+- **Translations**: a Spanish catalog, starting with the interface (it is English until one
   exists); error details from the lower crates are not translated yet
 - **Accessibility**: a test with real screen readers on each system; remappable single-key
   shortcuts; following the system's high-contrast, text-size and reduced-motion settings
@@ -85,6 +90,6 @@ DjCraft follows the suite's layout, licence, rules and shared CI. Still to do, i
 
 - Formats and signals with no public specification: the cue and loop metadata some DJ programs
   write into files, the position codes of commercial timecode records, and the legacy Shoutcast
-  source protocol. The suite's clean-room rules do not allow implementing them from memory.
+  source protocol. The clean-room rules (AGENTS.md rule 23) do not allow implementing them from memory.
 - Proprietary content delivery or subscriptions. Streaming-service catalogues depend on the services'
   terms and are not planned unless an open API exists.

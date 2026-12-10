@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- DjCraft is now part of FerroApps instead of the ArtCraft family: application id
+  `dev.ferro.djcraft` (macOS and Windows move the old settings and library folders on first start;
+  Linux keeps `~/.config/djcraft`), Windows installs under `FerroApps\DjCraft`, links point to
+  `FerroApps/DjCraft`, and `AGENTS.md` holds DjCraft's own rules.
 - ArtCraft suite conventions: `apps/` + `crates/<name>` layout, MIT OR Apache-2.0, shared rules in
   `AGENTS.md`, shared CI and release workflows, `cargo xtask`, application id `ai.storyteller.djcraft`.
   The settings folder moved; minimum Rust is 1.95 (the craft-libs crates need it).
@@ -35,7 +39,7 @@
   `--automation-read-root` / `--automation-write-root` and refuses file commands without them.
 - Video: pattern, additive and cut-on-the-beat transitions, luma and chroma keys, overlay text,
   lyrics from `.lrc` files in time with the deck, saved output window placements.
-- Interface text goes through the suite's translation system; a language setting follows the
+- Interface text goes through the translation system; a language setting follows the
   system language by default. No DjCraft translations exist yet, so the interface is English.
 - `unwrap`, `expect` and `panic` are compile errors outside tests; a failed thread start in the
   scanner or the silent audio driver is reported instead of aborting.

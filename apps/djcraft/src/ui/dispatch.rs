@@ -1,5 +1,5 @@
 //! How panels change anything: through the command registry. These helpers build the parameters
-//! of the commands the panels run most; the rule (suite rule 14) is that a panel never calls a
+//! of the commands the panels run most; the rule (AGENTS.md rule 14) is that a panel never calls a
 //! session setter, sends an engine command or edits settings itself, so anything a panel does
 //! an automation client can do with the same command id. `tests` (below) fail when UI code
 //! reaches around the registry.
@@ -49,7 +49,7 @@ pub fn path_arg(p: &std::path::Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    //! Suite rule 14: the panels change state only through registered commands. The compiler
+    //! AGENTS.md rule 14: the panels change state only through registered commands. The compiler
     //! already keeps UI code from calling the session's `&mut self` setters (`DjCraftApp` has
     //! `Deref` to the session but no `DerefMut`). This scan covers what the compiler cannot:
     //! the `&self` ways around the registry (engine commands, atomics, library writes, saving

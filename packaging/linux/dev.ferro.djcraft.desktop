@@ -5,10 +5,10 @@ GenericName=DJ Software
 Comment=Mix music on decks with tempo sync, key lock and controller support
 Exec=djcraft %F
 TryExec=djcraft
-Icon=ai.storyteller.djcraft
+Icon=dev.ferro.djcraft
 Terminal=false
 StartupNotify=true
-StartupWMClass=ai.storyteller.djcraft
+StartupWMClass=dev.ferro.djcraft
 Categories=AudioVideo;Audio;Mixer;
 # Audio files: offered under "Open with" (each file goes onto the next deck). DjCraft never asks
 # to become the default player; the desktop's own default stays as it is.

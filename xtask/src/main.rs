@@ -12,7 +12,7 @@
 //! * `test`: the workspace test suite
 //! * `layers`: the crate layering rules (see `LAYERS`)
 //! * `assets`: every committed asset has a row in `ATTRIBUTION.md`
-//! * `licences`: every dependency's licence is on the suite allowlist
+//! * `licences`: every dependency's licence is on the allowlist
 //! * `version [set X.Y.Z]`: print or set the workspace version (`docs/releasing.md`)
 //! * `ico` / `icns`: pack rendered PNGs into the Windows and macOS icon files (`packaging/icons.sh`)
 

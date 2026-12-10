@@ -13,11 +13,10 @@ DjCraft is a professional-grade DJ application built from scratch with one goal:
 commercial packages do, with a lock-free real-time engine, no telemetry, no subscriptions and a
 codebase you can read in an afternoon.
 
-DjCraft follows the conventions of the [ArtCraft](https://getartcraft.com/) family of Crafting Apps
-(PhotoCraft, SoundCraft and their siblings): pure Rust, the same repository layout, the shared
-rules in [`AGENTS.md`](AGENTS.md), the shared CI in
-[craft-common-actions](https://github.com/storytold/craft-common-actions), and the MIT / Apache-2.0
-dual licence.
+DjCraft is part of [FerroApps](https://github.com/FerroApps), a family of native Rust desktop apps
+(Ferrogram, Ferrocord, FerroSurf, explorer.rs): pure Rust, the rules in [`AGENTS.md`](AGENTS.md),
+`main`/`development` branches with automatic versioning and releases, and the MIT / Apache-2.0 dual
+licence.
 
 ![DjCraft screenshot](docs/images/djcraft.png)
 
@@ -113,12 +112,12 @@ and shows a focus ring; changes are announced. Not yet tested with a real screen
 ## Install
 
 Pre-built binaries for Windows, macOS (Intel + Apple Silicon) and Linux are published on the
-[Releases](https://github.com/Dasemu/DjCraft/releases) page.
+[Releases](https://github.com/FerroApps/DjCraft/releases) page.
 
 ### Build from source
 
 ```bash
-git clone https://github.com/Dasemu/DjCraft.git
+git clone https://github.com/FerroApps/DjCraft.git
 cd DjCraft
 cargo build --release
 ./target/release/djcraft          # the desktop app
@@ -171,8 +170,8 @@ with synthetic signals (BPM detection, key detection, key-lock pitch preservatio
 ## Status
 
 The core DJ workflow is complete and tested. None of it has been run on real audio or MIDI hardware
-yet: CI and development machines have neither. Video mixing, stem separation, a skin engine and the
-remaining ArtCraft suite integration are on the [roadmap](ROADMAP.md). Contributions welcome:
+yet: CI and development machines have neither. Video mixing, stem separation, a skin engine and
+translations are on the [roadmap](ROADMAP.md). Contributions welcome:
 see [CONTRIBUTING.md](docs/contributing.md).
 
 ## License

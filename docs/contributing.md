@@ -1,8 +1,8 @@
 # Contributing to DjCraft
 
-Thanks for helping build an open DJ platform. DjCraft follows the shared rules of the ArtCraft
-Crafting Apps: read [`AGENTS.md`](../AGENTS.md) first. Its top block is the same in every Craft
-repository; the `## This repository` section describes DjCraft.
+Thanks for helping build an open DJ platform. DjCraft is part of FerroApps: read
+[`AGENTS.md`](../AGENTS.md) first. Its numbered rules apply to every change; the `## This repository`
+section describes DjCraft.
 
 ## Workflow
 
@@ -39,7 +39,7 @@ can act on.
 
 ## Licences and clean room
 
-- DjCraft is `MIT OR Apache-2.0`. A dependency's licence must be on the suite allowlist
+- DjCraft is `MIT OR Apache-2.0`. A dependency's licence must be on the allowlist in `xtask/src/licences.rs`
   (`cargo xtask licences` checks it): no GPL, LGPL or AGPL code, including C libraries a `-sys`
   crate bundles.
 - Do not copy code, assets or wording from other DJ products, and do not read GPL, LGPL or AGPL

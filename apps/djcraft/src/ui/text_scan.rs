@@ -1,4 +1,4 @@
-//! Suite rule 16: interface text goes through the translation system. This scan fails when a
+//! AGENTS.md rule 16: interface text goes through the translation system. This scan fails when a
 //! string literal with letters reaches a text-drawing call under `ui/` and in `midi_feedback.rs`
 //! (a label, button, tooltip,
 //! heading, window title, painted text or one of `widgets`' controls) without a lookup
@@ -60,8 +60,8 @@ pub const ALLOWED: [(&str, &str); 14] = [
     ("s", "unit symbol (second)"),
     ("DjCraft", "the product name"),
     ("x", "multiplication sign in ratios (2x)"),
-    ("https://github.com/Dasemu/DjCraft", "web address"),
-    ("github.com/Dasemu/DjCraft", "web address"),
+    ("https://github.com/FerroApps/DjCraft", "web address"),
+    ("github.com/FerroApps/DjCraft", "web address"),
 ];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {

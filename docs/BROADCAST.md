@@ -113,8 +113,8 @@ mount point with Basic credentials, the stream's `Content-Type` (`application/og
 (older than 2.4) gets the legacy `SOURCE` request instead, and DjCraft keeps using it for that
 server; the tooltip and `broadcast.status` show which one was accepted.
 
-Encoders: Ogg Vorbis, Ogg Opus and MP3 come from the ArtCraft suite's shared audio library
-(`craft-audio`, pure Rust). Measured on one core of a shared build machine with 20 s of synthetic
+Encoders: Ogg Vorbis, Ogg Opus and MP3 come from `craft-audio` (storytold/craft-libs,
+pure Rust, MIT OR Apache-2.0). Measured on one core of a shared build machine with 20 s of synthetic
 music, they run at about 200× (Vorbis), 200× (Opus) and 9× (MP3) real time
 (`cargo run --release -p djcraft-broadcast --example encoder_speed`).
 
@@ -122,7 +122,7 @@ music, they run at about 200× (Vorbis), 200× (Opus) and 9× (MP3) real time
 
 * **No Shoutcast (ICY) protocol.** DjCraft speaks the Icecast source protocol only. To feed a
   Shoutcast server, stream to an Icecast server and relay from there.
-* **No AAC.** The suite's applications do not ship an AAC encoder; use Opus for a modern
+* **No AAC.** craft-audio has no AAC encoder; use Opus for a modern
   low-bit-rate codec or MP3 for the widest player support.
 * **TLS certificates** must chain to a public root; there is no option to trust a self-signed
   server certificate. Use a public certificate (for example from Let's Encrypt) on the server.

@@ -14,12 +14,12 @@
 
     <Icon Id="DjcraftIcon.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="DjcraftIcon.ico" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Dasemu/DjCraft" />
-    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/Dasemu/DjCraft/releases" />
-    <Property Id="ARPHELPLINK" Value="https://github.com/Dasemu/DjCraft/issues" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/FerroApps/DjCraft" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/FerroApps/DjCraft/releases" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/FerroApps/DjCraft/issues" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="CraftSuiteFolder" Name="ArtCraft">
+      <Directory Id="CraftSuiteFolder" Name="FerroApps">
         <Directory Id="INSTALLFOLDER" Name="DjCraft" />
       </Directory>
     </StandardDirectory>

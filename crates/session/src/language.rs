@@ -1,4 +1,4 @@
-//! The interface language as a setting and as commands (suite rule 16).
+//! The interface language as a setting and as commands (AGENTS.md rule 16).
 //!
 //! `language` in the settings file is `auto` (follow the system language) or a language code of
 //! [`djcraft_i18n::languages`]. `language.set` changes it and takes effect at once: the next text
