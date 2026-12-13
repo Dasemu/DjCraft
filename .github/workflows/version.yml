@@ -27,7 +27,7 @@ jobs:
       !startsWith(github.event.head_commit.message, 'chore: sync main into development')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
@@ -57,7 +57,7 @@ jobs:
           EVENT_MSG: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
-          kind=patch
+          kind="patch"
           if [ "$GITHUB_REF_NAME" = main ]; then
             git fetch -q origin development || true
             parent2=$(git rev-parse -q --verify "$EVENT_SHA^2" || true)
@@ -103,6 +103,7 @@ jobs:
               fi
               exit 0
             fi
+            # shellcheck disable=SC2046
             git checkout -q --theirs -- $(git diff --name-only --diff-filter=U)
             python3 .github/scripts/version.py set "$(python3 .github/scripts/version.py max "$dev_version" "${{ steps.bump.outputs.new }}")"
             git add -A
